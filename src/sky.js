@@ -1,0 +1,277 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { rng } from './world.js';
+
+const lerp = (a, b, t) => a + (b - a) * t;
+const smooth = (e0, e1, x) => { const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+
+// Sky palettes keyed by sun elevation (degrees)
+const KEYS = [
+  { el: -18, top: '#050817', hor: '#0b1430', sun: '#000000' },
+  { el: -6, top: '#0c1638', hor: '#2a2f5a', sun: '#2a2050' },
+  { el: 0, top: '#26408f', hor: '#e3845e', sun: '#ff9a5a' },
+  { el: 8, top: '#2556a8', hor: '#efb47e', sun: '#ffc078' },
+  { el: 25, top: '#1d58b8', hor: '#9fc1e3', sun: '#fff1d6' },
+  { el: 70, top: '#1a52b3', hor: '#93b9e0', sun: '#ffffff' },
+];
+function palette(el) {
+  let a = KEYS[0], b = KEYS[KEYS.length - 1];
+  for (let i = 0; i < KEYS.length - 1; i++) if (el >= KEYS[i].el && el <= KEYS[i + 1].el) { a = KEYS[i]; b = KEYS[i + 1]; break; }
+  if (el < KEYS[0].el) b = a;
+  const t = b === a ? 0 : (el - a.el) / (b.el - a.el);
+  const mix = (k) => new THREE.Color(a[k]).lerp(new THREE.Color(b[k]), t);
+  return { top: mix('top'), hor: mix('hor'), sun: mix('sun') };
+}
+
+const WX = {
+  0: ['Sunny', 'clear'], 1: ['Mostly sunny', 'clear'], 2: ['Partly cloudy', 'partly'], 3: ['Overcast', 'cloudy'],
+  45: ['Fog', 'cloudy'], 48: ['Fog', 'cloudy'], 51: ['Drizzle', 'rain'], 53: ['Drizzle', 'rain'], 55: ['Drizzle', 'rain'],
+  61: ['Rain', 'rain'], 63: ['Rain', 'rain'], 65: ['Heavy rain', 'rain'], 66: ['Freezing rain', 'rain'], 67: ['Freezing rain', 'rain'],
+  71: ['Snow', 'cloudy'], 73: ['Snow', 'cloudy'], 75: ['Snow', 'cloudy'], 77: ['Snow', 'cloudy'],
+  80: ['Showers', 'rain'], 81: ['Showers', 'rain'], 82: ['Storms', 'rain'], 95: ['Thunderstorms', 'rain'], 96: ['Thunderstorms', 'rain'], 99: ['Thunderstorms', 'rain'],
+};
+
+export class Sky {
+  constructor(scene, renderer) {
+    this.scene = scene;
+    this.renderer = renderer;
+    this.timeMode = 'real';
+    this.wxMode = 'real';
+    this.live = { label: 'Sunny', kind: 'clear', tempF: null };
+    this.night = 0;
+
+    // dome
+    this.uniforms = {
+      top: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, sunCol: { value: new THREE.Color() },
+      sunDir: { value: new THREE.Vector3(0, 1, 0) }, cloudy: { value: 0 }, starAmt: { value: 0 },
+    };
+    const dome = new THREE.Mesh(
+      new THREE.SphereGeometry(4000, 32, 16),
+      new THREE.ShaderMaterial({
+        side: THREE.BackSide, depthWrite: false, fog: false, uniforms: this.uniforms,
+        vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); vec4 p = modelViewMatrix * vec4(position,1.0); gl_Position = projectionMatrix * p; gl_Position.z = gl_Position.w; }`,
+        fragmentShader: `uniform vec3 top; uniform vec3 hor; uniform vec3 sunCol; uniform vec3 sunDir; uniform float cloudy; uniform float starAmt; varying vec3 vDir;
+          float h(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,45.164))) * 43758.5453); }
+          void main(){
+            float y = max(vDir.y, -0.05);
+            vec3 c = mix(hor, top, pow(smoothstep(-0.02, 0.6, y), 0.7));
+            float s = max(dot(normalize(vDir), normalize(sunDir)), 0.0);
+            c += sunCol * (pow(s, 600.0) * 2.0 + pow(s, 12.0) * 0.35) * (1.0 - cloudy * 0.8);
+            vec3 grey = vec3(dot(c, vec3(0.3,0.5,0.2)));
+            c = mix(c, grey * 0.95 + 0.03, cloudy * 0.75);
+            if (starAmt > 0.0 && y > 0.05) { vec3 q = floor(normalize(vDir) * 300.0); float st = step(0.997, h(q)); c += vec3(st) * starAmt * smoothstep(0.05, 0.3, y); }
+            gl_FragColor = vec4(c, 1.0);
+            #include <tonemapping_fragment>
+            #include <colorspace_fragment>
+          }`,
+      }),
+    );
+    dome.frustumCulled = false;
+    dome.renderOrder = -1;
+    scene.add(dome);
+    this.dome = dome;
+
+    this.hemi = new THREE.HemisphereLight('#bcd6ff', '#5d6b3a', 0.9);
+    scene.add(this.hemi);
+    this.sun = new THREE.DirectionalLight('#fff3df', 2.2);
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(2048, 2048);
+    const sc = this.sun.shadow.camera;
+    sc.left = sc.bottom = -70; sc.right = sc.top = 70; sc.near = 1; sc.far = 400;
+    this.sun.shadow.bias = -0.0004;
+    this.sun.shadow.normalBias = 0.04;
+    scene.add(this.sun, this.sun.target);
+
+    scene.fog = new THREE.Fog('#b9d5ec', 250, 2400);
+    this.pmrem = new THREE.PMREMGenerator(renderer);
+    this.envScene = new THREE.Scene();
+    this.envScene.add(new THREE.Mesh(dome.geometry, dome.material));
+    this.envT = 0;
+
+    this.buildClouds();
+    this.buildSkyline();
+    this.buildRain();
+    this.fetchWeather();
+    setInterval(() => this.fetchWeather(), 10 * 60 * 1000);
+  }
+
+  async fetchWeather() {
+    try {
+      const url = 'https://api.open-meteo.com/v1/forecast?latitude=32.8455&longitude=-96.7845&current=temperature_2m,weather_code&temperature_unit=fahrenheit';
+      const j = await (await fetch(url)).json();
+      const code = j.current.weather_code;
+      const [label, kind] = WX[code] || ['Clear', 'clear'];
+      this.live = { label, kind, tempF: Math.round(j.current.temperature_2m) };
+    } catch { /* offline: keep defaults */ }
+  }
+
+  buildClouds() {
+    const R = rng(77);
+    const parts = [];
+    for (let i = 0; i < 46; i++) {
+      const cx = (R() - 0.5) * 3600, cz = (R() - 0.5) * 3600, cy = 260 + R() * 160;
+      const n = 4 + Math.floor(R() * 5);
+      for (let k = 0; k < n; k++) {
+        const g = new THREE.IcosahedronGeometry(28 + R() * 40, 1);
+        g.scale(1.4, 0.55, 1);
+        g.translate(cx + (R() - 0.5) * 140, cy + R() * 14, cz + (R() - 0.5) * 70);
+        parts.push(g);
+      }
+    }
+    this.cloudMat = new THREE.MeshLambertMaterial({ color: '#ffffff', emissive: '#8899aa', emissiveIntensity: 0.25, flatShading: true, transparent: true, opacity: 0.92, fog: false });
+    this.clouds = new THREE.Mesh(mergeGeometries(parts), this.cloudMat);
+    this.scene.add(this.clouds);
+  }
+
+  buildSkyline() {
+    // Downtown Dallas sits ~7 km SSW of SMU; draw it scaled down at 2.6 km so it reads at the right size.
+    const R = rng(214);
+    const group = new THREE.Group();
+    const mat = new THREE.MeshLambertMaterial({ color: '#8a9bb2', fog: false, emissive: '#0d1a33', emissiveIntensity: 0 });
+    this.skylineMat = mat;
+    const k = 2600 / 7200;
+    const parts = [];
+    const tower = (x, z, w, d, h) => { const g = new THREE.BoxGeometry(w * k, h * k, d * k); g.translate(x * k, (h * k) / 2, z * k); parts.push(g); };
+    for (let i = 0; i < 46; i++) tower((R() - 0.5) * 1500, (R() - 0.5) * 700, 30 + R() * 40, 30 + R() * 40, 60 + R() * R() * 200);
+    tower(-80, 20, 55, 55, 280); // Bank of America Plaza
+    tower(140, -60, 50, 50, 270); // Renaissance Tower
+    tower(260, 60, 48, 48, 245); // Comerica
+    tower(-300, 120, 44, 44, 200);
+    const city = new THREE.Mesh(mergeGeometries(parts), mat);
+    group.add(city);
+    // green argon outline on BofA Plaza
+    const edges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(55 * k, 280 * k, 55 * k)), new THREE.LineBasicMaterial({ color: '#36ff7a', fog: false, transparent: true, opacity: 0 }));
+    edges.position.set(-80 * k, (280 * k) / 2, 20 * k);
+    group.add(edges);
+    this.argon = edges.material;
+    // Reunion Tower
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(7 * k, 9 * k, 150 * k, 8), mat);
+    shaft.position.set(-650 * k, 75 * k, 220 * k);
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(26 * k, 16, 12), new THREE.MeshLambertMaterial({ color: '#b8c2cf', fog: false, emissive: '#ffffff', emissiveIntensity: 0 }));
+    ball.position.set(-650 * k, 165 * k, 220 * k);
+    this.ballMat = ball.material;
+    group.add(shaft, ball);
+    const dir = new THREE.Vector2(-1400, 7200).normalize();
+    group.position.set(dir.x * 2600, -30, dir.y * 2600);
+    group.lookAt(0, -30, 0);
+    this.scene.add(group);
+  }
+
+  buildRain() {
+    const N = 2500, pos = new Float32Array(N * 6);
+    for (let i = 0; i < N; i++) {
+      const x = (Math.random() - 0.5) * 80, y = Math.random() * 40, z = (Math.random() - 0.5) * 80;
+      pos.set([x, y, z, x + 0.05, y - 0.9, z], i * 6);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    this.rain = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: '#cfe0f5', transparent: true, opacity: 0.45 }));
+    this.rain.frustumCulled = false;
+    this.rain.visible = false;
+    this.scene.add(this.rain);
+  }
+
+  /** Hours (0-24) in Dallas. */
+  dallasHours() {
+    if (this.timeMode !== 'real') return Number(this.timeMode);
+    const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', hour: 'numeric', minute: 'numeric', second: 'numeric', hour12: false }).formatToParts(new Date());
+    const get = (t) => Number(parts.find((p) => p.type === t)?.value || 0);
+    return (get('hour') % 24) + get('minute') / 60 + get('second') / 3600;
+  }
+  clockText() {
+    const h = this.dallasHours();
+    let hh = Math.floor(h), mm = Math.floor((h - hh) * 60);
+    const ampm = hh >= 12 ? 'PM' : 'AM';
+    hh = hh % 12 || 12;
+    return `${hh}:${String(mm).padStart(2, '0')} ${ampm}`;
+  }
+  weather() {
+    if (this.wxMode === 'real') return this.live;
+    return { clear: { label: 'Sunny', kind: 'clear' }, cloudy: { label: 'Overcast', kind: 'cloudy' }, rain: { label: 'Rain', kind: 'rain' } }[this.wxMode];
+  }
+  weatherText() {
+    const w = this.weather();
+    let label = w.label;
+    if (this.night > 0.6 && /sunny/i.test(label)) label = label.replace(/sunny/i, 'clear');
+    return w.tempF != null && this.wxMode === 'real' ? `${label} · ${w.tempF}°F` : label;
+  }
+
+  update(dt, focus, elapsed) {
+    const hrs = this.dallasHours();
+    // Rough solar path for Dallas (lat 32.8°): sunrise ~7, sunset ~18 in winter, wider in summer.
+    const doy = (Date.now() / 86400000) % 365.25;
+    const decl = 23.44 * Math.sin(((2 * Math.PI) / 365.25) * (doy - 81));
+    const lat = 32.85 * (Math.PI / 180), d = decl * (Math.PI / 180);
+    const ha = ((hrs - 12.6) * 15) * (Math.PI / 180); // solar noon ~12:35 CST-ish
+    // east / north / up components of the sun vector
+    const E = -Math.cos(d) * Math.sin(ha);
+    const N = Math.sin(d) * Math.cos(lat) - Math.cos(d) * Math.cos(ha) * Math.sin(lat);
+    const U = Math.sin(d) * Math.sin(lat) + Math.cos(d) * Math.cos(ha) * Math.cos(lat);
+    const elDeg = (Math.asin(U) * 180) / Math.PI;
+    const dir = new THREE.Vector3(E, U, -N).normalize(); // three: +x east, -z north
+    const lightDir = dir.clone();
+    if (elDeg < 4) { // moonlight from a fixed high angle
+      lightDir.set(-0.3, 0.8, -0.4).normalize();
+    }
+
+    const w = this.weather();
+    const cloudy = w.kind === 'cloudy' ? 0.85 : w.kind === 'rain' ? 1 : w.kind === 'partly' ? 0.25 : 0;
+    this.cloudyAmt = lerp(this.cloudyAmt ?? cloudy, cloudy, Math.min(1, dt * 0.5));
+    const p = palette(elDeg);
+    this.uniforms.top.value.copy(p.top);
+    this.uniforms.hor.value.copy(p.hor);
+    this.uniforms.sunCol.value.copy(p.sun);
+    this.uniforms.sunDir.value.copy(dir);
+    this.uniforms.cloudy.value = this.cloudyAmt;
+    this.night = 1 - smooth(-8, 4, elDeg);
+    this.uniforms.starAmt.value = this.night * (1 - this.cloudyAmt);
+
+    const day = smooth(-4, 18, elDeg);
+    this.sun.color.copy(elDeg > 4 ? p.sun : new THREE.Color('#9fb4ff'));
+    this.sun.intensity = elDeg > 4 ? lerp(0.8, 3.6, day) * (1 - this.cloudyAmt * 0.6) : 0.3;
+    this.hemi.intensity = lerp(0.2, 0.5, day) * (1 - this.cloudyAmt * 0.15) + this.cloudyAmt * 0.25 * day;
+    this.hemi.color.copy(p.hor).lerp(new THREE.Color('#ffffff'), 0.35);
+    this.hemi.groundColor.set(this.night > 0.5 ? '#1d2233' : '#5d6b3a');
+
+    const fogC = p.hor.clone();
+    fogC.lerp(new THREE.Color('#9aa3ad').multiplyScalar(day + 0.15), this.cloudyAmt * 0.6);
+    this.scene.fog.color.copy(fogC);
+    this.scene.fog.near = w.kind === 'rain' ? 60 : 250;
+    this.scene.fog.far = w.kind === 'rain' ? 900 : 2400;
+
+    this.sun.position.copy(focus).addScaledVector(lightDir, 200);
+    this.sun.target.position.copy(focus);
+    this.sun.shadow.camera.updateProjectionMatrix();
+
+    this.cloudMat.color.setScalar(lerp(0.18, 1, day));
+    this.cloudMat.color.lerp(p.sun, 0.25 * (1 - smooth(0, 20, Math.abs(elDeg))) * day);
+    this.cloudMat.opacity = lerp(0.75, 0.97, this.cloudyAmt);
+    this.clouds.position.x = ((elapsed * 3) % 3600) - 1800 * 0;
+    this.skylineMat.color.set(this.night > 0.5 ? '#141c2c' : '#8a9bb2').lerp(fogC, 0.35);
+    this.skylineMat.emissive.set('#ffd28a');
+    this.skylineMat.emissiveIntensity = this.night * 0.15;
+    this.argon.opacity = this.night;
+    this.ballMat.emissiveIntensity = this.night * 0.8;
+
+    this.rain.visible = w.kind === 'rain';
+    if (this.rain.visible) {
+      const a = this.rain.geometry.attributes.position.array;
+      for (let i = 0; i < a.length; i += 6) {
+        a[i + 1] -= dt * 28; a[i + 4] -= dt * 28;
+        if (a[i + 4] < 0) { a[i + 1] += 40; a[i + 4] += 40; }
+      }
+      this.rain.geometry.attributes.position.needsUpdate = true;
+      this.rain.position.set(focus.x, focus.y - 5, focus.z);
+    }
+    this.elevation = elDeg;
+    this.envT -= dt;
+    if (this.envT <= 0) {
+      this.envT = 6;
+      const rt = this.pmrem.fromScene(this.envScene, 0, 1, 5000);
+      this.envRT?.dispose();
+      this.envRT = rt;
+      this.scene.environment = rt.texture;
+      this.scene.environmentIntensity = 0.32;
+    }
+  }
+}

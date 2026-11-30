@@ -1,0 +1,27 @@
+// Inline the Vite build (JS + CSS) into one self-contained HTML file that runs
+// from a double-click (file://), where browsers refuse to load external module scripts.
+import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const dist = join(root, 'dist');
+let html = readFileSync(join(dist, 'index.html'), 'utf8');
+const assets = readdirSync(join(dist, 'assets'));
+for (const f of assets) {
+  const code = readFileSync(join(dist, 'assets', f), 'utf8');
+  if (f.endsWith('.js')) {
+    const re = new RegExp(`<script type="module" crossorigin src="\\./assets/${f.replace('.', '\\.')}"></script>`);
+    if (!re.test(html)) throw new Error('script tag not found for ' + f);
+    // </script> inside the bundle would end the tag early
+    html = html.replace(re, () => `<script type="module">${code.replace(/<\/script/gi, '<\\/script')}</script>`);
+  } else if (f.endsWith('.css')) {
+    const re = new RegExp(`<link rel="stylesheet" crossorigin href="\\./assets/${f.replace('.', '\\.')}">`);
+    if (!re.test(html)) throw new Error('stylesheet tag not found for ' + f);
+    html = html.replace(re, () => `<style>${code}</style>`);
+  }
+}
+html = html.replace(/<script>\s*\/\* file-redirect \*\/[\s\S]*?<\/script>/, '');
+const out = join(root, 'SMU Simulator.html');
+writeFileSync(out, html);
+console.log(`wrote ${out} (${(html.length / 1024 / 1024).toFixed(1)} MB)`);

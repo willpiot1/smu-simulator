@@ -1,0 +1,20 @@
+{
+  "name": "smu-simulator",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "world": "python3 tools/build_world.py && .venv/bin/python tools/build_imagery.py && .venv/bin/python tools/build_terrain.py && .venv/bin/python tools/build_lidar.py && node tools/bake_roofs.mjs",
+    "standalone": "vite build --mode standalone && node tools/standalone.mjs"
+  },
+  "dependencies": {
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "straight-skeleton": "^3.0.0",
+    "vite": "^6.0.0"
+  }
+}

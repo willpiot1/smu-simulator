@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>SMU Simulator</title>
+  <meta name="description" content="Walk, bike and play tag across a 3D recreation of SMU's campus in Dallas, built from real aerial photos, lidar and map data. A free fan project." />
+  <meta name="theme-color" content="#1a2f6e" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="SMU Simulator" />
+  <meta property="og:description" content="Explore the Hilltop in 3D: Dallas Hall, the Main Quad, the Boulevard and Ford Stadium. Find Peruna, run the Hilltop Tour, play tag." />
+  <meta property="og:image" content="og.jpg" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <script>/* file-redirect */ if (location.protocol === 'file:') location.replace('SMU%20Simulator.html');</script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23C8102E'/%3E%3Cpath d='M16 4l3 5h-2v3h5l-3 4h4l-4 4h3l-6 8-6-8h3l-4-4h4l-3-4h5V9h-2z' fill='%23fff'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <!-- Boot / title -->
+  <div id="boot">
+    <div class="title">SMU&nbsp;&nbsp;SIMULATOR</div>
+    <div class="subtitle">THE HILLTOP · DALLAS, TEXAS</div>
+    <div class="bar"><div id="bootFill"></div></div>
+    <div id="bootMsg">Loading the Hilltop…</div>
+  </div>
+
+  <div id="titleMenu" class="hidden">
+    <div class="title">SMU&nbsp;&nbsp;SIMULATOR</div>
+    <div class="subtitle">THE HILLTOP · DALLAS, TEXAS</div>
+    <button id="btnPlay" class="pill primary">PLAY</button>
+    <button id="btnCustomize" class="pill">CUSTOMIZE CHARACTER</button>
+    <button id="btnAbout" class="linkish">About &amp; credits</button>
+    <div class="fanNote">Fan-made · Not affiliated with or endorsed by Southern Methodist University</div>
+  </div>
+  <div id="titleCaption" class="hidden"></div>
+
+  <div id="customize" class="hidden">
+    <h2>YOUR MUSTANG</h2>
+    <div id="customRows"></div>
+    <label class="nameRow">NAME <input id="custName" maxlength="16" placeholder="You" /></label>
+    <button id="btnCustomDone" class="pill primary">DONE</button>
+  </div>
+
+  <!-- HUD -->
+  <div id="hud" class="hidden">
+    <div id="minimapWrap">
+      <canvas id="minimap" width="340" height="340"></canvas>
+      <div id="areaName"></div>
+      <div id="areaSub"></div>
+    </div>
+    <div id="clock"><div id="clockTime">--:--</div><div id="clockWx">&nbsp;</div></div>
+    <button id="btnSettings" title="Settings (Esc)">⚙</button>
+
+    <div id="gamesPanel">
+      <button class="gameBtn" id="btnTour"><kbd>H</kbd> HILLTOP TOUR SPEEDRUN</button>
+      <button class="gameBtn" id="btnPeruna"><kbd>P</kbd> FIND PERUNA</button>
+    </div>
+    <div id="gameHud" class="hidden">
+      <div id="gameTitle"></div>
+      <div id="gameTimer">0:00.0</div>
+      <ol id="gameList"></ol>
+      <div id="gameHint"></div>
+      <button id="btnGiveUp" class="pill small">× GIVE UP</button>
+    </div>
+
+    <div id="prompt" class="hidden"><kbd id="promptKey">T</kbd><span id="promptText"></span></div>
+    <div id="offer" class="hidden">
+      <div id="offerText"></div>
+      <div class="row"><button id="offerYes" class="pill primary small">ACCEPT</button><button id="offerNo" class="pill small">NOT NOW</button></div>
+    </div>
+    <div id="banner" class="hidden"></div>
+    <div id="rideHint"><kbd>E</kbd> RIDE</div>
+
+    <div id="chat">
+      <div id="chatLog"></div>
+      <input id="chatInput" class="hidden" maxlength="120" placeholder="Say something…" />
+      <div id="chatBtn">CAMPUS CHAT <kbd>Enter</kbd></div>
+    </div>
+    <div id="bubbles"></div>
+    <div id="touch" class="hidden">
+      <div id="stick"><div id="stickKnob"></div></div>
+      <button id="tJump" class="tbtn">JUMP</button>
+      <button id="tRide" class="tbtn">RIDE</button>
+      <button id="tAct" class="tbtn hidden">TAG</button>
+    </div>
+  </div>
+
+  <div id="settings" class="hidden">
+    <h2>SETTINGS</h2>
+    <label>Time of day
+      <select id="setTime">
+        <option value="real">Live Dallas time</option>
+        <option value="8">Morning</option>
+        <option value="13">Midday</option>
+        <option value="18.6">Golden hour</option>
+        <option value="21.5">Night</option>
+      </select>
+    </label>
+    <label>Weather
+      <select id="setWx">
+        <option value="real">Live Dallas weather</option>
+        <option value="clear">Clear</option>
+        <option value="cloudy">Overcast</option>
+        <option value="rain">Rain</option>
+      </select>
+    </label>
+    <label>Graphics
+      <select id="setQuality">
+        <option value="high">High (ambient occlusion + bloom)</option>
+        <option value="medium">Medium (bloom)</option>
+        <option value="low">Low (fastest)</option>
+      </select>
+    </label>
+    <label class="check"><input type="checkbox" id="setShadows" checked /> Shadows</label>
+    <label class="check"><input type="checkbox" id="setNames" checked /> Name tags</label>
+    <label>Mouse sensitivity <input type="range" id="setSens" min="0.3" max="2.5" step="0.1" value="1" /></label>
+    <div class="controls">
+      <b>Controls</b><br />
+      WASD / arrows: move · Shift: sprint · Space: jump<br />
+      Drag mouse: look · Scroll: zoom · E: hop on/off bike<br />
+      T: challenge someone to tag · H: Hilltop Tour · P: Find Peruna<br />
+      Enter: campus chat · Esc: settings
+    </div>
+    <button id="btnAbout2" class="linkish">About &amp; credits</button>
+    <div class="row">
+      <button id="btnResume" class="pill primary">RESUME</button>
+      <button id="btnTitle" class="pill">TITLE SCREEN</button>
+    </div>
+  </div>
+
+  <div id="about" class="hidden" role="dialog" aria-labelledby="aboutTitle">
+    <h2 id="aboutTitle">ABOUT SMU SIMULATOR</h2>
+    <p>A free, fan-made 3D walk around the Southern Methodist University campus in University Park / Dallas, Texas.
+      It is not affiliated with, sponsored or endorsed by SMU. SMU names and Peruna belong to Southern Methodist University.</p>
+    <p>Buildings, roads and footpaths are generated from open map data; heights come from aerial lidar, the ground from aerial photos and
+      elevation surveys. Landmarks are hand-modelled approximations, so expect differences from the real campus.</p>
+    <h3>Data &amp; credits</h3>
+    <ul>
+      <li>Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>, available under the Open Database License (ODbL).</li>
+      <li>Aerial imagery: USGS / USDA <a href="https://www.usgs.gov/centers/eros/science/usgs-eros-archive-aerial-photography-national-agriculture-imagery-program-naip" target="_blank" rel="noopener">NAIP</a> (public domain).</li>
+      <li>Elevation and lidar: USGS <a href="https://www.usgs.gov/3d-elevation-program" target="_blank" rel="noopener">3D Elevation Program</a> (public domain).</li>
+      <li>Weather data by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0).</li>
+      <li>3D engine: <a href="https://threejs.org/" target="_blank" rel="noopener">three.js</a> (MIT).</li>
+    </ul>
+    <p class="small">Privacy: no accounts, cookies or analytics. Your character, settings and best times are saved only in this browser.
+      Live weather is fetched from Open-Meteo for SMU's location; campus chat is local to your game.</p>
+    <button id="btnAboutClose" class="pill primary">CLOSE</button>
+  </div>
+
+  <div id="noWebGL" class="hidden">
+    <div class="title">SMU&nbsp;&nbsp;SIMULATOR</div>
+    <p>Your browser or device can't run the 3D view (WebGL 2 is unavailable or turned off).</p>
+    <p>Try a recent version of Chrome, Edge, Firefox or Safari, and make sure hardware acceleration is enabled.</p>
+  </div>
+
+  <div id="attrib">© OpenStreetMap contributors · Imagery: USGS/USDA NAIP</div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

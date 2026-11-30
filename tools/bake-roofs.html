@@ -1,0 +1,27 @@
+<!doctype html><meta charset="utf-8"><title>bake roofs</title>
+<!-- Opened by tools/bake_roofs.mjs in headless Chrome via the Vite dev server. Computes a straight-skeleton
+     hip roof for every pitched building once, so the game doesn't run CGAL at load time. -->
+<pre id="out">pending</pre>
+<script type="module">
+import { SkeletonBuilder } from 'straight-skeleton';
+import { cleanRing, isFlatRoof } from '../src/buildings.js';
+import data from '../src/data/world.json';
+await SkeletonBuilder.init();
+const roofs = {};
+let ok = 0, fail = 0;
+data.buildings.forEach((b, bi) => {
+  if (b.k === 'stadium' || b.k === 'roof') return;
+  const pts = []; for (let i = 0; i < b.p.length; i += 2) pts.push([b.p[i], b.p[i + 1]]);
+  if (isFlatRoof(b, pts)) return;
+  const ring = cleanRing(pts);
+  if (!ring) return;
+  let sk = null;
+  try { sk = SkeletonBuilder.buildFromPolygon([ring.pts]); } catch { /* fall through */ }
+  if (!sk || !sk.polygons.length) { fail++; return; }
+  const v = [];
+  for (const [x, y, t] of sk.vertices) v.push(Math.round((x + ring.ox) * 100) / 100, Math.round((y + ring.oy) * 100) / 100, Math.round(t * 100) / 100);
+  roofs[bi] = { v, f: sk.polygons };
+  ok++;
+});
+document.getElementById('out').textContent = JSON.stringify({ ok, fail, roofs });
+</script>

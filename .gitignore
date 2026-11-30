@@ -1,0 +1,10 @@
+node_modules
+dist
+.venv
+.DS_Store
+# raw downloads (re-fetched by the tools/ scripts)
+data/imagery-cache
+data/lidar-cache
+# generated double-click build (npm run standalone)
+SMU Simulator.html
+.claude
