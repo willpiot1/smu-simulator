@@ -7,7 +7,12 @@ import { terrainHeight, terrainUnder, TERRAIN_BOUNDS } from './terrain.js';
 // ---------------------------------------------------------------------------
 export const STYLE = {
   campus: { bay: 3.4, floor: 3.9 }, // SMU Collegiate Georgian: red brick, white 6-over-6 sash windows, stone lintels
-  stone: { bay: 3.6, floor: 4.4 }, // limestone (Bush Center, Meadows Museum)
+  campusArch: { bay: 3.4, floor: 3.9 }, // campus brick with round-arched ground-floor windows in brick recesses (Hughes-Trigg)
+  stone: { bay: 3.6, floor: 4.4 }, // limestone (Highland Park UMC etc.)
+  bush: { bay: 4.8, floor: 5.4 }, // Bush Center: Cordova Cream limestone piers + dark brick panels with lattice screens
+  commons: { bay: 3.6, floor: 4.2 }, // 2014 Residential Commons: cream rusticated ground floor, brick above, arched top floor (one tile = 16.8 m)
+  gothic: { bay: 4.4, floor: 4.0 }, // Highland Park UMC: buff stone, buttressed bays, tall pointed lancets (one tile = 16 m elevation)
+  meadows: { bay: 5.0, floor: 4.2 }, // Meadows Museum: orange-red brick, giant cast-stone pilasters, arched windows (one tile = whole elevation)
   house: { bay: 4.2, floor: 3.3 }, // University Park houses (tinted by vertex colour)
   other: { bay: 3.2, floor: 3.6 }, // commercial / modern
 };
@@ -26,76 +31,136 @@ function paintFacade(style) {
   const R = rnd(style.length * 131 + 7);
   const { bay, floor } = STYLE[style];
   const pxm = TEX / (bay * 4), pym = TEX / (floor * 4); // px per metre
+  const arcade = style === 'campusArch';
+  if (arcade) style = 'campus';
   l.fillStyle = '#000'; l.fillRect(0, 0, TEX, TEX);
-  r.fillStyle = '#e0e0e0'; r.fillRect(0, 0, TEX, TEX);
+  r.fillStyle = '#e6e6e6'; r.fillRect(0, 0, TEX, TEX);
   h.fillStyle = '#808080'; h.fillRect(0, 0, TEX, TEX);
 
   // ---- wall surface ----
   if (style === 'campus' || style === 'house') {
     const course = 0.075 * pym, blen = 0.225 * pxm;
-    g.fillStyle = style === 'campus' ? '#a77f6c' : '#d8d2c8'; // mortar (close to brick tone to avoid moire)
+    g.fillStyle = style === 'campus' ? '#cfc6b4' : '#d8d2c8'; // light buff-gray mortar
     g.fillRect(0, 0, TEX, TEX);
-    h.fillStyle = '#5a5a5a'; h.fillRect(0, 0, TEX, TEX);
+    h.fillStyle = '#484848'; h.fillRect(0, 0, TEX, TEX);
     let row = 0;
     for (let y = 0; y < TEX; y += course, row++) {
-      const off = row % 2 ? blen / 2 : 0;
+      const flemish = false; // SMU halls are laid in running bond
+      const off = row % 2 ? blen * 0.5 : 0;
       for (let x = -off; x < TEX; x += blen) {
         let c;
         if (style === 'campus') {
+          // Hyer's four-colour blend of hard-burned red-brown brick (campus standard since Dallas Hall)
           const v = R();
-          const base = [156 + (R() - 0.5) * 22, 78 + (R() - 0.5) * 14, 58 + (R() - 0.5) * 12];
-          if (v < 0.08) base.forEach((_, i) => (base[i] *= 0.86)); // darker headers
-          c = `rgb(${base.map((q) => q | 0).join(',')})`;
+          const blend = v < 0.42 ? [139, 68, 52] : v < 0.64 ? [110, 51, 40] : v < 0.78 ? [94, 46, 38] : [168, 85, 62];
+          const j = (R() - 0.5) * 14;
+          const base = [blend[0] + j + (R() - 0.5) * 10, blend[1] + j * 0.5 + (R() - 0.5) * 6, blend[2] + j * 0.4 + (R() - 0.5) * 5];
+          c = `rgb(${base.map((q) => Math.max(0, Math.min(255, q | 0))).join(',')})`;
         } else {
-          const t = 225 + (R() - 0.5) * 22; c = `rgb(${t | 0},${t | 0},${t | 0})`;
+          const t = 224 + (R() - 0.5) * 24; c = `rgb(${t | 0},${(t - 2) | 0},${(t - 5) | 0})`;
         }
+        const bw = flemish && R() < 0.3 ? blen * 0.52 : blen;
         g.fillStyle = c;
-        g.fillRect(x + 1, y + 1, blen - 2, course - 1.4);
-        h.fillStyle = '#a8a8a8';
-        h.fillRect(x + 1, y + 1, blen - 2, course - 1.4);
+        g.fillRect(x + 1, y + 1, bw - 1.8, course - 1.4);
+        const hv = 158 + (R() - 0.5) * 26;
+        h.fillStyle = `rgb(${hv | 0},${hv | 0},${hv | 0})`;
+        h.fillRect(x + 1, y + 1, bw - 1.8, course - 1.4);
+        const rv = 215 + (R() - 0.5) * 30;
+        r.fillStyle = `rgb(${rv | 0},${rv | 0},${rv | 0})`;
+        r.fillRect(x + 1, y + 1, bw - 1.8, course - 1.4);
       }
     }
+    // subtle limestone belt course / stringcourse at floor 1 on Georgian campus buildings
+    if (style === 'campus') {
+      const beltY = 3 * floor * pym - 10;
+      g.fillStyle = '#e7dfd0'; g.fillRect(0, beltY, TEX, 14);
+      g.fillStyle = 'rgba(40,30,22,0.22)'; g.fillRect(0, beltY + 14, TEX, 6);
+      h.fillStyle = '#dcdcdc'; h.fillRect(0, beltY, TEX, 14);
+      r.fillStyle = '#d4d4d4'; r.fillRect(0, beltY, TEX, 14);
+    }
   } else if (style === 'stone') {
-    g.fillStyle = '#d9cdb2'; g.fillRect(0, 0, TEX, TEX);
-    const bh = 0.6 * pym, bl = 1.4 * pxm;
+    g.fillStyle = '#cfc3a7'; g.fillRect(0, 0, TEX, TEX);
+    h.fillStyle = '#555555'; h.fillRect(0, 0, TEX, TEX);
+    const bh = 0.55 * pym, bl = 1.35 * pxm;
     let row = 0;
     for (let y = 0; y < TEX; y += bh, row++) for (let x = row % 2 ? -bl / 2 : 0; x < TEX; x += bl) {
-      const t = (R() - 0.5) * 14;
-      g.fillStyle = `rgb(${(219 + t) | 0},${(206 + t) | 0},${(178 + t) | 0})`;
-      g.fillRect(x + 1, y + 1, bl - 2, bh - 2);
-      h.fillStyle = '#a0a0a0'; h.fillRect(x + 1.5, y + 1.5, bl - 3, bh - 3);
+      const t = (R() - 0.5) * 16;
+      g.fillStyle = `rgb(${(222 + t) | 0},${(210 + t) | 0},${(184 + t) | 0})`;
+      g.fillRect(x + 1.5, y + 1.5, bl - 3, bh - 3);
+      h.fillStyle = '#b4b4b4'; h.fillRect(x + 2, y + 2, bl - 4, bh - 4);
+      const rv = 200 + (R() - 0.5) * 24;
+      r.fillStyle = `rgb(${rv | 0},${rv | 0},${rv | 0})`;
+      r.fillRect(x + 1.5, y + 1.5, bl - 3, bh - 3);
     }
   } else {
-    g.fillStyle = '#e4e2de'; g.fillRect(0, 0, TEX, TEX);
-    for (let y = 0; y < TEX; y += pym * floor) { g.fillStyle = '#cfccc6'; g.fillRect(0, y, TEX, 3); }
+    g.fillStyle = '#e2e0dc'; g.fillRect(0, 0, TEX, TEX);
+    for (let y = 0; y < TEX; y += pym * floor) {
+      g.fillStyle = '#c8c5be'; g.fillRect(0, y, TEX, 6);
+      g.fillStyle = 'rgba(0,0,0,0.08)'; g.fillRect(0, y + 6, TEX, 5);
+    }
   }
+
+  if (style === 'bush') { paintBush(g, h, r, l, R, pxm, pym, bay, floor); return { color, height, rough, lit }; }
+  if (style === 'meadows') { paintMeadows(g, h, r, l, R, pxm, pym, bay); return { color, height, rough, lit }; }
+  if (style === 'gothic') { paintGothic(g, h, r, l, R, pxm, pym, bay); return { color, height, rough, lit }; }
+  if (style === 'commons') { paintCommons(g, h, r, l, R, pxm, pym, bay); return { color, height, rough, lit }; }
 
   // ---- windows ----
   for (let fy = 0; fy < 4; fy++) for (let bx = 0; bx < 4; bx++) {
     const x0 = bx * bay * pxm, y0 = (3 - fy) * floor * pym; // canvas y grows downward; floor 0 at bottom
+    if (arcade && fy === 0) { archedWindow(g, h, r, l, R, x0 + (bay / 2) * pxm, y0 + floor * pym, pxm, pym); continue; }
     let ww, wh, sill;
-    if (style === 'campus') { ww = 1.15; wh = 2.15; sill = 0.95; }
-    else if (style === 'stone') { ww = 1.5; wh = 3.0; sill = 0.8; }
-    else if (style === 'house') { if ((bx + fy) % 3 === 2) continue; ww = 1.0; wh = 1.5; sill = 0.95; }
-    else { ww = bay * 0.92; wh = 1.7; sill = 0.95; }
+    if (style === 'campus') { ww = 1.18; wh = 2.18; sill = 0.92; }
+    else if (style === 'stone') { ww = 1.55; wh = 3.0; sill = 0.8; }
+    else if (style === 'house') { if ((bx + fy) % 3 === 2) continue; ww = 1.02; wh = 1.55; sill = 0.92; }
+    else { ww = bay * 0.9; wh = 1.75; sill = 0.92; }
     const wx = x0 + ((bay - ww) / 2) * pxm, wy = y0 + (floor - sill - wh) * pym, W = ww * pxm, H = wh * pym;
-    const trim = style === 'other' ? '#9aa0a6' : '#f4f1ea';
+    const trim = style === 'other' ? '#8c949c' : '#f6f3ec';
+    // soft drop shadow behind sill & lintel
+    g.fillStyle = 'rgba(22,16,12,0.22)';
+    g.fillRect(wx - 8, wy + H + 10, W + 16, 8);
     // trim + lintel + sill
-    g.fillStyle = trim; g.fillRect(wx - 5, wy - 5, W + 10, H + 10);
-    h.fillStyle = '#c8c8c8'; h.fillRect(wx - 5, wy - 5, W + 10, H + 10);
+    g.fillStyle = trim; g.fillRect(wx - 6, wy - 6, W + 12, H + 12);
+    h.fillStyle = '#cfcfcf'; h.fillRect(wx - 6, wy - 6, W + 12, H + 12);
     if (style === 'campus' || style === 'stone') {
-      g.fillStyle = '#e9e2d2'; g.fillRect(wx - 12, wy - 22, W + 24, 16); // stone lintel / keystone band
-      g.fillStyle = '#f2efe7'; g.fillRect(wx + W / 2 - 7, wy - 24, 14, 20);
-      g.fillStyle = '#e9e2d2'; g.fillRect(wx - 10, wy + H + 4, W + 20, 9); // sill
-      h.fillStyle = '#d8d8d8'; h.fillRect(wx - 12, wy - 22, W + 24, 16); h.fillRect(wx - 10, wy + H + 4, W + 20, 9);
+      // splayed limestone flat arch with projecting keystone
+      g.fillStyle = '#ebe4d4'; g.fillRect(wx - 13, wy - 24, W + 26, 18);
+      g.fillStyle = 'rgba(0,0,0,0.12)'; g.fillRect(wx - 13, wy - 7, W + 26, 3);
+      g.fillStyle = '#f5f1e8'; g.fillRect(wx + W / 2 - 8, wy - 27, 16, 23);
+      g.fillStyle = '#ebe4d4'; g.fillRect(wx - 11, wy + H + 5, W + 22, 10); // projecting sill
+      h.fillStyle = '#e0e0e0'; h.fillRect(wx - 13, wy - 24, W + 26, 18); h.fillRect(wx - 11, wy + H + 5, W + 22, 10);
+      r.fillStyle = '#d8d8d8'; r.fillRect(wx - 13, wy - 24, W + 26, 18); r.fillRect(wx - 11, wy + H + 5, W + 22, 10);
     }
-    if (style === 'house') { g.fillStyle = R() < 0.5 ? '#2e3b33' : '#2d3442'; g.fillRect(wx - 5 - W * 0.42, wy - 5, W * 0.38, H + 10); g.fillRect(wx + W + 9, wy - 5, W * 0.38, H + 10); }
-    // glass
+    if (style === 'house') {
+      const shCol = R() < 0.5 ? '#26352d' : '#262f3e';
+      g.fillStyle = shCol;
+      g.fillRect(wx - 6 - W * 0.42, wy - 5, W * 0.38, H + 10);
+      g.fillRect(wx + W + 10, wy - 5, W * 0.38, H + 10);
+      // shutter louver lines
+      g.fillStyle = 'rgba(0,0,0,0.22)';
+      for (let ly = wy; ly < wy + H; ly += 6) {
+        g.fillRect(wx - 4 - W * 0.42, ly, W * 0.34, 2);
+        g.fillRect(wx + W + 12, ly, W * 0.34, 2);
+      }
+    }
+    // recessed glass with realistic sky reflection + subtle interior room depth
     const grd = g.createLinearGradient(0, wy, 0, wy + H);
-    grd.addColorStop(0, '#7f93a8'); grd.addColorStop(0.45, '#3d4c5e'); grd.addColorStop(1, '#232c38');
+    grd.addColorStop(0, '#8ba4bc');
+    grd.addColorStop(0.32, '#4a5f75');
+    grd.addColorStop(0.65, '#2b3949');
+    grd.addColorStop(1, '#1c2530');
     g.fillStyle = grd; g.fillRect(wx, wy, W, H);
-    h.fillStyle = '#3c3c3c'; h.fillRect(wx, wy, W, H);
-    r.fillStyle = '#303030'; r.fillRect(wx, wy, W, H); // glass is glossy
+    // subtle interior blinds / upper room depth
+    if (R() < 0.55) {
+      g.fillStyle = 'rgba(220,214,200,0.18)';
+      g.fillRect(wx + 2, wy + 2, W - 4, H * (0.18 + R() * 0.28));
+    }
+    // deep shadow reveal at top & sides of recessed window
+    g.fillStyle = 'rgba(10,14,20,0.45)';
+    g.fillRect(wx, wy, W, 6);
+    g.fillRect(wx, wy, 4, H);
+    h.fillStyle = '#282828'; h.fillRect(wx, wy, W, H);
+    r.fillStyle = '#1c1c1c'; r.fillRect(wx, wy, W, H); // crisp reflective glass
     // muntins (6-over-6 sash for Georgian; mullions for modern)
     g.fillStyle = trim;
     if (style === 'other') { for (let k = 1; k < 4; k++) g.fillRect(wx + (W * k) / 4 - 2, wy, 4, H); }
@@ -104,10 +169,297 @@ function paintFacade(style) {
       for (let k = 1; k < 3; k++) g.fillRect(wx + (W * k) / 3 - 1.5, wy, 3, H);
       for (const fy2 of [0.25, 0.75]) g.fillRect(wx, wy + H * fy2 - 1.5, W, 3);
     }
-    // lit-at-night version
-    if (R() < 0.42) { l.fillStyle = R() < 0.5 ? '#ffcf7a' : '#ffe3a8'; l.fillRect(wx, wy, W, H); }
+    // lit-at-night version (warm varied interior glow)
+    if (R() < 0.45) {
+      const lg = l.createLinearGradient(0, wy, 0, wy + H);
+      const warm = R() < 0.5;
+      lg.addColorStop(0, warm ? '#ffe8b5' : '#ffd88a');
+      lg.addColorStop(1, warm ? '#e8a852' : '#d99640');
+      l.fillStyle = lg;
+      l.fillRect(wx + 2, wy + 2, W - 4, H - 4);
+      // muntin shadows over lit glass
+      l.fillStyle = '#221810';
+      l.fillRect(wx, wy + H / 2 - 2.5, W, 5);
+      for (let k = 1; k < 3; k++) l.fillRect(wx + (W * k) / 3 - 1.2, wy, 2.4, H);
+    }
   }
   return { color, height, rough, lit };
+}
+
+/** Round-arched ground-floor window set in a shadowed brick recess with a rubbed-brick arch ring and stone keystone. */
+function archedWindow(g, h, r, l, R, cx, yb, pxm, pym) {
+  const Y = (m) => yb - m * pym; // metres above floor -> canvas y
+  const path = (c, hw, spring, bottom) => {
+    c.beginPath(); c.moveTo(cx - hw * pxm, Y(bottom)); c.lineTo(cx - hw * pxm, Y(spring));
+    c.ellipse(cx, Y(spring), hw * pxm, hw * pym, 0, Math.PI, 0); c.lineTo(cx + hw * pxm, Y(bottom)); c.closePath();
+  };
+  const spring = 2.45, ring = 1.18, rec = 0.95, gw = 0.7;
+  // arch ring of lighter rubbed brick with radial joints
+  path(g, ring, spring, spring); g.fillStyle = '#a65c43'; g.fill();
+  g.save(); path(g, ring, spring, spring); g.clip();
+  g.strokeStyle = 'rgba(214,200,178,0.85)'; g.lineWidth = 1.6;
+  for (let k = 0; k <= 22; k++) {
+    const a = Math.PI + (k / 22) * Math.PI;
+    g.beginPath(); g.moveTo(cx + Math.cos(a) * rec * pxm, Y(spring) + Math.sin(a) * rec * pym);
+    g.lineTo(cx + Math.cos(a) * (ring + 0.05) * pxm, Y(spring) + Math.sin(a) * (ring + 0.05) * pym); g.stroke();
+  }
+  g.restore();
+  h.fillStyle = '#9a9a9a'; path(h, ring, spring, spring); h.fill();
+  // recess: brick continues inside, in shadow
+  path(g, rec, spring, 0.05); g.fillStyle = 'rgba(28,16,10,0.42)'; g.fill();
+  path(h, rec, spring, 0.05); h.fillStyle = '#2e2e2e'; h.fill();
+  g.fillStyle = 'rgba(20,10,6,0.35)'; g.fillRect(cx - rec * pxm, Y(spring), rec * 2 * pxm, 7); // soffit shadow
+  // keystone
+  g.fillStyle = '#efe8da'; g.fillRect(cx - 0.13 * pxm, Y(spring + ring + 0.04), 0.26 * pxm, (ring - rec + 0.1) * pym);
+  h.fillStyle = '#e8e8e8'; h.fillRect(cx - 0.13 * pxm, Y(spring + ring + 0.04), 0.26 * pxm, (ring - rec + 0.1) * pym);
+  // white frame, then glass
+  path(g, gw + 0.07, spring + 0.1, 0.62); g.fillStyle = '#f6f3ec'; g.fill();
+  const grd = g.createLinearGradient(0, Y(spring + gw + 0.1), 0, Y(0.7));
+  grd.addColorStop(0, '#8ba4bc'); grd.addColorStop(0.35, '#4a5f75'); grd.addColorStop(0.7, '#2b3949'); grd.addColorStop(1, '#1c2530');
+  path(g, gw, spring + 0.1, 0.7); g.fillStyle = grd; g.fill();
+  path(h, gw + 0.07, spring + 0.1, 0.62); h.fillStyle = '#343434'; h.fill();
+  path(r, gw, spring + 0.1, 0.7); r.fillStyle = '#1c1c1c'; r.fill();
+  // muntins: transom at the springing, fanlight rays, 6-over-6 below
+  g.fillStyle = '#f6f3ec'; g.strokeStyle = '#f6f3ec'; g.lineWidth = 3;
+  g.fillRect(cx - gw * pxm, Y(spring + 0.1) - 3, gw * 2 * pxm, 6);
+  g.fillRect(cx - gw * pxm, Y(1.62) - 3, gw * 2 * pxm, 6);
+  for (const f of [-1 / 3, 1 / 3]) g.fillRect(cx + f * gw * pxm - 1.5, Y(spring + 0.1), 3, (spring + 0.1 - 0.7) * pym);
+  for (const m of [1.16, 2.04]) g.fillRect(cx - gw * pxm, Y(m) - 1.5, gw * 2 * pxm, 3);
+  for (const a of [Math.PI * 1.25, Math.PI * 1.5, Math.PI * 1.75]) {
+    g.beginPath(); g.moveTo(cx, Y(spring + 0.1)); g.lineTo(cx + Math.cos(a) * gw * pxm, Y(spring + 0.1) + Math.sin(a) * gw * pym); g.stroke();
+  }
+  // limestone sill
+  g.fillStyle = '#ebe4d4'; g.fillRect(cx - (gw + 0.2) * pxm, Y(0.62), (gw + 0.2) * 2 * pxm, 0.12 * pym);
+  h.fillStyle = '#e0e0e0'; h.fillRect(cx - (gw + 0.2) * pxm, Y(0.62), (gw + 0.2) * 2 * pxm, 0.12 * pym);
+  if (R() < 0.5) {
+    const lg = l.createLinearGradient(0, Y(spring + gw), 0, Y(0.7));
+    lg.addColorStop(0, '#ffe8b5'); lg.addColorStop(1, '#e8a852');
+    path(l, gw - 0.03, spring + 0.1, 0.73); l.fillStyle = lg; l.fill();
+    l.fillStyle = '#221810'; l.fillRect(cx - gw * pxm, Y(spring + 0.1) - 2.5, gw * 2 * pxm, 5); l.fillRect(cx - gw * pxm, Y(1.62) - 2.5, gw * 2 * pxm, 5);
+  }
+}
+
+function brickFill(g, h, r, R, pym, pxm, mortar, colour) {
+  const course = 0.075 * pym, blen = 0.225 * pxm;
+  g.fillStyle = mortar; g.fillRect(0, 0, TEX, TEX);
+  h.fillStyle = '#484848'; h.fillRect(0, 0, TEX, TEX);
+  let row = 0;
+  for (let y = 0; y < TEX; y += course, row++) for (let x = row % 2 ? -blen / 2 : 0; x < TEX; x += blen) {
+    const [cr, cg, cb] = colour(R());
+    const j = (R() - 0.5) * 12;
+    g.fillStyle = `rgb(${Math.max(0, cr + j) | 0},${Math.max(0, cg + j * 0.5) | 0},${Math.max(0, cb + j * 0.4) | 0})`;
+    g.fillRect(x + 1, y + 1, blen - 1.8, course - 1.4);
+    const hv = 158 + (R() - 0.5) * 26; h.fillStyle = `rgb(${hv | 0},${hv | 0},${hv | 0})`; h.fillRect(x + 1, y + 1, blen - 1.8, course - 1.4);
+    const rv = 215 + (R() - 0.5) * 30; r.fillStyle = `rgb(${rv | 0},${rv | 0},${rv | 0})`; r.fillRect(x + 1, y + 1, blen - 1.8, course - 1.4);
+  }
+}
+
+/** Dressed stone with coursed joints over a rectangle (canvas px). */
+function ashlarRect(g, h, r, R, x, y, w, hh, course, base, joint = 'rgba(90,78,60,0.35)') {
+  g.fillStyle = base; g.fillRect(x, y, w, hh);
+  h.fillStyle = '#c8c8c8'; h.fillRect(x, y, w, hh);
+  r.fillStyle = '#cfcfcf'; r.fillRect(x, y, w, hh);
+  for (let yy = y + hh; yy > y; yy -= course) {
+    const t = (R() - 0.5) * 10;
+    g.fillStyle = `rgba(${t > 0 ? '255,250,240' : '120,105,80'},${Math.abs(t) * 0.012})`; g.fillRect(x, Math.max(y, yy - course), w, Math.min(course, yy - y));
+    g.fillStyle = joint; g.fillRect(x, yy - 1.5, w, 2);
+    h.fillStyle = '#707070'; h.fillRect(x, yy - 1.5, w, 2);
+  }
+}
+
+function glass(g, h, r, x, y, w, hh) {
+  const grd = g.createLinearGradient(0, y, 0, y + hh);
+  grd.addColorStop(0, '#8ba4bc'); grd.addColorStop(0.35, '#4a5f75'); grd.addColorStop(0.7, '#2b3949'); grd.addColorStop(1, '#1c2530');
+  g.fillStyle = grd; g.fillRect(x, y, w, hh);
+  g.fillStyle = 'rgba(10,14,20,0.45)'; g.fillRect(x, y, w, 6); g.fillRect(x, y, 4, hh);
+  h.fillStyle = '#282828'; h.fillRect(x, y, w, hh);
+  r.fillStyle = '#1c1c1c'; r.fillRect(x, y, w, hh);
+}
+
+function litGlass(l, R, x, y, w, hh, p = 0.5) {
+  if (R() > p) return;
+  const lg = l.createLinearGradient(0, y, 0, y + hh);
+  lg.addColorStop(0, '#ffe8b5'); lg.addColorStop(1, '#e0a24e');
+  l.fillStyle = lg; l.fillRect(x + 2, y + 2, w - 4, hh - 4);
+}
+
+/** George W. Bush Presidential Center (Robert A.M. Stern, 2013): Cordova Cream limestone piers and spandrels
+ *  framing dark red-brown brick panels; tall windows in dark bronze, some behind perforated brick lattice. */
+function paintBush(g, h, r, l, R, pxm, pym, bay, floor) {
+  brickFill(g, h, r, R, pym, pxm, '#7a6a5e', (v) => (v < 0.5 ? [107, 58, 46] : v < 0.8 ? [92, 50, 40] : [122, 68, 52]));
+  const LIME = '#d8ccae', BRONZE = '#3a3029';
+  for (let fy = 0; fy < 4; fy++) {
+    const yb = TEX - fy * floor * pym, yt = yb - floor * pym; // canvas y of floor bottom / top
+    const ground = fy % 2 === 0; // tile rows alternate: tall glazed lower storey, screened upper storey
+    for (let bx = 0; bx < 4; bx++) {
+      const x0 = bx * bay * pxm, pw = 1.1 * pxm;
+      // window in the brick panel
+      const ww = (ground ? 2.6 : 1.7) * pxm, wx = x0 + pw + ((bay - 1.1) * pxm - ww) / 2;
+      const wy = yb - (ground ? 4.9 : 4.6) * pym, wh = (ground ? 3.8 : 3.2) * pym;
+      g.fillStyle = 'rgba(20,12,8,0.4)'; g.fillRect(wx - 7, wy - 7, ww + 14, wh + 14); // deep reveal
+      glass(g, h, r, wx, wy, ww, wh);
+      litGlass(l, R, wx, wy, ww, wh, 0.6);
+      g.fillStyle = BRONZE;
+      g.fillRect(wx - 4, wy - 4, ww + 8, 6); g.fillRect(wx - 4, wy + wh - 2, ww + 8, 6);
+      g.fillRect(wx - 4, wy, 6, wh); g.fillRect(wx + ww - 2, wy, 6, wh);
+      const mull = ground ? 3 : 2;
+      for (let k = 1; k < mull; k++) g.fillRect(wx + (ww * k) / mull - 2, wy, 4, wh);
+      g.fillRect(wx, wy + wh * (ground ? 0.78 : 0.7), ww, 4);
+      if (!ground && bx % 2 === 1) { // perforated brick lattice screen
+        const cs = 0.3 * pxm, rs = 0.15 * pym;
+        for (let yy = wy + 4, row = 0; yy < wy + wh - rs; yy += rs, row++) for (let xx = wx + 4 + (row % 2 ? cs / 2 : 0); xx < wx + ww - cs * 0.6; xx += cs) {
+          g.fillStyle = R() < 0.5 ? '#6b3a2e' : '#5e3328'; g.fillRect(xx, yy, cs * 0.55, rs * 0.7);
+          h.fillStyle = '#9a9a9a'; h.fillRect(xx, yy, cs * 0.55, rs * 0.7);
+          r.fillStyle = '#d0d0d0'; r.fillRect(xx, yy, cs * 0.55, rs * 0.7);
+          l.fillStyle = '#000'; l.fillRect(xx, yy, cs * 0.55, rs * 0.7);
+        }
+      }
+      // limestone lintel + sill
+      ashlarRect(g, h, r, R, wx - 10, wy - 0.45 * pym, ww + 20, 0.38 * pym, 0.38 * pym, LIME);
+      ashlarRect(g, h, r, R, wx - 8, wy + wh + 4, ww + 16, 0.18 * pym, 0.18 * pym, '#e2d8bd');
+      // full-height limestone pier at the bay's left edge (soft shadow on its right)
+      ashlarRect(g, h, r, R, x0, yt, pw, yb - yt, 0.6 * pym, LIME);
+      g.fillStyle = 'rgba(30,20,12,0.22)'; g.fillRect(x0 + pw, yt, 7, yb - yt);
+    }
+    // limestone spandrel / string course at the floor line
+    ashlarRect(g, h, r, R, 0, yb - 0.95 * pym, TEX, 0.95 * pym, 0.95 * pym / 2, LIME);
+    g.fillStyle = 'rgba(30,20,12,0.25)'; g.fillRect(0, yb - 0.95 * pym - 5, TEX, 5);
+  }
+}
+
+/** Residential Commons (2014), from photos of Ware/Armstrong: a cream rusticated cast-stone ground floor, white
+ *  string courses, red-brown brick upper floors with white-framed sash windows, arch-headed windows on the top floor. */
+function paintCommons(g, h, r, l, R, pxm, pym, bay) {
+  const Y = (m) => TEX - m * pym;
+  brickFill(g, h, r, R, pym, pxm, '#cfc6b4', (v) => (v < 0.42 ? [139, 68, 52] : v < 0.64 ? [118, 55, 43] : v < 0.8 ? [100, 48, 39] : [160, 80, 60]));
+  // ground floor: rusticated cast stone (deep horizontal channels)
+  ashlarRect(g, h, r, R, 0, Y(3.6), TEX, 3.6 * pym, 0.45 * pym, '#e9e1cf', 'rgba(90,78,60,0.55)');
+  for (let y = 0.45; y < 3.6; y += 0.45) { g.fillStyle = 'rgba(70,60,45,0.35)'; g.fillRect(0, Y(y) - 2, TEX, 4); h.fillStyle = '#505050'; h.fillRect(0, Y(y) - 2, TEX, 4); }
+  // string courses + top band
+  for (const [y0, hh] of [[3.6, 0.42], [12.9, 0.28]]) { ashlarRect(g, h, r, R, 0, Y(y0 + hh), TEX, hh * pym, hh * pym, '#f2eee5'); g.fillStyle = 'rgba(30,20,12,0.25)'; g.fillRect(0, Y(y0), TEX, 5); }
+  ashlarRect(g, h, r, R, 0, Y(16.8), TEX, 0.8 * pym, 0.8 * pym, '#f2eee5');
+  const win = (cx, y0, w, hh, arched, stone) => {
+    const x = cx - (w / 2) * pxm, top = Y(y0 + hh), H = hh * pym, W = w * pxm, rad = W / 2;
+    g.fillStyle = stone ? '#d9cfbb' : '#f4f1ea'; // surround
+    g.beginPath();
+    if (arched) { g.moveTo(x - 7, Y(y0) + 7); g.lineTo(x - 7, top + rad); g.arc(cx, top + rad, rad + 7, Math.PI, 0); g.lineTo(x + W + 7, Y(y0) + 7); }
+    else g.rect(x - 7, top - 7, W + 14, H + 14);
+    g.fill();
+    g.save(); g.beginPath();
+    if (arched) { g.moveTo(x, Y(y0)); g.lineTo(x, top + rad); g.arc(cx, top + rad, rad, Math.PI, 0); g.lineTo(x + W, Y(y0)); g.closePath(); }
+    else g.rect(x, top, W, H);
+    g.clip(); glass(g, h, r, x, top, W, H);
+    g.fillStyle = '#f4f1ea';
+    g.fillRect(cx - 2, top, 4, H); g.fillRect(x, top + H * (arched ? 0.42 : 0.5) - 2, W, 4); // sash muntins
+    g.restore();
+    litGlass(l, R, x, top + (arched ? rad : 0), W, H - (arched ? rad : 0), 0.5);
+    if (!arched && !stone) { g.fillStyle = '#ece6da'; g.fillRect(x - 10, Y(y0) + 4, W + 20, 9); } // sill
+  };
+  for (let bx = 0; bx < 4; bx++) {
+    const cx = (bx + 0.5) * bay * pxm;
+    win(cx, 0.9, 1.35, 2.1, false, true);
+    for (const y0 of [4.6, 7.7, 10.8]) win(cx, y0, 1.3, 1.85, false, false);
+    win(cx, 13.6, 1.3, 2.05, bx % 2 === 1, false);
+  }
+}
+
+/** French Gothic Revival church walls: coursed buff stone, a buttress on every bay line, tall two-light
+ *  pointed lancets with a quatrefoil in the head, a low aisle window beneath. */
+function paintGothic(g, h, r, l, R, pxm, pym, bay) {
+  const Y = (m) => TEX - m * pym;
+  ashlarRect(g, h, r, R, 0, 0, TEX, TEX, 0.5 * pym, '#dccfb1', 'rgba(110,96,70,0.32)');
+  for (let y = 0; y < TEX; y += 0.5 * pym) for (let x = (Math.floor(y / (0.5 * pym)) % 2) * 0.6 * pxm; x < TEX; x += 1.2 * pxm) { // head joints
+    g.fillStyle = 'rgba(110,96,70,0.25)'; g.fillRect(x, y, 2, 0.5 * pym);
+    const t = (R() - 0.5) * 18; g.fillStyle = `rgba(${t > 0 ? '255,248,230' : '120,100,70'},${Math.abs(t) * 0.006})`; g.fillRect(x + 2, y + 2, 1.2 * pxm - 3, 0.5 * pym - 3);
+  }
+  const lancet = (cx, w, y0, y1, fill) => { // pointed arch path, springing at y1 - w*0.87 (metres)
+    const sp = Y(y1 - w * 0.866), top = Y(y1), L = cx - (w / 2) * pxm, Rr = cx + (w / 2) * pxm, rad = w * pxm;
+    g.beginPath(); g.moveTo(L, Y(y0)); g.lineTo(L, sp);
+    g.arcTo(L, top + (sp - top) * 0.25, cx, top, rad * 0.9); g.lineTo(cx, top);
+    g.arcTo(Rr, top + (sp - top) * 0.25, Rr, sp, rad * 0.9); g.lineTo(Rr, Y(y0)); g.closePath();
+    g.fillStyle = fill; g.fill();
+  };
+  for (let bx = 0; bx < 4; bx++) {
+    const cx = (bx + 0.5) * bay * pxm;
+    // tall clerestory lancet with moulded surround
+    lancet(cx, 2.2, 3.5, 9.9, '#cbbd9c');
+    lancet(cx, 1.8, 3.75, 9.65, '#2e3a48');
+    const grd = g.createLinearGradient(0, Y(9.65), 0, Y(3.75));
+    grd.addColorStop(0, 'rgba(150,120,170,0.35)'); grd.addColorStop(0.5, 'rgba(90,70,120,0.25)'); grd.addColorStop(1, 'rgba(160,60,60,0.2)');
+    lancet(cx, 1.8, 3.75, 9.65, grd); // hint of stained glass
+    g.fillStyle = '#cbbd9c'; g.fillRect(cx - 3, Y(8.3), 6, 4.6 * pym); // central mullion
+    g.strokeStyle = '#cbbd9c'; g.lineWidth = 5; g.beginPath(); g.arc(cx, Y(8.75), 0.4 * pxm, 0, Math.PI * 2); g.stroke(); // quatrefoil ring
+    for (let k = 0; k < 4; k++) g.fillRect(cx - 0.9 * pxm, Y(7.6 - k * 1.0), 0.9 * pxm * 2, 3); // lead bars
+    l.fillStyle = 'rgba(255,190,120,0.8)'; l.fillRect(cx - 0.85 * pxm, Y(8.9), 1.7 * pxm, 5.1 * pym);
+    h.fillStyle = '#303030'; h.fillRect(cx - pxm, Y(9.9), 2 * pxm, 6.2 * pym);
+    r.fillStyle = '#202020'; r.fillRect(cx - pxm, Y(9.9), 2 * pxm, 6.2 * pym);
+    // low aisle window
+    lancet(cx, 1.1, 0.8, 2.9, '#cbbd9c'); lancet(cx, 0.85, 0.95, 2.75, '#2c3644');
+    // sill course
+    ashlarRect(g, h, r, R, 0, Y(3.5), TEX, 0.3 * pym, 0.3 * pym, '#e6dabf');
+  }
+  // buttresses on the bay lines (stepping back with sloped set-offs)
+  for (let bx = 0; bx <= 4; bx++) {
+    const x = bx * bay * pxm;
+    for (const [y0, y1, w] of [[0, 4.5, 0.9], [4.5, 8, 0.75], [8, 16, 0.6]]) {
+      ashlarRect(g, h, r, R, x - (w / 2) * pxm, Y(y1), w * pxm, (y1 - y0) * pym, 0.5 * pym, '#e2d6ba');
+      g.fillStyle = 'rgba(40,30,20,0.28)'; g.fillRect(x + (w / 2) * pxm, Y(y1), 7, (y1 - y0) * pym);
+      g.fillStyle = '#efe5cc'; g.fillRect(x - (w / 2) * pxm, Y(y1) - 6, w * pxm, 6);
+    }
+  }
+  // corbel table + parapet band at the top of the tile
+  ashlarRect(g, h, r, R, 0, Y(16), TEX, 0.8 * pym, 0.4 * pym, '#e6dabf');
+  for (let x = 6; x < TEX; x += 0.6 * pxm) { g.fillStyle = 'rgba(40,30,20,0.3)'; g.fillRect(x, Y(15.2), 0.3 * pxm, 8); }
+}
+
+/** Meadows Museum (Hartman-Cox, 2001): orange-red brick, giant-order cast-stone pilasters with simplified
+ *  Ionic capitals, tall round-arched windows with stone archivolts, heavy entablature. Tile = whole 16.8 m wall. */
+function paintMeadows(g, h, r, l, R, pxm, pym, bay) {
+  brickFill(g, h, r, R, pym, pxm, '#cbbfae', (v) => (v < 0.45 ? [154, 74, 55] : v < 0.75 ? [140, 66, 48] : v < 0.9 ? [170, 86, 62] : [120, 56, 42]));
+  const CAST = '#ebe3d2', Y = (m) => TEX - m * pym;
+  // cast-stone base and entablature
+  ashlarRect(g, h, r, R, 0, Y(1.1), TEX, 1.1 * pym, 0.55 * pym, '#e2d8c4');
+  ashlarRect(g, h, r, R, 0, Y(16.8), TEX, (16.8 - 13.9) * pym, 0.7 * pym, CAST, 'rgba(90,78,60,0.18)');
+  g.fillStyle = 'rgba(40,28,20,0.3)'; g.fillRect(0, Y(13.9), TEX, 6); // shadow under architrave
+  g.fillStyle = 'rgba(255,255,255,0.35)'; g.fillRect(0, Y(14.6), TEX, 3); g.fillRect(0, Y(15.2), TEX, 3); // fasciae
+  for (let bx = 0; bx < 4; bx++) {
+    const x0 = bx * bay * pxm, cx = x0 + (bay / 2) * pxm;
+    // tall round-arched window
+    const aw = 2.1 * pxm, ax = cx - aw / 2, sill = Y(2.0), spring = Y(8.4), rad = aw / 2;
+    g.save(); g.beginPath(); g.moveTo(ax, sill); g.lineTo(ax, spring); g.arc(cx, spring, rad, Math.PI, 0); g.lineTo(ax + aw, sill); g.closePath();
+    // archivolt ring
+    g.save(); g.lineWidth = 0.32 * pxm; g.strokeStyle = CAST; g.stroke(); g.restore();
+    h.save(); h.beginPath(); h.moveTo(ax, sill); h.lineTo(ax, spring); h.arc(cx, spring, rad, Math.PI, 0); h.lineTo(ax + aw, sill); h.lineWidth = 0.32 * pxm; h.strokeStyle = '#d0d0d0'; h.stroke(); h.restore();
+    g.clip(); h.save(); h.beginPath(); h.moveTo(ax, sill); h.lineTo(ax, spring); h.arc(cx, spring, rad, Math.PI, 0); h.lineTo(ax + aw, sill); h.closePath(); h.clip();
+    r.save(); r.beginPath(); r.rect(ax, spring - rad, aw, sill - spring + rad); r.clip();
+    glass(g, h, r, ax, spring - rad, aw, sill - spring + rad);
+    g.fillStyle = '#f2eee6'; // white muntins: transom at the springline + two mullions + fan bars
+    g.fillRect(ax, spring - 2, aw, 5);
+    for (const f of [1 / 3, 2 / 3]) g.fillRect(ax + aw * f - 2, spring - rad, 4, sill - spring + rad);
+    for (let yy = spring + (sill - spring) / 4; yy < sill; yy += (sill - spring) / 4) g.fillRect(ax, yy - 1.5, aw, 3);
+    g.restore(); h.restore(); r.restore();
+    litGlass(l, R, ax, spring, aw, sill - spring, 0.4);
+    g.fillStyle = CAST; g.fillRect(cx - 0.2 * pxm, spring - rad - 0.2 * pym, 0.4 * pxm, 0.55 * pym); // keystone
+    ashlarRect(g, h, r, R, ax - 0.25 * pxm, sill, aw + 0.5 * pxm, 0.22 * pym, 0.22 * pym, CAST); // sill
+    // square attic window between the arch and the entablature
+    const qw = 1.4 * pxm, qy = Y(12.4);
+    g.fillStyle = CAST; g.fillRect(cx - qw / 2 - 9, qy - 9, qw + 18, 1.4 * pym + 18);
+    glass(g, h, r, cx - qw / 2, qy, qw, 1.4 * pym);
+    g.fillStyle = '#f2eee6'; g.fillRect(cx - 2, qy, 4, 1.4 * pym); g.fillRect(cx - qw / 2, qy + 0.7 * pym - 2, qw, 4);
+    litGlass(l, R, cx - qw / 2, qy, qw, 1.4 * pym, 0.4);
+    // giant-order pilaster on the bay line (drawn twice at the seam so it tiles)
+    for (const px of bx === 0 ? [0, TEX] : [x0]) {
+      const pw = 0.85 * pxm;
+      ashlarRect(g, h, r, R, px - pw / 2 - 6, Y(1.8), pw + 12, 0.7 * pym, 0.35 * pym, CAST); // pilaster base
+      ashlarRect(g, h, r, R, px - pw / 2, Y(13.2), pw, (13.2 - 1.8) * pym, 0.6 * pym, CAST, 'rgba(90,78,60,0.15)');
+      g.fillStyle = 'rgba(40,26,18,0.28)'; g.fillRect(px + pw / 2, Y(13.2), 6, (13.2 - 1.8) * pym);
+      // simplified Ionic capital: abacus + paired volutes
+      ashlarRect(g, h, r, R, px - pw / 2 - 10, Y(13.9), pw + 20, 0.7 * pym, 0.35 * pym, '#f1ebdf');
+      g.fillStyle = 'rgba(80,66,48,0.55)';
+      for (const s of [-1, 1]) { g.beginPath(); g.arc(px + s * (pw / 2 - 2), Y(13.45), 0.16 * pym, 0, Math.PI * 2); g.lineWidth = 3; g.strokeStyle = 'rgba(80,66,48,0.55)'; g.stroke(); }
+      h.fillStyle = '#d8d8d8'; h.fillRect(px - pw / 2 - 10, Y(13.9), pw + 20, 0.7 * pym);
+    }
+  }
 }
 
 function heightToNormal(canvas, strength = 2.2) {
@@ -141,10 +493,67 @@ function tex(canvas, srgb) {
 export function facadeMaterial(style) {
   const p = paintFacade(style);
   return new THREE.MeshStandardMaterial({
-    vertexColors: true, map: tex(p.color, true), normalMap: tex(heightToNormal(p.height), false), normalScale: new THREE.Vector2(0.45, 0.45),
-    roughnessMap: tex(p.rough, false), roughness: 1, metalness: 0,
+    vertexColors: true, map: tex(p.color, true), normalMap: tex(heightToNormal(p.height, 2.6), false), normalScale: new THREE.Vector2(0.58, 0.58),
+    roughnessMap: tex(p.rough, false), roughness: 1, metalness: style === 'other' ? 0.14 : 0.06,
     emissiveMap: tex(p.lit, true), emissive: new THREE.Color('#ffffff'), emissiveIntensity: 0,
   });
+}
+
+/** Cut-limestone ashlar for building plinths: one tile = 2.4 m x 1.2 m (two 0.6 m courses). */
+export function ashlarMaterial() {
+  const S = 512, c = document.createElement('canvas'), hc = document.createElement('canvas');
+  c.width = hc.width = S; c.height = hc.height = S / 2;
+  const g = c.getContext('2d'), h = hc.getContext('2d'), R = rnd(1203);
+  g.fillStyle = '#b9b09e'; g.fillRect(0, 0, S, S / 2);
+  h.fillStyle = '#404040'; h.fillRect(0, 0, S, S / 2);
+  const rowH = S / 4, blk = S / 2;
+  for (let r = 0; r < 2; r++) for (let k = -1; k < 3; k++) {
+    const x = k * blk + (r % 2) * blk / 2, y = r * rowH;
+    const v = 226 + (R() - 0.5) * 18;
+    g.fillStyle = `rgb(${v | 0},${(v - 7) | 0},${(v - 22) | 0})`; g.fillRect(x + 2, y + 2, blk - 4, rowH - 4);
+    h.fillStyle = '#b0b0b0'; h.fillRect(x + 2, y + 2, blk - 4, rowH - 4);
+    g.fillStyle = 'rgba(255,255,255,0.18)'; g.fillRect(x + 2, y + 2, blk - 4, 3);
+  }
+  for (let i = 0; i < 5000; i++) {
+    const v = 150 + R() * 100;
+    g.fillStyle = `rgba(${v | 0},${(v - 8) | 0},${(v - 22) | 0},${0.15 + R() * 0.2})`;
+    g.fillRect(R() * S, R() * S / 2, 1.5, 1.5);
+  }
+  const map = tex(c, true);
+  return new THREE.MeshStandardMaterial({ vertexColors: true, map, normalMap: tex(heightToNormal(hc, 2.0), false), normalScale: new THREE.Vector2(0.5, 0.5), roughness: 0.92, metalness: 0 });
+}
+
+/** Procedural slate/shingle roof texture + normal map so hip & flat roofs have crisp architectural grain. */
+function roofMaterial() {
+  const S = 512;
+  const col = document.createElement('canvas'); col.width = col.height = S;
+  const hgt = document.createElement('canvas'); hgt.width = hgt.height = S;
+  const g = col.getContext('2d'), h = hgt.getContext('2d');
+  const R = rnd(404);
+  g.fillStyle = '#d4d4d4'; g.fillRect(0, 0, S, S);
+  h.fillStyle = '#505050'; h.fillRect(0, 0, S, S);
+  const rows = 24, cols = 16, rh = S / rows, cw = S / cols;
+  for (let r = 0; r < rows; r++) {
+    const off = (r % 2) * (cw * 0.5);
+    for (let c = -1; c <= cols; c++) {
+      const x = c * cw + off, y = r * rh;
+      const v = 224 + (R() - 0.5) * 34;
+      g.fillStyle = `rgb(${v | 0},${v | 0},${v | 0})`;
+      g.fillRect(x + 1, y + 1, cw - 2, rh - 2);
+      g.fillStyle = 'rgba(0,0,0,0.16)';
+      g.fillRect(x, y + rh - 2, cw, 2);
+      const hv = 140 + (R() - 0.5) * 40;
+      h.fillStyle = `rgb(${hv | 0},${hv | 0},${hv | 0})`;
+      h.fillRect(x + 1, y + 1, cw - 2, rh - 2);
+    }
+  }
+  const map = tex(col, true);
+  const nmap = tex(heightToNormal(hgt, 2.0), false);
+  const mat = new THREE.MeshStandardMaterial({
+    vertexColors: true, map, normalMap: nmap, normalScale: new THREE.Vector2(0.45, 0.45),
+    roughness: 0.78, metalness: 0.04, side: THREE.DoubleSide,
+  });
+  return mat;
 }
 
 // ---------------------------------------------------------------------------
@@ -161,8 +570,18 @@ export function isFlatRoof(b, pts) {
 }
 
 export class Buf {
-  constructor(uv) { this.pos = []; this.col = []; this.uv = uv ? [] : null; }
-  tri(a, b, c, col, uvs) { this.pos.push(...a, ...b, ...c); for (let i = 0; i < 3; i++) this.col.push(col.r, col.g, col.b); if (this.uv) this.uv.push(...(uvs || [0, 0, 0, 0, 0, 0])); }
+  constructor(uv, worldUVScale = 0) { this.pos = []; this.col = []; this.uv = uv ? [] : null; this.worldUVScale = worldUVScale; }
+  tri(a, b, c, col, uvs) {
+    this.pos.push(...a, ...b, ...c);
+    for (let i = 0; i < 3; i++) this.col.push(col.r, col.g, col.b);
+    if (this.uv) {
+      if (uvs) this.uv.push(...uvs);
+      else if (this.worldUVScale) {
+        const s = this.worldUVScale;
+        this.uv.push(a[0] * s, a[2] * s, b[0] * s, b[2] * s, c[0] * s, c[2] * s);
+      } else this.uv.push(0, 0, 0, 0, 0, 0);
+    }
+  }
   quad(a, b, c, d, col, uvs) { // a-b-c-d counter-clockwise seen from the front
     this.tri(a, b, c, col, uvs && [uvs[0], uvs[1], uvs[2], uvs[3], uvs[4], uvs[5]]);
     this.tri(a, c, d, col, uvs && [uvs[0], uvs[1], uvs[4], uvs[5], uvs[6], uvs[7]]);
@@ -220,7 +639,7 @@ export function cleanRing(pts) {
 }
 
 /** Hip roof from the straight skeleton. Returns false if the skeleton failed. */
-function skeletonRoof(buf, baked, h, pitch, maxRise, col, dormers) {
+function skeletonRoof(slateBuf, trimBuf, baked, h, pitch, maxRise, col, dormers, dormerCol = col) {
   // baked by tools/bake_roofs.mjs: vertices [x, y(north), t] and one polygon per footprint edge
   if (!baked) return false;
   const sk = { vertices: [], polygons: baked.f };
@@ -231,7 +650,7 @@ function skeletonRoof(buf, baked, h, pitch, maxRise, col, dormers) {
     const v2 = poly.map((i) => new THREE.Vector2(sk.vertices[i][0], sk.vertices[i][1]));
     let tris = [];
     try { tris = THREE.ShapeUtils.triangulateShape(v2, []); } catch { continue; }
-    for (const t of tris) buf.tri(V[poly[t[0]]], V[poly[t[2]]], V[poly[t[1]]], col);
+    for (const t of tris) slateBuf.tri(V[poly[t[0]]], V[poly[t[2]]], V[poly[t[1]]], col);
     // dormers along long eaves
     if (dormers) {
       const eave = poly.filter((i) => sk.vertices[i][2] < 1e-6);
@@ -253,7 +672,7 @@ function skeletonRoof(buf, baked, h, pitch, maxRise, col, dormers) {
       for (let k = 0; k < n; k++) {
         const s = 2 + (L - 4) * ((k + 0.5) / n);
         const cx = ax + dx * s + nx * 1.5, cz = az + dz * s + nz * 1.5;
-        dormer(buf, cx, cz, h + 1.5 * pitch, dx, dz, -nx, -nz, col);
+        dormer(trimBuf, cx, cz, h + 1.5 * pitch, dx, dz, -nx, -nz, dormerCol);
       }
     }
   }
@@ -275,6 +694,40 @@ function dormer(buf, cx, cz, y0, dx, dz, ox, oz, slate) {
   buf.quad(P(0, H + peak, -0.15), P(w + 0.12, H - 0.05, -0.15), P(w + 0.12, H - 0.05, D), P(0, H + peak, D), slate);
 }
 
+/** Mansard: steep slate slopes from the eave up to an inset flat top, with dormers along the longer sides. */
+function mansard(slateBuf, trimBuf, pts, h, rise, inset, slateCol, dormerCol, topCol) {
+  const N = pts.length;
+  let A = 0;
+  for (let i = 0; i < N; i++) { const [x1, z1] = pts[i], [x2, z2] = pts[(i + 1) % N]; A += x1 * z2 - x2 * z1; }
+  const inward = (dx, dz) => (A > 0 ? [-dz, dx] : [dz, -dx]);
+  const dir = (i) => { const [ax, az] = pts[i], [bx, bz] = pts[(i + 1) % N], L = Math.hypot(bx - ax, bz - az) || 1; return [(bx - ax) / L, (bz - az) / L, L]; };
+  const inner = pts.map(([x, z], i) => {
+    const [d1x, d1z] = dir((i - 1 + N) % N), [d2x, d2z] = dir(i);
+    const n1 = inward(d1x, d1z), n2 = inward(d2x, d2z);
+    const k = 1 + n1[0] * n2[0] + n1[1] * n2[1];
+    const f = Math.min(2.2, 1 / Math.max(0.2, k)) * inset; // miter, clamped at sharp corners
+    return [x + (n1[0] + n2[0]) * f, z + (n1[1] + n2[1]) * f];
+  });
+  for (let i = 0; i < N; i++) {
+    const j = (i + 1) % N;
+    const [ax, az] = pts[i], [bx, bz] = pts[j], [cx2, cz2] = inner[j], [dx2, dz2] = inner[i];
+    slateBuf.quad([ax, h, az], [bx, h, bz], [cx2, h + rise, cz2], [dx2, h + rise, dz2], slateCol);
+    trimBuf.quad([ax, h - 0.35, az], [bx, h - 0.35, bz], [bx, h + 0.05, bz], [ax, h + 0.05, az], WHITE); // cornice band
+  }
+  cap(trimBuf, inner, h + rise, topCol.clone().lerp(C('#c9c6bd'), 0.5));
+  for (let i = 0; i < N; i++) {
+    const [dx, dz, L] = dir(i);
+    if (L < 7) continue;
+    const [nx, nz] = inward(dx, dz);
+    const n = Math.floor((L - 3) / 4.6);
+    for (let k = 0; k < n; k++) {
+      const u = (L - (n - 1) * 4.6) / 2 + k * 4.6;
+      const px = pts[i][0] + dx * u + nx * inset * 0.28, pz = pts[i][1] + dz * u + nz * inset * 0.28;
+      dormer(trimBuf, px, pz, h + rise * 0.28, dx, dz, -nx, -nz, dormerCol);
+    }
+  }
+}
+
 /**
  * Build every building mesh into 300 m tiles. Uses b.rc (roof colour sampled from the aerial photo)
  * and b.flat (bright membrane roof) from tools/build_imagery.py.
@@ -282,16 +735,18 @@ function dormer(buf, cx, cz, y0, dx, dz, ox, oz, slate) {
 export function buildBuildingMeshes(world, root, { displayName, STONE }) {
   const R = rnd(1915);
   const pick = (a) => a[Math.floor(R() * a.length)];
-  const mats = { campus: facadeMaterial('campus'), stone: facadeMaterial('stone'), house: facadeMaterial('house'), other: facadeMaterial('other') };
+  const mats = { campus: facadeMaterial('campus'), campusArch: facadeMaterial('campusArch'), stone: facadeMaterial('stone'), bush: facadeMaterial('bush'), meadows: facadeMaterial('meadows'), gothic: facadeMaterial('gothic'), commons: facadeMaterial('commons'), house: facadeMaterial('house'), other: facadeMaterial('other') };
   world.wallMats.push(...Object.values(mats));
-  const roofMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0.02, side: THREE.DoubleSide });
+  const roofMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.02, side: THREE.DoubleSide });
+  const slateMat = roofMaterial(), plinthMat = ashlarMaterial();
+  const brickChimney = C('#8b4434');
   const houseWalls = ['#f1e8da', '#c98c74', '#ece4d6', '#b07a62', '#e3ddd2', '#d2b8a0', '#f4efe6', '#c9a98d', '#a5695a'];
   const otherWalls = ['#dedad2', '#c9c4ba', '#e6e0d6', '#bfc4c8', '#d4c2a8'];
   const tiles = new Map();
   const tileFor = (x, z) => {
     const k = Math.floor(x / 300) + ',' + Math.floor(z / 300);
     let t = tiles.get(k);
-    if (!t) tiles.set(k, (t = { walls: { campus: new Buf(true), stone: new Buf(true), house: new Buf(true), other: new Buf(true) }, roof: new Buf(false) }));
+    if (!t) tiles.set(k, (t = { walls: { campus: new Buf(true), campusArch: new Buf(true), stone: new Buf(true), bush: new Buf(true), meadows: new Buf(true), gothic: new Buf(true), commons: new Buf(true), house: new Buf(true), other: new Buf(true) }, roof: new Buf(false), slate: new Buf(true, 0.22), plinth: new Buf(true) }));
     return t;
   };
   const stats = { skeleton: 0, flat: 0, fail: 0 };
@@ -312,15 +767,15 @@ export function buildBuildingMeshes(world, root, { displayName, STONE }) {
     if (b.k === 'roof') { cap(T.roof, pts, ground.mean + b.h, C('#dedbd4')); return; }
 
     const campus = b.k === 'campus' || (b.n && world.inCampus(cx, cz) && b.k !== 'house') || (world.inCampus(cx, cz) && b.k === 'other' && area > 600);
-    const style = STONE[b.n] ? 'stone' : campus ? 'campus' : b.k === 'house' ? 'house' : 'other';
+    const style = /^(Armstrong|Kathy Crow|Crum|Loyd|Ware) Commons$/.test(b.n || '') ? 'commons' : b.n === 'George W. Bush Presidential Center' ? 'bush' : b.n === 'Meadows Museum' ? 'meadows' : b.n === 'Highland Park United Methodist Church' ? 'gothic' : STONE[b.n] ? 'stone' : campus ? 'campus' : b.k === 'house' ? 'house' : 'other';
     const { bay, floor } = STYLE[style];
     let tint;
     if (style === 'campus') { const v = 0.92 + R() * 0.12; tint = new THREE.Color(v, v * (0.97 + R() * 0.05), v * (0.97 + R() * 0.05)); }
-    else if (style === 'stone') tint = C('#ffffff');
+    else if (style === 'stone' || style === 'bush' || style === 'meadows' || style === 'gothic' || style === 'commons') tint = C('#ffffff');
     else if (style === 'house') tint = C(pick(houseWalls));
     else tint = C(pick(otherWalls));
 
-    const georgian = style === 'campus' || style === 'stone';
+    const georgian = style === 'campus' || style === 'stone' || style === 'bush' || style === 'meadows' || style === 'gothic' || style === 'commons';
     const raise = georgian ? 0.85 : style === 'house' ? 0.5 : 0.12; // Georgian halls sit up on a raised basement
     const F = ground.max + raise; // first-floor level
     // eave line (absolute): measured by lidar where available, otherwise estimated from floors/type
@@ -331,8 +786,11 @@ export function buildBuildingMeshes(world, root, { displayName, STONE }) {
     const base = F; // limestone plinth below the first floor
     const corniceH = georgian ? 0.9 : 0;
     const wallTop = h - corniceH;
-    const plinthC = georgian ? C('#d9d0bd') : tint.clone().multiplyScalar(0.78);
-    const W = T.walls[style];
+    const plinthC = georgian ? C('#f4efe4') : tint.clone().multiplyScalar(0.86);
+    // a share of the larger halls (and Hughes-Trigg) carry round-arched ground-floor windows
+    let nh = 0; for (const ch of b.n || '') nh = (nh * 31 + ch.charCodeAt(0)) >>> 0;
+    const arcade = style === 'campus' && (b.n === 'Hughes-Trigg Student Center' || (b.n && area > 900 && nh % 10 < 4 && !/Parking|Garage|Coliseum|Service|Dallas Hall/.test(b.n)));
+    const W = T.walls[arcade ? 'campusArch' : style];
     let u = 0;
     for (let i = 0; i < pts.length; i++) {
       const [ax, az] = pts[i], [bx, bz] = pts[(i + 1) % pts.length];
@@ -341,25 +799,42 @@ export function buildBuildingMeshes(world, root, { displayName, STONE }) {
       const su = bay * 4, sv = floor * 4;
       const ua = u / su, ub = (u + L) / su, va = 0, vb = (wallTop - F) / sv; // floors counted from the first floor
       W.quad([ax, base, az], [bx, base, bz], [bx, wallTop, bz], [ax, wallTop, az], tint, [ua, va, ub, va, ub, vb, ua, vb]);
-      T.roof.quad([ax, bottom, az], [bx, bottom, bz], [bx, base, bz], [ax, base, az], plinthC);
+      const pa = u / 2.4, pb = (u + L) / 2.4;
+      T.plinth.quad([ax, bottom, az], [bx, bottom, bz], [bx, base, bz], [ax, base, az], plinthC, [pa, bottom / 1.2, pb, bottom / 1.2, pb, base / 1.2, pa, base / 1.2]);
       if (georgian) { // water-table moulding at the top of the plinth
         const mx = (-(bz - az) / L) * 0.12, mz = ((bx - ax) / L) * 0.12;
         T.roof.quad([ax + mx, base - 0.25, az + mz], [bx + mx, base - 0.25, bz + mz], [bx + mx, base, bz + mz], [ax + mx, base, az + mz], C('#e6dfcf'));
         T.roof.quad([ax + mx, base, az + mz], [bx + mx, base, bz + mz], [bx, base, bz], [ax, base, az], C('#e6dfcf'));
       }
+      // Classic SMU Collegiate Georgian limestone corner quoins on prominent brick halls
+      if (style === 'campus' && L >= 4.5 && wallTop - base >= 4.5) {
+        const dx = (bx - ax) / L, dz = (bz - az) / L;
+        const ox = -dz * 0.09, oz = dx * 0.09; // proud of the brick face
+        const quoinC = C('#e8e1d2');
+        const qH = 0.56, stepY = 1.05;
+        for (let qy = base + 0.25; qy + qH < wallTop - 0.2; qy += stepY) {
+          const qW = Math.floor((qy - base) / stepY) % 2 === 0 ? 0.58 : 0.36;
+          // start corner quoin
+          T.roof.quad([ax + ox, qy, az + oz], [ax + dx * qW + ox, qy, az + dz * qW + oz], [ax + dx * qW + ox, qy + qH, az + dz * qW + oz], [ax + ox, qy + qH, az + oz], quoinC);
+          // end corner quoin
+          T.roof.quad([bx - dx * qW + ox, qy, bz - dz * qW + oz], [bx + ox, qy, bz + oz], [bx + ox, qy + qH, bz + oz], [bx - dx * qW + ox, qy + qH, bz - dz * qW + oz], quoinC);
+        }
+      }
       if (corniceH) {
         // frieze + projecting corona (white wood/stone cornice)
         const nx = (-(bz - az) / L) * 0.38, nz = ((bx - ax) / L) * 0.38;
-        T.roof.quad([ax, wallTop, az], [bx, wallTop, bz], [bx, h - 0.3, bz], [ax, h - 0.3, az], WHITE);
+        const CW = style === 'gothic' ? C('#e2d6ba') : WHITE; // Gothic: a plain stone corbel course, not a white Georgian cornice
+        T.roof.quad([ax, wallTop, az], [bx, wallTop, bz], [bx, h - 0.3, bz], [ax, h - 0.3, az], CW);
         T.roof.quad([ax, h - 0.3, az], [bx, h - 0.3, bz], [bx + nx, h - 0.3, bz + nz], [ax + nx, h - 0.3, az + nz], C('#dcd8ce'));
-        T.roof.quad([ax + nx, h - 0.3, az + nz], [bx + nx, h - 0.3, bz + nz], [bx + nx, h, bz + nz], [ax + nx, h, az + nz], WHITE);
-        T.roof.quad([ax + nx, h, az + nz], [bx + nx, h, bz + nz], [bx, h, bz], [ax, h, az], WHITE);
+        T.roof.quad([ax + nx, h - 0.3, az + nz], [bx + nx, h - 0.3, bz + nz], [bx + nx, h, bz + nz], [ax + nx, h, az + nz], CW);
+        T.roof.quad([ax + nx, h, az + nz], [bx + nx, h, bz + nz], [bx, h, bz], [ax, h, az], CW);
       }
       u += L;
     }
 
     // roof
     let done = false;
+    let ridgeH = h;
     if (!flatRoof) {
       let pitch = style === 'house' ? 0.62 : 0.5;
       let maxRise = style === 'house' ? Math.min(5, 1.6 + Math.sqrt(area) * 0.18) : 6.5;
@@ -368,31 +843,52 @@ export function buildBuildingMeshes(world, root, { displayName, STONE }) {
         maxRise = Math.min(georgian ? 8 : 12, Math.max(0.8, b.lt - h));
       }
       if (b.n === 'Dallas Hall') { pitch = 0.32; maxRise = 3; } // the dome (modelled separately) skews its lidar ridge
-      const slate = roofC.clone();
+      let slate = roofC.clone();
       // aerial photo roof colours are hazy: deepen them a touch
-      slate.multiplyScalar(0.9);
-      done = skeletonRoof(T.roof, roofs[bi], h, pitch, maxRise, slate, georgian && h >= 9);
-      if (done) stats.skeleton++; else stats.fail++;
+      slate.multiplyScalar(0.88);
+      // 2014 Residential Commons: Evergreen "royal purple" slate with copper dormer roofs
+      const resCommons = /^(Armstrong|Kathy Crow|Crum|Loyd|Ware) Commons$/.test(b.n || '');
+      if (resCommons) slate = C('#4e4656');
+      done = skeletonRoof(T.slate, T.roof, roofs[bi], h, pitch, maxRise, slate, ((georgian && h >= 9) || resCommons) && b.n !== 'Dallas Hall', resCommons ? C('#7fae98') : slate);
+      if (done) {
+        stats.skeleton++;
+        ridgeH = h + maxRise * 0.72;
+        // Classic Collegiate Georgian brick chimneys on campus halls (except Dallas Hall / Chapel / Bush)
+        if (style === 'campus' && area > 450 && area < 6000 && b.n !== 'Dallas Hall' && b.n !== 'Perkins Chapel') {
+          const chY = h + maxRise * 0.6;
+          orientedBox(T.roof, [cx, cz], [1, 0], [0, 1], -0.65, 0.65, -0.5, 0.5, h, chY + 2.2, C('#e5dfd0'), brickChimney);
+          orientedBox(T.roof, [cx, cz], [1, 0], [0, 1], -0.78, 0.78, -0.62, 0.62, chY + 2.15, chY + 2.4, WHITE, WHITE);
+        }
+      } else stats.fail++;
+    }
+    if (!done && /^(Armstrong|Kathy Crow|Crum|Loyd|Ware) Commons$/.test(b.n || '')) {
+      // the photo sees their flat membrane tops; the halls are really slate mansards ringed with copper dormers
+      mansard(T.slate, T.roof, pts, h, 3.4, 3.0, C('#4e4656'), C('#7fae98'), roofC);
+      ridgeH = h + 3.4;
+      done = true;
+      stats.skeleton++;
     }
     if (!done) {
-      cap(T.roof, pts, h, roofC);
+      cap(T.slate, pts, h, roofC);
       stats.flat++;
       if (area > 250 && style !== 'house') {
-        const coping = georgian ? WHITE : tint.clone().multiplyScalar(0.9);
+        const coping = style === 'gothic' ? C('#e2d6ba') : georgian ? WHITE : tint.clone().multiplyScalar(0.9);
         for (let i = 0; i < pts.length; i++) {
           const [ax, az] = pts[i], [bx, bz] = pts[(i + 1) % pts.length];
           T.roof.quad([ax, h, az], [bx, h, bz], [bx, h + 0.8, bz], [ax, h + 0.8, az], coping);
         }
       }
     }
-    const col = world.addPolyCollider(pts, h + 3, name);
-    col.binfo = { pts, F, top: h, gmin: ground.min, style, area, name, main: !!b.n };
+    const col = world.addPolyCollider(pts, ridgeH + 0.4, name);
+    col.binfo = { pts, F, top: h, ridge: ridgeH, cx, cz, gmin: ground.min, style, area, name, main: !!b.n };
     world.bInfo.push(col.binfo);
     if (name) world.named.push({ name, pts, minx: col.minx, maxx: col.maxx, minz: col.minz, maxz: col.maxz, h, floor: F, cx, cz });
   });
   for (const t of tiles.values()) {
     for (const [style, buf] of Object.entries(t.walls)) if (buf.pos.length) root.add(buf.mesh(mats[style]));
     if (t.roof.pos.length) root.add(t.roof.mesh(roofMat));
+    if (t.slate.pos.length) root.add(t.slate.mesh(slateMat));
+    if (t.plinth.pos.length) root.add(t.plinth.mesh(plinthMat));
   }
   return stats;
 }
@@ -414,26 +910,101 @@ function detailNoise() {
   return t;
 }
 
-export function buildAerialGround(root, manifest, onTile) {
-  const noise = detailNoise();
+/** Tileable close-up turf (one tile = 2 m): thousands of short blades, used to sharpen lawns at eye level. */
+function grassDetail() {
+  const S = 512, c = document.createElement('canvas'); c.width = c.height = S;
+  const g = c.getContext('2d'), R = rnd(2024);
+  g.fillStyle = 'rgb(118,128,104)'; g.fillRect(0, 0, S, S);
+  // soil/thatch flecks under the blades
+  for (let i = 0; i < 2500; i++) {
+    const v = 70 + R() * 50;
+    g.fillStyle = `rgba(${v + 20 | 0},${v + 12 | 0},${v - 10 | 0},0.5)`;
+    g.fillRect(R() * S, R() * S, 2, 2);
+  }
+  g.lineCap = 'round';
+  for (let i = 0; i < 26000; i++) {
+    const x = R() * S, y = R() * S, a = R() * Math.PI * 2, len = 3 + R() * 9;
+    const v = R();
+    const L = 95 + v * 120, hue = (R() - 0.5) * 22;
+    g.strokeStyle = `rgba(${(L * 0.78 + hue) | 0},${L | 0},${(L * 0.6 - hue) | 0},${0.55 + R() * 0.45})`;
+    g.lineWidth = 0.8 + R() * 1.3;
+    for (const ox of [0, x + len > S ? -S : 0]) for (const oy of [0, y + len > S ? -S : 0]) {
+      g.beginPath(); g.moveTo(x + ox, y + oy); g.lineTo(x + ox + Math.cos(a) * len, y + oy + Math.sin(a) * len); g.stroke();
+    }
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 8;
+  return t; // linear: used as a luminance/hue modulator around ~0.5
+}
+
+export function buildAerialGround(root, manifest, onTile, lawn) {
+  const noise = detailNoise(), grass = grassDetail();
   const loader = new THREE.TextureLoader();
   const patch = (m) => {
     m.onBeforeCompile = (sh) => {
       sh.uniforms.uNoise = { value: noise };
+      sh.uniforms.uGrass = { value: grass };
+      sh.uniforms.uLawn = { value: lawn?.tex ?? null };
+      sh.uniforms.uLawnRect = { value: lawn?.rect ?? new THREE.Vector4(0, 0, 0, 0) };
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vWXZ;')
         .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWXZ = (modelMatrix * vec4(transformed,1.0)).xz;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vWXZ; uniform sampler2D uNoise;')
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vWXZ; uniform sampler2D uNoise, uGrass, uLawn; uniform vec4 uLawnRect;')
         .replace('#include <map_fragment>', `#include <map_fragment>
           vec3 c = diffuseColor.rgb;
           // lift the baked-in tree shadows so they don't read as mud at street level
           c = pow(c, vec3(0.82));
           float l = dot(c, vec3(0.3, 0.59, 0.11));
           float green = smoothstep(0.005, 0.05, c.g - max(c.r, c.b) * 0.96);
+          // mapped lawns are mown turf whatever the photo shows (dry patches, baked shadows, blur): only bright
+          // unmapped paving inside them survives
+          vec2 lawnRG = texture2D(uLawn, (vWXZ - uLawnRect.xy) * uLawnRect.zw).rg;
+          float lawnRaw = lawnRG.r;
+          float lawnM = smoothstep(0.7, 0.9, lawnRaw);                       // mapped lawn
+          float campusU = smoothstep(0.3, 0.45, lawnRaw) * (1.0 - lawnM);    // campus ground nobody mapped
+          green = max(green, lawnM * (1.0 - smoothstep(0.5, 0.66, l)));
+          green = max(green, campusU * (1.0 - smoothstep(0.17, 0.27, l)));   // deep baked shadows there are shaded turf
           float fine = texture2D(uNoise, vWXZ * 1.7).r, mid = texture2D(uNoise, vWXZ * 0.31).r, broad = texture2D(uNoise, vWXZ * 0.045).r;
-          // lawns: richer, slightly varied turf; everything else: subtle grain
-          vec3 turf = mix(vec3(0.13, 0.30, 0.05), vec3(0.24, 0.42, 0.09), broad) * (0.8 + 0.35 * fine) * (0.8 + 0.6 * l);
-          c = mix(mix(vec3(l), c, 1.2), turf, green * 0.7);
+          // lawns: richer, manicured Texas Bermuda turf with subtle mowing stripes; everything else: subtle grain
+          float stripe = 0.96 + 0.04 * sin(vWXZ.x * 0.72);
+          // blade-level detail at two scales, faded out with distance (the mip average is ~neutral anyway)
+          vec3 gA = texture2D(uGrass, vWXZ * 0.5).rgb, gB = texture2D(uGrass, vWXZ * 0.137 + 0.31).rgb;
+          vec3 blades = (gA * 0.6 + gB * 0.4) / vec3(0.40, 0.46, 0.33);
+          float near = 1.0 - smoothstep(25.0, 140.0, length(vWXZ - cameraPosition.xz));
+          // flatten the photo's baked tree shadows on lawns; real-time shadows replace them
+          float lawnL = mix(mix(0.82 + 0.56 * l, 0.9 + 0.3 * l, 0.6), 0.97 + 0.1 * l, lawnM * 0.85);
+          vec3 turf = mix(vec3(0.15, 0.33, 0.07), vec3(0.25, 0.44, 0.11), broad) * (0.86 + 0.24 * fine) * lawnL * stripe;
+          turf *= mix(vec3(1.0), blades, 0.75 * near);
+          c = mix(mix(vec3(l), c, 1.24), turf, green * mix(0.8, 0.97, lawnM));
           c *= mix(0.9 + 0.12 * mid, 1.0, green);
+          // red brick-paver plazas: running bond with cast-stone bands every 6 m and a limestone kerb at the edge
+          float plaza = lawnRG.g;
+          if (plaza > 0.02) {
+            float dist = length(vWXZ - cameraPosition.xz);
+            vec2 bp = vWXZ / vec2(0.21, 0.105);
+            float row = floor(bp.y);
+            bp.x += mod(row, 2.0) * 0.5;
+            vec2 cell = floor(bp), f = fract(bp), fw = max(fwidth(bp), vec2(1e-4));
+            float hsh = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
+            vec3 brick = hsh < 0.45 ? vec3(0.27, 0.052, 0.028) : hsh < 0.75 ? vec3(0.36, 0.08, 0.042) : hsh < 0.9 ? vec3(0.17, 0.032, 0.02) : vec3(0.44, 0.12, 0.06);
+            brick *= 0.88 + 0.24 * fine;
+            vec2 edge = min(f, 1.0 - f) / fw;
+            float joint = 1.0 - smoothstep(0.6, 1.6, min(edge.x * 0.55, edge.y));
+            vec3 sand = vec3(0.36, 0.31, 0.24);
+            joint *= 1.0 - smoothstep(0.12, 0.35, max(fw.x, fw.y)); // joints thinner than a pixel: let the brick colour win
+            vec3 pav = mix(brick, sand, joint * 0.85);
+            // distant: the pattern averages out to an even warm red
+            pav = mix(pav, vec3(0.29, 0.068, 0.038), smoothstep(45.0, 160.0, dist));
+            vec2 band = abs(fract(vWXZ / 6.0 + 0.5) - 0.5) * 6.0;
+            float bandM = 1.0 - smoothstep(0.17, 0.17 + fwidth(vWXZ.x) * 1.5, min(band.x, band.y));
+            vec3 stone = vec3(0.62, 0.56, 0.43) * (0.92 + 0.12 * fine);
+            pav = mix(pav, stone, bandM);
+            float kerb = 1.0 - smoothstep(0.52, 0.62, plaza);
+            pav = mix(pav, stone * 1.08, kerb);
+            // keep the photo's light (tree / building shade) but softened; real shadows fall on top
+            pav *= mix(1.0, clamp(l / 0.5, 0.6, 1.1), 0.55);
+            c = mix(c, pav, smoothstep(0.02, 0.22, plaza));
+          }
           diffuseColor.rgb = c;`);
     };
   };
@@ -462,7 +1033,12 @@ export function buildAerialGround(root, manifest, onTile) {
   for (let i = 0; i < fp.count; i++) {
     const x = fp.getX(i), z = fp.getZ(i);
     const inside = x > B.x0 + 30 && x < B.x1 - 30 && z > B.z0 + 30 && z < B.z1 - 30;
-    fp.setY(i, terrainHeight(x, z) - (inside ? 2 : 0.25));
+    if (!inside) { fp.setY(i, terrainHeight(x, z) - 0.25); continue; }
+    // under the photo tiles: stay below the lowest ground within one 60 m cell, or the coarse plane
+    // bridges narrow dips like the US-75 cutting and hides the freeway
+    let lo = Infinity;
+    for (let dx = -60; dx <= 60; dx += 5) for (let dz = -60; dz <= 60; dz += 5) lo = Math.min(lo, terrainHeight(x + dx, z + dz));
+    fp.setY(i, lo - 2);
   }
   fg.computeVertexNormals();
   const far = new THREE.Mesh(fg, new THREE.MeshStandardMaterial({ color: '#6f7a5c', roughness: 1 }));
@@ -570,7 +1146,7 @@ export function buildEntrances(world, root) {
   }
   // every sizeable campus hall gets at least a main door on the side facing its nearest path
   for (const info of world.bInfo) {
-    if (per.has(info) || info.area < 400 || !(info.style === 'campus' || info.style === 'stone')) continue;
+    if (per.has(info) || info.area < 400 || !['campus', 'stone', 'bush', 'meadows', 'gothic', 'commons'].includes(info.style)) continue;
     let cx = 0, cz = 0; for (const [x, z] of info.pts) { cx += x; cz += z; } cx /= info.pts.length; cz /= info.pts.length;
     if (!world.graphIds?.length) break;
     const [nx0, nz0] = world.graph.nodes[world.nearestNode(cx, cz)];
@@ -580,7 +1156,7 @@ export function buildEntrances(world, root) {
   }
   let steps = 0, doorsN = 0;
   for (const [info, list] of per) {
-    const georgian = info.style === 'campus' || info.style === 'stone';
+    const georgian = ['campus', 'stone', 'bush', 'meadows', 'gothic', 'commons'].includes(info.style);
     for (const { e, main } of list) {
       const t = [(e.bx - e.ax) / e.L, (e.bz - e.az) / e.L];
       const n = [-t[1], t[0]]; // outward for the clockwise footprint
@@ -589,6 +1165,7 @@ export function buildEntrances(world, root) {
       if (half < 0.6) continue;
       const sAlong = Math.max(half + 0.3, Math.min(e.L - half - 0.3, e.s));
       const P = [e.ax + t[0] * sAlong, e.az + t[1] * sAlong];
+      (world.doorPts ||= []).push([P[0], P[1], half + 1.8, n[0], n[1], t[0], t[1], half, georgian && (main || info.area > 1500), info.style]); // keep foundation planting clear of entries
       const F = info.F;
       // door + surround
       const dh = georgian ? 2.9 : 2.2, dw = Math.min(half * 2 - 0.4, georgian ? 1.9 : 1.0);

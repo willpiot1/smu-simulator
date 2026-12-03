@@ -21,6 +21,10 @@ for (const f of assets) {
     html = html.replace(re, () => `<style>${code}</style>`);
   }
 }
+// images referenced straight from index.html (the tab icon) aren't inlined by Vite: embed them as data URIs
+const mime = { png: 'image/png', webp: 'image/webp', jpg: 'image/jpeg', svg: 'image/svg+xml' };
+html = html.replace(/(href|src)="\.\/assets\/([^"]+\.(png|webp|jpg|svg))"/g, (m, attr, f, ext) =>
+  `${attr}="data:${mime[ext]};base64,${readFileSync(join(dist, 'assets', f)).toString('base64')}"`);
 html = html.replace(/<script>\s*\/\* file-redirect \*\/[\s\S]*?<\/script>/, '');
 const out = join(root, 'SMU Simulator.html');
 writeFileSync(out, html);

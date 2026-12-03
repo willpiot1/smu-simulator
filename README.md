@@ -33,6 +33,7 @@ The share preview image is `public/og.jpg`. On Netlify builds its URL is made ab
 - **The real campus**: about 3,000 building footprints, every road and footpath, fountains, and the Meadows sculpture garden, all from OpenStreetMap.
 - **Real aerial ground**: public-domain USGS/USDA NAIP orthophotos (about 0.3 m per pixel over campus) cover the ground, graded so lawns stay green at street level.
 - **Real terrain**: USGS 3DEP bare-earth elevation at 3 m. Dallas Hall sits on the actual high point; the quad falls about 4 m toward the flagpole, the Boulevard and Ford Stadium sit about 10 m lower, and the creek valley to the west is about 30 m down. Roads, paths, trees and props all follow the ground.
+- **Street traffic**: cars drive the real road network (lanes, one-ways, speed limits, the 24 signalised junctions and every stop sign from OpenStreetMap). How busy each street is comes from TxDOT's Annual Average Daily Traffic counts (US-75 about 218,000 vehicles a day, Mockingbird, Hillcrest, Lovers Lane, SMU Boulevard), scaled by the hour at Dallas time, so rush hour is busy and 3 a.m. is quiet. Cars follow each other, stop at red lights and stop signs, yield to bigger roads, and brake (and honk) if you stand in the street. Settings, Street traffic: TxDOT counts, Light, Rush hour or Off.
 - **Measured building heights and roofs**: 2,974 of the 3,014 buildings are measured from the USGS 2018 Dallas aerial lidar (about 22 million laser points).
   - Each building's eave height, roof pitch and ridge come from fitting how its roof rises inward from the walls.
   - Flat and multi-level roofs are told apart from hips and gables.
@@ -64,6 +65,7 @@ The share preview image is `public/og.jpg`. On Netlify builds its URL is made ab
   - Perkins Chapel's steeple, plus cupolas on Fondren and McFarlin
   - Moody Coliseum's dome
   - A walkable Gerald J. Ford Stadium bowl with a lined field
+  - Washburne Soccer and Track Stadium: the 8-lane Morrison-Bell track and soccer pitch, traced from aerial imagery, with the brick-podium grandstand you can climb, press box, scoreboard, windscreen and floodlights that come on at night
   - The Main Quad flagpole flying the US and Texas flags
   - Tailgate tents on the Boulevard
   - The downtown Dallas skyline on the horizon, with Reunion Tower and the green-outlined Bank of America Plaza at night
@@ -86,6 +88,7 @@ The share preview image is `public/og.jpg`. On Netlify builds its URL is made ab
 | Drag mouse | Look around |
 | Scroll | Zoom |
 | E | Hop on/off your bike |
+| I | Suit up as Iron Man (Space take off, W fly, A/D turn, Space/Q up/down, Shift afterburner, V helmet view, I land / suit down) |
 | T | Challenge a nearby student to tag |
 | H / P | Start the Hilltop Tour / Find Peruna |
 | Enter | Campus chat |
@@ -93,7 +96,7 @@ The share preview image is `public/og.jpg`. On Netlify builds its URL is made ab
 
 ## Updating the map
 
-`data/smu.osm` is the raw OpenStreetMap extract. The pipeline runs `tools/build_world.py` (OSM to geometry), then `tools/build_imagery.py` (aerial tiles, tree detection, roof colors), then `tools/build_terrain.py` (elevation), then `tools/build_lidar.py` (measured heights; needs `.venv/bin/pip install laspy lazrs`), then `tools/bake_roofs.mjs` (hip roofs, computed in headless Chrome with the Vite dev server running on port 5179). First-time setup for the imagery step:
+`data/smu.osm` is the raw OpenStreetMap extract. The pipeline runs `tools/build_world.py` (OSM to geometry), then `tools/build_imagery.py` (aerial tiles, tree detection, roof colors), then `tools/build_terrain.py` (elevation), then `tools/build_lidar.py` (measured heights; needs `.venv/bin/pip install laspy lazrs`), then `tools/bake_roofs.mjs` (hip roofs, computed in headless Chrome with the Vite dev server running on port 5179), then `tools/build_traffic.py` (the driving network and TxDOT counts; `npm run traffic` runs it alone, and it caches the counts in `data/txdot-aadt.json`, so delete that file to fetch fresh ones). First-time setup for the imagery step:
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install numpy pillow scipy
@@ -113,11 +116,13 @@ npm run world
 - `src/buildings.js`: facade textures, walls, cornices, hip roofs and dormers, the aerial-photo ground.
 - `src/post.js`: ambient occlusion, bloom, tone mapping.
 - `src/landmarks.js`: the hand-modeled SMU landmarks, trees, lamps, and tour checkpoints.
+- `src/washburne.js`: Washburne Soccer and Track Stadium (track and pitch surface shader, grandstand, lights).
 - `src/sky.js`: sun position, sky shader, clouds, rain, weather, skyline.
 - `src/characters.js`: blocky students, the bike, and Peruna.
 - `src/player.js`: input, movement, collision, camera.
 - `src/npcs.js`: wandering students and their dialogue.
+- `tools/build_traffic.py`, `src/traffic.js`: the road graph with TxDOT volumes, and the car simulation, traffic signals and stop signs.
 - `src/games.js`: Tag, Hilltop Tour, Find Peruna.
 - `src/ui.js`: HUD, minimap, chat, speech bubbles, customizer.
 
-See `NOTICE.md` for all data sources and licenses. Map data © OpenStreetMap contributors (ODbL). Aerial imagery: USGS/USDA NAIP (public domain). Elevation and lidar: USGS 3DEP (public domain). This is a fan project, not affiliated with SMU.
+See `NOTICE.md` for all data sources and licenses. Map data © OpenStreetMap contributors (ODbL). Aerial imagery: USGS/USDA NAIP (public domain). Elevation and lidar: USGS 3DEP (public domain). Traffic volumes: TxDOT AADT counts (TxDOT Open Data). This is a fan project, not affiliated with SMU.

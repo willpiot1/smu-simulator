@@ -12,7 +12,8 @@
   <meta property="og:image" content="og.jpg" />
   <meta name="twitter:card" content="summary_large_image" />
   <script>/* file-redirect */ if (location.protocol === 'file:') location.replace('SMU%20Simulator.html');</script>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23C8102E'/%3E%3Cpath d='M16 4l3 5h-2v3h5l-3 4h4l-4 4h3l-6 8-6-8h3l-4-4h4l-3-4h5V9h-2z' fill='%23fff'/%3E%3C/svg%3E" />
+  <link rel="icon" type="image/png" href="/src/assets/mustang-favicon.png" />
+  <link rel="apple-touch-icon" href="/src/assets/mustang-favicon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&display=swap" rel="stylesheet" />
@@ -23,6 +24,7 @@
 
   <!-- Boot / title -->
   <div id="boot">
+    <div class="bootPhoto"></div>
     <div class="title">SMU&nbsp;&nbsp;SIMULATOR</div>
     <div class="subtitle">THE HILLTOP · DALLAS, TEXAS</div>
     <div class="bar"><div id="bootFill"></div></div>
@@ -59,6 +61,7 @@
     <div id="gamesPanel">
       <button class="gameBtn" id="btnTour"><kbd>H</kbd> HILLTOP TOUR SPEEDRUN</button>
       <button class="gameBtn" id="btnPeruna"><kbd>P</kbd> FIND PERUNA</button>
+      <button class="gameBtn passBtn" id="btnPassport"><kbd>L</kbd> CAMPUS PASSPORT <b id="passCount">0/16</b></button>
     </div>
     <div id="gameHud" class="hidden">
       <div id="gameTitle"></div>
@@ -74,7 +77,10 @@
       <div class="row"><button id="offerYes" class="pill primary small">ACCEPT</button><button id="offerNo" class="pill small">NOT NOW</button></div>
     </div>
     <div id="banner" class="hidden"></div>
-    <div id="rideHint"><kbd>E</kbd> RIDE</div>
+    <div id="placeCard" class="hidden"><div class="pcStamp"></div><div class="pcName"></div><div class="pcBlurb"></div></div>
+    <div id="webReticle" class="hidden"></div>
+    <div id="speedPill" class="hidden"></div>
+    <div id="rideHint"><kbd>E</kbd> BIKE · <kbd>R</kbd> E-SCOOTER · <kbd>C</kbd> HELICOPTER · <kbd>F</kbd>/<kbd>R-CLICK</kbd> WEB-SWING · <kbd>G</kbd> ZIP · <kbd>X</kbd> SUIT · <kbd>I</kbd> IRON MAN</div>
 
     <div id="chat">
       <div id="chatLog"></div>
@@ -85,8 +91,12 @@
     <div id="touch" class="hidden">
       <div id="stick"><div id="stickKnob"></div></div>
       <button id="tJump" class="tbtn">JUMP</button>
-      <button id="tRide" class="tbtn">RIDE</button>
+      <button id="tRide" class="tbtn">BIKE</button>
+      <button id="tScoot" class="tbtn">SCOOT</button>
+      <button id="tWeb" class="tbtn web">WEB</button>
       <button id="tAct" class="tbtn hidden">TAG</button>
+      <button id="tHeli" class="tbtn heli">HELI</button>
+      <button id="tIron" class="tbtn iron">IRON</button>
     </div>
   </div>
 
@@ -116,14 +126,39 @@
         <option value="low">Low (fastest)</option>
       </select>
     </label>
+    <label>Game Day
+      <select id="setGameDay">
+        <option value="auto">Home-game Saturdays</option>
+        <option value="on">On</option>
+        <option value="off">Off</option>
+      </select>
+    </label>
+    <label>Celebration of Lights
+      <select id="setLights">
+        <option value="auto">Holiday season</option>
+        <option value="on">On</option>
+        <option value="off">Off</option>
+      </select>
+    </label>
+    <label>Street traffic
+      <select id="setTraffic">
+        <option value="real">TxDOT counts · time of day</option>
+        <option value="light">Light</option>
+        <option value="heavy">Rush hour</option>
+        <option value="off">Off</option>
+      </select>
+    </label>
     <label class="check"><input type="checkbox" id="setShadows" checked /> Shadows</label>
     <label class="check"><input type="checkbox" id="setNames" checked /> Name tags</label>
     <label>Mouse sensitivity <input type="range" id="setSens" min="0.3" max="2.5" step="0.1" value="1" /></label>
     <div class="controls">
       <b>Controls</b><br />
-      WASD / arrows: move · Shift: sprint · Space: jump<br />
-      Drag mouse: look · Scroll: zoom · E: hop on/off bike<br />
-      T: challenge someone to tag · H: Hilltop Tour · P: Find Peruna<br />
+      WASD / arrows: move · Shift: sprint / boost · Space: jump / web-launch<br />
+      Drag mouse: look · Scroll: zoom · E: bike / nearby scooter · R: e-scooter<br />
+      F or Right-Click (hold): Spider-Man web-swing · G: web-zip · X: toggle Spidey suit<br />
+      C: helicopter (W/S fly, A/D turn, Space climb, Q descend, Shift boost, V aerial view, C land)<br />
+      I: Iron Man suit (Space take off, W fly, A/D turn, Space/Q up/down, Shift afterburner, V helmet view, I land / suit down)<br />
+      T: challenge someone to tag · H: Hilltop Tour · P: Find Peruna · L: Campus Passport<br />
       Enter: campus chat · Esc: settings
     </div>
     <button id="btnAbout2" class="linkish">About &amp; credits</button>
@@ -131,6 +166,13 @@
       <button id="btnResume" class="pill primary">RESUME</button>
       <button id="btnTitle" class="pill">TITLE SCREEN</button>
     </div>
+  </div>
+
+  <div id="passport" class="hidden" role="dialog" aria-labelledby="passTitle">
+    <div class="passHead"><h2 id="passTitle">CAMPUS PASSPORT</h2><span id="passTitleCount"></span></div>
+    <div id="passGrid"></div>
+    <p id="passInfo"></p>
+    <button id="btnPassClose" class="pill primary">CLOSE</button>
   </div>
 
   <div id="about" class="hidden" role="dialog" aria-labelledby="aboutTitle">
@@ -144,6 +186,7 @@
       <li>Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>, available under the Open Database License (ODbL).</li>
       <li>Aerial imagery: USGS / USDA <a href="https://www.usgs.gov/centers/eros/science/usgs-eros-archive-aerial-photography-national-agriculture-imagery-program-naip" target="_blank" rel="noopener">NAIP</a> (public domain).</li>
       <li>Elevation and lidar: USGS <a href="https://www.usgs.gov/3d-elevation-program" target="_blank" rel="noopener">3D Elevation Program</a> (public domain).</li>
+      <li>Traffic volumes: Texas Department of Transportation <a href="https://gis-txdot.opendata.arcgis.com/" target="_blank" rel="noopener">Annual Average Daily Traffic counts</a> (TxDOT Open Data); cars are simulated from those counts.</li>
       <li>Weather data by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0).</li>
       <li>3D engine: <a href="https://threejs.org/" target="_blank" rel="noopener">three.js</a> (MIT).</li>
     </ul>

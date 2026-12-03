@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "world": "python3 tools/build_world.py && .venv/bin/python tools/build_imagery.py && .venv/bin/python tools/build_terrain.py && .venv/bin/python tools/build_lidar.py && node tools/bake_roofs.mjs",
+    "world": "python3 tools/build_world.py && .venv/bin/python tools/build_imagery.py && .venv/bin/python tools/build_terrain.py && .venv/bin/python tools/build_lidar.py && node tools/bake_roofs.mjs && python3 tools/build_traffic.py",
+    "traffic": "python3 tools/build_traffic.py",
     "standalone": "vite build --mode standalone && node tools/standalone.mjs"
   },
   "dependencies": {

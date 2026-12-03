@@ -8,3 +8,4 @@ data/lidar-cache
 # generated double-click build (npm run standalone)
 SMU Simulator.html
 .claude
+media/

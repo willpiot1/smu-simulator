@@ -76,7 +76,7 @@ class Tag {
       this.end();
     }
   }
-  end() { this.npc.mode = 'walk'; this.npc.fleeDir = undefined; this.player.noBike = false; this.done = true; }
+  end() { this.npc.mode = this.npc.homeMode || 'walk'; this.npc.fleeDir = undefined; this.player.noBike = false; this.done = true; }
   cancel() { this.end(); }
   markers() { return [{ x: this.npc.pos.x, z: this.npc.pos.z, color: this.it === 'npc' ? '#ffd84a' : '#ff4d6d', r: 4 }]; }
   isIt(n) { return n === this.npc && this.it === 'npc'; }

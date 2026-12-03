@@ -73,13 +73,14 @@ export class Sky {
 
     this.hemi = new THREE.HemisphereLight('#bcd6ff', '#5d6b3a', 0.9);
     scene.add(this.hemi);
-    this.sun = new THREE.DirectionalLight('#fff3df', 2.2);
+    this.sun = new THREE.DirectionalLight('#fff4e2', 2.3);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
+    const coarse = matchMedia('(pointer: coarse)').matches;
+    this.sun.shadow.mapSize.set(coarse ? 2048 : 3072, coarse ? 2048 : 3072);
     const sc = this.sun.shadow.camera;
-    sc.left = sc.bottom = -70; sc.right = sc.top = 70; sc.near = 1; sc.far = 400;
-    this.sun.shadow.bias = -0.0004;
-    this.sun.shadow.normalBias = 0.04;
+    sc.left = sc.bottom = -62; sc.right = sc.top = 62; sc.near = 1; sc.far = 400;
+    this.sun.shadow.bias = -0.00035;
+    this.sun.shadow.normalBias = 0.035;
     scene.add(this.sun, this.sun.target);
 
     scene.fog = new THREE.Fog('#b9d5ec', 250, 2400);
@@ -271,7 +272,7 @@ export class Sky {
       this.envRT?.dispose();
       this.envRT = rt;
       this.scene.environment = rt.texture;
-      this.scene.environmentIntensity = 0.32;
+      this.scene.environmentIntensity = 0.42;
     }
   }
 }

@@ -73,7 +73,7 @@ export class NPCs {
   nearest(pos, maxD) {
     let best = null, bd = maxD;
     for (const n of this.list) {
-      if (n.mode === 'hidden') continue;
+      if (n.mode === 'hidden' || n.mode === 'scripted') continue; // the marching band keeps marching
       const d = Math.hypot(n.pos.x - pos.x, n.pos.z - pos.z);
       if (d < bd) { bd = d; best = n; }
     }
@@ -102,9 +102,13 @@ export class NPCs {
     for (const n of this.list) {
       const dp = Math.hypot(n.pos.x - playerPos.x, n.pos.z - playerPos.z);
       const far = dp > 220;
+      if (n.mode === 'hidden') { n.model.visible = false; continue; }
       n.model.visible = !far;
       if (game && game.controls(n)) {
         // the active mini-game moves this NPC
+      } else if (n.mode === 'idle' || n.mode === 'scripted') {
+        // event extras: tailgaters / carolers stand around, the band is moved by its event
+        if (n.mode === 'idle') n.curSpeed = 0;
       } else if (n.mode === 'walk') {
         if (n.pause > 0) { n.pause -= dt; n.curSpeed = 0; }
         else {
@@ -128,7 +132,8 @@ export class NPCs {
       // idle chatter near the player
       n.cool -= dt;
       if (n.cool < 0 && dp < 16 && !game?.busy) {
-        if (Math.random() < 0.35) this.say(n, LINES[Math.floor(Math.random() * LINES.length)]);
+        const lines = n.lines || LINES;
+        if (Math.random() < (n.lines ? 0.6 : 0.35)) this.say(n, lines[Math.floor(Math.random() * lines.length)]);
         n.cool = 18 + Math.random() * 30;
       }
       if (n.bubbleT > 0) n.bubbleT -= dt;
@@ -136,4 +141,20 @@ export class NPCs {
   }
 
   say(n, text, secs = 4.5) { n.bubble = text; n.bubbleT = secs; }
+
+  /** Add an event extra (tailgater, band member, caroler). mode: 'idle' stands still, 'scripted' is moved by the caller. */
+  add({ look, x, z, yaw = 0, mode = 'idle', name, lines }) {
+    const model = makePerson(look || randomLook());
+    this.scene.add(model);
+    const n = {
+      id: 1000 + this.list.length, name: name || NAMES[this.list.length % NAMES.length], model, lines,
+      pos: new THREE.Vector3(x, this.world.groundHeight(x, z), z), from: 0, to: 0, yaw,
+      speed: 1.2, pause: 0, mode, homeMode: mode, curSpeed: 0, side: 0, bubble: null, bubbleT: 0, cool: 4 + Math.random() * 25, extra: true,
+    };
+    n.model.position.copy(n.pos); n.model.rotation.y = yaw;
+    this.list.push(n);
+    return n;
+  }
+  /** Show or hide a set of event extras. */
+  setActive(list, on) { for (const n of list) { if (on && n.mode === 'hidden') n.mode = n.homeMode; else if (!on) { n.mode = 'hidden'; n.bubbleT = 0; } } }
 }

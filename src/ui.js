@@ -34,6 +34,7 @@ export class UI {
     const rows = $('customRows');
     rows.innerHTML = '';
     const defs = [
+      ['SUIT', 'suit', 'opt'],
       ['SHIRT', 'shirt', 'color'], ['PANTS', 'pants', 'color'], ['SKIN', 'skin', 'color'], ['HAIR', 'hair', 'color'],
       ['HAIRSTYLE', 'hairStyle', 'opt'], ['HAT', 'hat', 'opt'], ['BACKPACK', 'backpack', 'bool'],
     ];
@@ -67,7 +68,92 @@ export class UI {
   setArea(a) {
     if (a.name !== this._area || a.sub !== this._sub) { $('areaName').textContent = a.name; $('areaSub').textContent = a.sub; this._area = a.name; this._sub = a.sub; }
   }
-  setRideHint(riding, allowed) { $('rideHint').innerHTML = allowed ? `<kbd>E</kbd> ${riding ? 'HOP OFF' : 'RIDE'}` : 'NO BIKES DURING TAG'; }
+  setRideHint(player) {
+    const el = $('rideHint');
+    const iron = player.iron;
+    if (iron?.active) {
+      if (iron.state === 'suiting') el.innerHTML = 'SUITING UP…';
+      else if (iron.state === 'unsuiting') el.innerHTML = 'ARMOR DISENGAGING…';
+      else if (iron.state === 'flying') el.innerHTML = iron.autoLand ? 'LANDING… <kbd>I</kbd>/<kbd>SPACE</kbd> KEEP FLYING'
+        : '<kbd>W</kbd> FLY · <kbd>A</kbd><kbd>D</kbd> TURN · <kbd>SPACE</kbd>/<kbd>Q</kbd> UP/DOWN · <kbd>SHIFT</kbd> AFTERBURNER · <kbd>V</kbd> HELMET VIEW · <kbd>I</kbd> LAND';
+      else el.innerHTML = '<kbd>SPACE</kbd> TAKE OFF · <kbd>WASD</kbd> WALK · <kbd>V</kbd> HELMET VIEW · <kbd>I</kbd> SUIT DOWN';
+      return;
+    }
+    if (player.flying) { el.innerHTML = '<kbd>W</kbd><kbd>S</kbd> FLY · <kbd>A</kbd><kbd>D</kbd> TURN · <kbd>SPACE</kbd>/<kbd>Q</kbd> UP/DOWN · <kbd>SHIFT</kbd> BOOST · <kbd>V</kbd> VIEW · <kbd>C</kbd> LAND'; return; }
+    if (player.noBike) { el.innerHTML = 'NO VEHICLES OR WEBS DURING TAG'; return; }
+    if (player.web.active || player.web.zipping) {
+      el.innerHTML = '<kbd>SPACE</kbd> WEB-LAUNCH · <kbd>SHIFT</kbd> REEL BOOST · RELEASE TO SOAR';
+      return;
+    }
+    if (player.vehicle === 'scooter') {
+      el.innerHTML = '<kbd>R</kbd>/<kbd>E</kbd> PARK SCOOTER · <kbd>SHIFT</kbd> TURBO · <kbd>F</kbd>/<kbd>R-CLICK</kbd> WEB-SWING';
+      return;
+    }
+    if (player.vehicle === 'bike') {
+      el.innerHTML = '<kbd>E</kbd> HOP OFF BIKE · <kbd>R</kbd> E-SCOOTER · <kbd>F</kbd>/<kbd>R-CLICK</kbd> WEB-SWING';
+      return;
+    }
+    const nearSc = player.scooters?.nearest(player.pos, 3.2);
+    if (nearSc) {
+      el.innerHTML = `<kbd>E</kbd> RIDE ${nearSc.brand.name.toUpperCase()} SCOOTER · <kbd>F</kbd>/<kbd>R-CLICK</kbd> WEB-SWING · <kbd>G</kbd> ZIP`;
+      return;
+    }
+    el.innerHTML = '<kbd>E</kbd> BIKE · <kbd>R</kbd> E-SCOOTER · <kbd>C</kbd> HELICOPTER · <kbd>F</kbd>/<kbd>R-CLICK</kbd> WEB-SWING · <kbd>G</kbd> ZIP · <kbd>X</kbd> SUIT · <kbd>I</kbd> IRON MAN';
+  }
+  updateAbilities(player, camera) {
+    const ret = $('webReticle');
+    const pill = $('speedPill');
+    if (player.noBike) {
+      ret.classList.add('hidden');
+      pill.classList.add('hidden');
+      return;
+    }
+    const r = player.web.reticleScreen(camera);
+    if (r && r.x > 16 && r.x < innerWidth - 16 && r.y > 16 && r.y < innerHeight - 16 && (r.attached || r.real)) {
+      ret.classList.remove('hidden');
+      ret.style.left = r.x + 'px';
+      ret.style.top = r.y + 'px';
+      ret.classList.toggle('attached', r.attached);
+      ret.classList.toggle('sky', !r.real);
+    } else {
+      ret.classList.add('hidden');
+    }
+
+    const mph = Math.round(player.speed * 2.237);
+    const iron = player.iron;
+    if (iron?.active) {
+      ret.classList.add('hidden');
+      pill.classList.remove('hidden', 'web', 'scooter');
+      pill.classList.add('iron');
+      const ft = Math.max(0, Math.round(iron.altitude() * 3.281));
+      pill.textContent = iron.state === 'flying'
+        ? `IRON MAN · ${mph} MPH · ${ft.toLocaleString('en-US')} FT${iron.boosting ? ' · AFTERBURNER' : iron.autoLand ? ' · LANDING' : ''}`
+        : iron.state === 'suiting' ? 'IRON MAN · SUITING UP' : iron.state === 'unsuiting' ? 'IRON MAN · SUIT DOWN' : `IRON MAN · ARMOR ONLINE${mph > 1 ? ` · ${mph} MPH` : ''}`;
+      return;
+    }
+    pill.classList.remove('iron');
+    if (player.flying) {
+      ret.classList.add('hidden');
+      pill.classList.remove('hidden', 'web', 'scooter');
+      pill.textContent = `SMU AIR ONE · ${mph} MPH · ${Math.max(0, Math.round(player.heli.altitude() * 3.281))} FT${player.heli.landing ? ' · LANDING' : ''}`;
+      return;
+    }
+    if (player.web.active || player.web.zipping || player.web.airAcro) {
+      pill.classList.remove('hidden', 'scooter');
+      pill.classList.add('web');
+      pill.textContent = `${player.web.zipping ? 'WEB-ZIP' : player.web.active ? 'WEB-SWING' : 'AIRBORNE'} · ${mph} MPH`;
+    } else if (player.vehicle === 'scooter') {
+      const bname = player.activeScooter ? player.activeScooter.brand.name : 'SMU';
+      pill.classList.remove('hidden', 'web');
+      pill.classList.add('scooter');
+      pill.textContent = `${bname} E-SCOOTER · ${mph} MPH`;
+    } else if (player.vehicle === 'bike') {
+      pill.classList.remove('hidden', 'web', 'scooter');
+      pill.textContent = `BIKE · ${mph} MPH`;
+    } else {
+      pill.classList.add('hidden');
+    }
+  }
   prompt(key, text) {
     const el = $('prompt');
     if (!key) { el.classList.add('hidden'); $('tAct').classList.add('hidden'); return; }
@@ -218,6 +304,23 @@ export class UI {
     g.translate(-player.pos.x, -player.pos.z);
     g.imageSmoothingEnabled = true;
     g.drawImage(m.canvas, m.ox, m.oz, m.canvas.width / m.S, m.canvas.height / m.S);
+    // Parked E-Scooters
+    if (player.scooters) {
+      g.fillStyle = '#32e86c'; g.strokeStyle = '#0d2916'; g.lineWidth = 0.8 / Z;
+      for (const sc of player.scooters.list) {
+        if (sc.ridden) continue;
+        if (Math.abs(sc.pos.x - player.pos.x) > 170 || Math.abs(sc.pos.z - player.pos.z) > 170) continue;
+        g.beginPath(); g.arc(sc.pos.x, sc.pos.z, 2.2, 0, Math.PI * 2); g.fill(); g.stroke();
+      }
+    }
+    // Cars
+    if (this.traffic) {
+      g.fillStyle = 'rgba(250,250,252,0.9)'; g.strokeStyle = 'rgba(30,30,40,0.7)'; g.lineWidth = 0.6 / Z;
+      for (const c of this.traffic.cars) {
+        if (Math.abs(c.x - player.pos.x) > 170 || Math.abs(c.z - player.pos.z) > 170) continue;
+        g.beginPath(); g.arc(c.x, c.z, 1.9, 0, Math.PI * 2); g.fill(); g.stroke();
+      }
+    }
     // NPC dots
     g.fillStyle = 'rgba(40,40,60,0.55)';
     for (const n of npcs.list) {
