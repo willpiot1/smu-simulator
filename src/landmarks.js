@@ -2178,6 +2178,8 @@ export class Landmarks {
     const crownMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.92, vertexColors: true, map: leafTexture() });
     const innerMat = crownMat.clone(); innerMat.color.set('#b4bcab');
     const cardMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.86, vertexColors: true, map: leafClusterTexture(), alphaTest: 0.42, alphaToCoverage: true });
+    this.treeMats = [[crownMat, crownMat.color.clone()], [innerMat, innerMat.color.clone()], [cardMat, cardMat.color.clone()]];
+    if (this.season) this.setSeason(this.season);
     const greens = ['#5f8a3d', '#6b9445', '#557f37', '#749c4c', '#4d7632', '#7b9147'].map((c) => new THREE.Color(c));
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), pos = new THREE.Vector3();
     const tiles = new Map();
@@ -2361,6 +2363,13 @@ export class Landmarks {
       spot('Meadows Museum'),
     ].filter(Boolean);
     this.checkpoints = list;
+  }
+
+  /** Tint the campus tree canopies for the season: 'spring' | 'summer' | 'autumn' | 'winter'. */
+  setSeason(season) {
+    this.season = season;
+    const tint = { spring: [0.94, 1.14, 0.8], summer: [1, 1, 1], autumn: [2.4, 1.05, 0.38], winter: [1.3, 0.98, 0.72] }[season] || [1, 1, 1];
+    for (const [m, base] of this.treeMats || []) m.color.setRGB(base.r * tint[0], base.g * tint[1], base.b * tint[2]);
   }
 
   update(t, night) {

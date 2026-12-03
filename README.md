@@ -75,7 +75,12 @@ The share preview image is `public/og.jpg`. On Netlify builds its URL is made ab
   - **Tag** (T near anyone): 45 seconds, and whoever is "it" at the end loses.
   - **Hilltop Tour speedrun** (H): reach 8 landmarks in any order. Your best time is saved.
   - **Find Peruna** (P): the mascot pony got loose. Follow the minimap hints and catch him.
-- **Character customizer**: shirt, pants, skin, hair, hairstyle, hat (including a cowboy hat) and backpack.
+- **Start flow**: Play → Character (name, suit, shirt, pants, skin, hair, hairstyle, hat including a cowboy hat, backpack, or Shuffle) → World (time of day, weather and season, previewed live behind the panel) → Enter campus. Returning players can Jump Straight In, and the pause menu reopens the same two steps.
+- **Times of day**: Dawn, Morning, Noon, Golden hour, Dusk and Night are placed against today's real Dallas sunrise and sunset, so Golden hour is golden in December too.
+- **Seasons**: Live (by the month in Dallas), Spring, Summer, Autumn or Winter tint the campus trees.
+- **Campus map (M)**: a full-screen, north-up map with every building, street and landmark labelled. Drag to pan, scroll or pinch to zoom, and search places by name. Pick a place to see how far it is, set a waypoint (a gold beam you can see across campus, also on the minimap), or travel straight there.
+- **Area titles**: the name of each landmark, quad and major hall fades in across the screen as you arrive.
+- **Travel bar (1–4)**: walk, bike, e-scooter or helicopter, with live speed. Tap it on phones.
 - **Touch controls** on phones.
 
 ## Controls
@@ -83,6 +88,8 @@ The share preview image is `public/og.jpg`. On Netlify builds its URL is made ab
 | Key | Action |
 | --- | --- |
 | WASD / arrows | Move |
+| 1 / 2 / 3 / 4 | Walk / bike / e-scooter / helicopter |
+| M | Campus map (/ to search, M or Esc to close) |
 | Shift | Sprint |
 | Space | Jump |
 | Drag mouse | Look around |
@@ -123,6 +130,7 @@ npm run world
 - `src/npcs.js`: wandering students and their dialogue.
 - `tools/build_traffic.py`, `src/traffic.js`: the road graph with TxDOT volumes, and the car simulation, traffic signals and stop signs.
 - `src/games.js`: Tag, Hilltop Tour, Find Peruna.
-- `src/ui.js`: HUD, minimap, chat, speech bubbles, customizer.
+- `src/ui.js`: HUD, minimap, area titles, travel bar, chat, speech bubbles, customizer.
+- `src/places.js`, `src/bigmap.js`: the searchable place index, fast-travel spots and the full-screen map.
 
 See `NOTICE.md` for all data sources and licenses. Map data © OpenStreetMap contributors (ODbL). Aerial imagery: USGS/USDA NAIP (public domain). Elevation and lidar: USGS 3DEP (public domain). Traffic volumes: TxDOT AADT counts (TxDOT Open Data). This is a fan project, not affiliated with SMU.

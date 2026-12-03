@@ -24,11 +24,6 @@ export class UI {
   bootDone() { $('boot').classList.add('fade'); setTimeout(() => $('boot').remove(), 1400); }
 
   // ---------- title & customize ----------
-  showTitle(on) {
-    $('titleMenu').classList.toggle('hidden', !on);
-    $('titleCaption').classList.toggle('hidden', !on);
-    $('hud').classList.toggle('hidden', on);
-  }
   setCaption(t) { $('titleCaption').textContent = t; }
   buildCustomizer(look, name, onChange) {
     const rows = $('customRows');
@@ -61,12 +56,46 @@ export class UI {
     }
     $('custName').value = name || '';
   }
-  showCustomize(on) { $('customize').classList.toggle('hidden', !on); $('titleMenu').classList.toggle('hidden', on); }
 
   // ---------- HUD ----------
   setClock(time, wx) { $('clockTime').textContent = time; $('clockWx').textContent = wx; }
-  setArea(a) {
+  setArea(a, now = performance.now() / 1000, inCampus = true) {
     if (a.name !== this._area || a.sub !== this._sub) { $('areaName').textContent = a.name; $('areaSub').textContent = a.sub; this._area = a.name; this._sub = a.sub; }
+    // big fade-in title when you arrive somewhere that matters (after you've lingered a moment, and not again for a minute)
+    const t = this._titleT ??= { cand: null, since: 0, seen: new Map(), campus: inCampus, campusSince: now };
+    if (inCampus !== t.campus) { t.campus = inCampus; t.campusSince = now; t.campusPending = true; }
+    let show = null;
+    if (a.kind === 'place' && a.major) {
+      if (a.name !== t.cand) { t.cand = a.name; t.since = now; } else if (now - t.since > 0.8) show = a;
+    } else t.cand = null;
+    if (!show && t.campusPending && now - t.campusSince > 1.5) {
+      t.campusPending = false;
+      show = inCampus ? { name: 'SMU Campus', sub: 'Southern Methodist University' } : { name: 'University Park', sub: 'Leaving the Hilltop' };
+    }
+    if (!show || !$('banner').classList.contains('hidden')) return;
+    const last = t.seen.get(show.name);
+    if (last !== undefined && now - last < 60) return;
+    t.seen.set(show.name, now);
+    if (show.name === t.cand) t.cand = '\u0000'; // don't re-check until we move on
+    this.areaTitle(show.name, show.sub);
+  }
+  areaTitle(name, sub = '') {
+    const el = $('areaTitle');
+    el.querySelector('.atName').textContent = name;
+    el.querySelector('.atSub').textContent = sub;
+    el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+  }
+  /** Highlight the current mode on the 1–4 travel bar and show speed. */
+  updateTravel(player) {
+    const mode = player.travelMode;
+    if (mode !== this._travel) {
+      this._travel = mode;
+      for (const b of document.querySelectorAll('#travelBar button')) b.classList.toggle('on', b.dataset.mode === mode);
+      $('travelBar').classList.toggle('iron', mode === 'iron');
+    }
+    const mph = String(Math.round(player.speed * 2.237));
+    const sp = $('travelSpeed').firstChild;
+    if (sp.textContent !== mph) sp.textContent = mph;
   }
   setRideHint(player) {
     const el = $('rideHint');
@@ -86,11 +115,11 @@ export class UI {
       return;
     }
     if (player.vehicle === 'scooter') {
-      el.innerHTML = '<kbd>R</kbd>/<kbd>E</kbd> PARK SCOOTER · <kbd>SHIFT</kbd> TURBO · <kbd>F</kbd>/<kbd>R-CLICK</kbd> WEB-SWING';
+      el.innerHTML = `${(player.activeScooter ? player.activeScooter.brand.name : 'SMU').toUpperCase()} E-SCOOTER · <kbd>1</kbd> PARK · <kbd>SHIFT</kbd> TURBO · <kbd>F</kbd>/<kbd>R-CLICK</kbd> WEB-SWING`;
       return;
     }
     if (player.vehicle === 'bike') {
-      el.innerHTML = '<kbd>E</kbd> HOP OFF BIKE · <kbd>R</kbd> E-SCOOTER · <kbd>F</kbd>/<kbd>R-CLICK</kbd> WEB-SWING';
+      el.innerHTML = '<kbd>1</kbd> HOP OFF BIKE · <kbd>SHIFT</kbd> PEDAL HARDER · <kbd>F</kbd>/<kbd>R-CLICK</kbd> WEB-SWING';
       return;
     }
     const nearSc = player.scooters?.nearest(player.pos, 3.2);
@@ -98,7 +127,7 @@ export class UI {
       el.innerHTML = `<kbd>E</kbd> RIDE ${nearSc.brand.name.toUpperCase()} SCOOTER · <kbd>F</kbd>/<kbd>R-CLICK</kbd> WEB-SWING · <kbd>G</kbd> ZIP`;
       return;
     }
-    el.innerHTML = '<kbd>E</kbd> BIKE · <kbd>R</kbd> E-SCOOTER · <kbd>C</kbd> HELICOPTER · <kbd>F</kbd>/<kbd>R-CLICK</kbd> WEB-SWING · <kbd>G</kbd> ZIP · <kbd>X</kbd> SUIT · <kbd>I</kbd> IRON MAN';
+    el.innerHTML = '<kbd>M</kbd> MAP · <kbd>F</kbd>/<kbd>R-CLICK</kbd> WEB-SWING · <kbd>G</kbd> ZIP · <kbd>X</kbd> SUIT · <kbd>I</kbd> IRON MAN';
   }
   updateAbilities(player, camera) {
     const ret = $('webReticle');
@@ -142,14 +171,6 @@ export class UI {
       pill.classList.remove('hidden', 'scooter');
       pill.classList.add('web');
       pill.textContent = `${player.web.zipping ? 'WEB-ZIP' : player.web.active ? 'WEB-SWING' : 'AIRBORNE'} · ${mph} MPH`;
-    } else if (player.vehicle === 'scooter') {
-      const bname = player.activeScooter ? player.activeScooter.brand.name : 'SMU';
-      pill.classList.remove('hidden', 'web');
-      pill.classList.add('scooter');
-      pill.textContent = `${bname} E-SCOOTER · ${mph} MPH`;
-    } else if (player.vehicle === 'bike') {
-      pill.classList.remove('hidden', 'web', 'scooter');
-      pill.textContent = `BIKE · ${mph} MPH`;
     } else {
       pill.classList.add('hidden');
     }

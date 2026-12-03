@@ -31,6 +31,24 @@ const WX = {
   80: ['Showers', 'rain'], 81: ['Showers', 'rain'], 82: ['Storms', 'rain'], 95: ['Thunderstorms', 'rain'], 96: ['Thunderstorms', 'rain'], 99: ['Thunderstorms', 'rain'],
 };
 
+/** Today's sunrise and sunset in Dallas hours, from the same rough solar model the sky uses. */
+export function sunTimes(date = Date.now()) {
+  const doy = (date / 86400000) % 365.25;
+  const d = (23.44 * Math.sin(((2 * Math.PI) / 365.25) * (doy - 81)) * Math.PI) / 180;
+  const lat = (32.85 * Math.PI) / 180;
+  const half = (Math.acos(Math.max(-1, Math.min(1, -Math.tan(lat) * Math.tan(d)))) * 180) / Math.PI / 15;
+  return { rise: 12.6 - half, set: 12.6 + half };
+}
+/** Named times of day, placed against today's real sunrise and sunset so "Golden hour" is golden in December too. */
+export const TIME_PRESETS = {
+  dawn: (s) => s.rise + 0.2,
+  morning: (s) => s.rise + 2,
+  noon: () => 12.6,
+  golden: (s) => s.set - 0.7,
+  dusk: (s) => s.set + 0.35,
+  night: (s) => Math.max(s.set + 2.5, 21.5),
+};
+
 export class Sky {
   constructor(scene, renderer) {
     this.scene = scene;
@@ -174,6 +192,7 @@ export class Sky {
 
   /** Hours (0-24) in Dallas. */
   dallasHours() {
+    if (this.timeMode in TIME_PRESETS) return TIME_PRESETS[this.timeMode](sunTimes());
     if (this.timeMode !== 'real') return Number(this.timeMode);
     const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', hour: 'numeric', minute: 'numeric', second: 'numeric', hour12: false }).formatToParts(new Date());
     const get = (t) => Number(parts.find((p) => p.type === t)?.value || 0);

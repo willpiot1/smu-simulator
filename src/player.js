@@ -169,6 +169,7 @@ export class Player {
     this.dismount();
     if (this.web.active || this.web.zipping) this.web.release(this.vel3, new THREE.Vector2(Math.sin(this.yaw), Math.cos(this.yaw)), false);
     this.web.airAcro = false;
+    this.afterLanding = null;
     this.heli.board(this);
     this.model.visible = false;
   }
@@ -179,6 +180,40 @@ export class Player {
   }
 
   get riding() { return this.vehicle !== 'none'; }
+
+  /** What the 1–4 travel bar shows: walk | bike | scooter | heli | iron. */
+  get travelMode() {
+    if (this.iron.active) return 'iron';
+    if (this.heli.flying) return 'heli';
+    return this.vehicle === 'none' ? 'walk' : this.vehicle;
+  }
+
+  /** Switch travel mode from the 1–4 bar. Returns true when this frame's update should stop (boarded or left the helicopter). */
+  selectTravel(mode, camera) {
+    const ui = this.ui;
+    if (this.frozen > 0) return false;
+    if (this.iron.active) { ui?.banner('Iron Man suit is on', 'Press I to take the armor off first'); return false; }
+    if (this.heli.flying) {
+      if (mode === 'heli') mode = 'walk'; // pressing 4 again lands, like C
+      this.afterLanding = mode;
+      if (this.heli.tryExit(this, ui)) { this.leftHeli(camera); this.applyGroundTravel(mode); }
+      return true;
+    }
+    if (mode !== 'walk' && (this.noBike || (mode === 'heli' && this.noHeli))) {
+      ui?.banner(mode === 'heli' ? 'Helicopter grounded' : 'No vehicles right now', 'Finish or give up the current challenge first');
+      return false;
+    }
+    if (mode === 'heli') { this.boardHeli(); ui?.banner('SMU Air One', 'W/S fly · A/D turn · Space climb · Q descend · Shift boost · V aerial view · 4 or C land'); return true; }
+    this.applyGroundTravel(mode);
+    return false;
+  }
+
+  applyGroundTravel(mode) {
+    this.afterLanding = null;
+    if (mode === 'walk') this.dismount();
+    else if (mode === 'bike') this.setRiding(true);
+    else if (mode === 'scooter' && this.vehicle !== 'scooter') this.mountScooter(this.scooters?.nearest(this.pos, 4.0) || null);
+  }
 
   setLook(look) {
     if (this.model) this.scene.remove(this.model);
@@ -258,12 +293,15 @@ export class Player {
   }
 
   update(dt, input, camera) {
+    // ----- 1–4 travel bar -----
+    const pick = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].findIndex((c) => input.hit(c));
+    if (pick >= 0 && this.selectTravel(['walk', 'bike', 'scooter', 'heli'][pick], camera)) return;
     // ----- helicopter -----
     if (this.heli.flying) {
       if (this.noBike && !this.heli.landing) this.heli.landing = true; // a tag challenge started: set down
       if (input.hit('KeyC') && this.heli.tryExit(this, this.ui)) { this.leftHeli(camera); return; }
       this.heli.fly(dt, input, camera, this);
-      if (!this.heli.flying) this.leftHeli(camera); // set down after an auto-landing
+      if (!this.heli.flying) { this.leftHeli(camera); if (this.afterLanding) this.applyGroundTravel(this.afterLanding); } // set down after an auto-landing
       return;
     }
     this.heli.idle(dt);

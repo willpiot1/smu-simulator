@@ -246,7 +246,11 @@ export class World {
       }
       if (d < bestD) { bestD = d; best = n; }
     }
-    if (best) return { name: best.name, sub: best.sub || subtitleFor(best.name) };
+    if (best) {
+      // "major" places get a big title card as you arrive: landmarks, quads, plazas and the large or well-known halls
+      const major = !!(best.zone || best.area || SUBS[best.name] || Math.max(best.maxx - best.minx, best.maxz - best.minz) > 75);
+      return { name: best.name, sub: best.sub || subtitleFor(best.name), kind: 'place', major };
+    }
     let rBest = null, rD = Infinity;
     for (const r of this.roadsNamed) {
       if (x < r.minx || x > r.maxx || z < r.minz || z > r.maxz) continue;
@@ -257,9 +261,9 @@ export class World {
         if (d < r.w / 2 + 3 && d < rD) { rD = d; rBest = r; }
       }
     }
-    if (rBest) return { name: rBest.name, sub: subtitleFor(rBest.name) };
-    if (this.inCampus(x, z)) return { name: 'SMU Campus', sub: 'The Hilltop' };
-    return { name: 'University Park', sub: 'Technically not Dallas' };
+    if (rBest) return { name: rBest.name, sub: subtitleFor(rBest.name), kind: 'road' };
+    if (this.inCampus(x, z)) return { name: 'SMU Campus', sub: 'The Hilltop', kind: 'region' };
+    return { name: 'University Park', sub: 'Technically not Dallas', kind: 'region' };
   }
   addZone(name, pts) {
     let minx = Infinity, maxx = -Infinity, minz = Infinity, maxz = -Infinity;
