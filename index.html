@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
   <title>SMU Simulator</title>
   <meta name="description" content="Walk, bike and play tag across a 3D recreation of SMU's campus in Dallas, built from real aerial photos, lidar and map data. A free fan project." />
   <meta name="theme-color" content="#1a2f6e" />
@@ -12,8 +12,8 @@
   <meta property="og:image" content="og.jpg" />
   <meta name="twitter:card" content="summary_large_image" />
   <script>/* file-redirect */ if (location.protocol === 'file:') location.replace('SMU%20Simulator.html');</script>
-  <link rel="icon" type="image/png" href="/src/assets/mustang-favicon.png" />
-  <link rel="apple-touch-icon" href="/src/assets/mustang-favicon.png" />
+  <link rel="icon" type="image/png" sizes="64x64" href="/src/assets/pony-icon.png" />
+  <link rel="apple-touch-icon" href="/src/assets/pony-touch-icon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&display=swap" rel="stylesheet" />
@@ -77,12 +77,8 @@
     </div>
     <div id="clock"><div id="clockTime">--:--</div><div id="clockWx">&nbsp;</div></div>
     <button id="btnSettings" title="Settings (Esc)">⚙</button>
+    <button id="btnMobileMenu" class="mobileOnly" aria-label="Open campus menu" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14"/></svg></button>
 
-    <div id="gamesPanel">
-      <button class="gameBtn" id="btnTour"><kbd>H</kbd> HILLTOP TOUR SPEEDRUN</button>
-      <button class="gameBtn" id="btnPeruna"><kbd>P</kbd> FIND PERUNA</button>
-      <button class="gameBtn passBtn" id="btnPassport"><kbd>L</kbd> CAMPUS PASSPORT <b id="passCount">0/16</b></button>
-    </div>
     <div id="gameHud" class="hidden">
       <div id="gameTitle"></div>
       <div id="gameTimer">0:00.0</div>
@@ -113,6 +109,7 @@
     <div id="chat">
       <div id="chatLog"></div>
       <input id="chatInput" class="hidden" maxlength="120" placeholder="Say something…" />
+      <div id="mobileChatActions" class="mobileOnly"><button id="mobileChatClose">Close</button><button id="mobileChatSend">Send</button></div>
       <div id="chatBtn">CAMPUS CHAT <kbd>Enter</kbd></div>
     </div>
     <div id="bubbles"></div>
@@ -121,13 +118,32 @@
       <button id="tJump" class="tbtn">JUMP</button>
       <button id="tWeb" class="tbtn web">WEB</button>
       <button id="tAct" class="tbtn hidden">TAG</button>
-      <button id="tMap" class="tbtn">MAP</button>
+      <button id="tMap" class="tbtn" aria-label="Open campus map"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6Zm6-3v15M15 6v15"/></svg><span>MAP</span></button>
       <button id="tIron" class="tbtn iron">IRON</button>
+      <button id="tDown" class="tbtn mobileOnly hidden" aria-label="Descend">DOWN</button>
+      <button id="tLand" class="tbtn mobileOnly hidden">LAND</button>
     </div>
   </div>
 
+  <dialog id="mobileMenu" aria-labelledby="mobileMenuTitle">
+    <div class="mobileMenuHead"><div><p id="mobileLocation">THE HILLTOP</p><h2 id="mobileMenuTitle">Explore campus</h2></div><button id="mobileMenuClose" aria-label="Close menu">×</button></div>
+    <div class="mobileMenuBody">
+      <section id="mobileChallenge" class="hidden"><h3>Current challenge</h3></section>
+      <section><h3>Get around</h3><div id="mobileTravelSlot"></div></section>
+      <section><h3>Try something new</h3><div class="mobilePowers"><button data-mobile-code="KeyI">Iron Man</button><button data-mobile-code="KeyX">Change suit</button></div></section>
+      <section class="mobileLinks"><button data-mobile-action="map">Campus map <span>↗</span></button><button data-mobile-action="chat">Campus chat <span>↗</span></button><button data-mobile-action="settings">Settings &amp; character <span>↗</span></button></section>
+      <p class="mobileHelp">Left thumb to move. Drag the view to look around. Push the stick all the way to run.</p>
+    </div>
+  </dialog>
+
   <div id="settings" class="hidden">
+    <button id="btnSettingsClose" class="mobileOnly sheetClose" aria-label="Close settings">×</button>
     <h2>SETTINGS</h2>
+    <div id="gamesPanel" role="group" aria-label="Explore campus">
+      <button class="gameBtn" id="btnTour"><kbd>H</kbd> HILLTOP TOUR SPEEDRUN</button>
+      <button class="gameBtn" id="btnPeruna"><kbd>P</kbd> FIND PERUNA</button>
+      <button class="gameBtn passBtn" id="btnPassport"><kbd>L</kbd> CAMPUS PASSPORT <b id="passCount">0/16</b></button>
+    </div>
     <label>Time of day
       <select id="setTime">
         <option value="real">Live Dallas time</option>
@@ -186,8 +202,8 @@
       </select>
     </label>
     <label class="check"><input type="checkbox" id="setShadows" checked /> Shadows</label>
-    <label class="check"><input type="checkbox" id="setNames" checked /> Name tags</label>
-    <label>Mouse sensitivity <input type="range" id="setSens" min="0.3" max="2.5" step="0.1" value="1" /></label>
+    <label class="check desktopNames"><input type="checkbox" id="setNames" checked /> Name tags</label>
+    <label><span id="sensLabel">Mouse sensitivity</span> <input type="range" id="setSens" min="0.3" max="2.5" step="0.1" value="1" /></label>
     <div class="controls">
       <b>Controls</b><br />
       WASD / arrows: move · Shift: sprint / boost · Space: jump / web-launch<br />
@@ -234,6 +250,7 @@
   </div>
 
   <div id="passport" class="hidden" role="dialog" aria-labelledby="passTitle">
+    <button id="btnPassportCloseTop" class="mobileOnly sheetClose" aria-label="Close passport">×</button>
     <div class="passHead"><h2 id="passTitle">CAMPUS PASSPORT</h2><span id="passTitleCount"></span></div>
     <div id="passGrid"></div>
     <p id="passInfo"></p>

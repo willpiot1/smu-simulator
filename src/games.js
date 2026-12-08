@@ -267,6 +267,7 @@ export class Games {
       }
     } else ui.prompt(null);
     // occasionally someone nearby challenges you
+    if (ui.mobile) return; // touch players choose tag; no unsolicited challenge popup
     this.offerCool -= dt;
     if (this.offerCool <= 0 && !this.offer) {
       this.offerCool = 70 + Math.random() * 60;
