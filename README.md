@@ -45,22 +45,23 @@ codespace on main** on GitHub. The included development container installs the
 Node dependencies. In its terminal run `npm run dev -- --host 0.0.0.0`, then open
 forwarded port 5173. Codespaces availability and usage depend on your account.
 
-### Google Drive: editable portable copy and playable download
+### Google Drive: full project copy, media and playable download
 
-- `Source/` contains the editable project, generated campus data, assets and lockfile.
-  Download that folder to a computer with Node.js, then run `npm ci` and `npm run dev`.
-- `SMU Simulator-Source.zip` is a convenient download of the same source.
-- `SMU Simulator.html` is the downloadable game. Download it and open it in a browser;
+The Google Drive folder **Build → Fun projects → SMU simulator** holds the project
+files directly at its top level, alongside:
+
+- `media/`: promo videos and screenshots.
+- `data/`: `smu.osm` and `txdot-aadt.json` (also on GitHub), plus the raw download
+  caches `lidar-cache/` and `imagery-cache/`.
+- `SMU Simulator.html`: the standalone game. Download it and open it in a browser;
   Drive's file preview is not a web host.
-- `SMU Simulator-Web.zip` contains a built static website for manual hosting uploads.
+
+There is no `Source/` folder and there are no zip files. The big media and the raw
+map caches (`media/`, `data/lidar-cache/`, `data/imagery-cache/`), along with the
+generated `SMU Simulator.html`, live in Drive only, not on GitHub.
 
 GitHub and Drive do **not** automatically synchronize with each other. Use GitHub
-for versioned work, and refresh the Drive source and downloads when you want to
-share a new snapshot. If you edit the Drive source, copy those changes into a GitHub
-checkout and commit/push them to update GitHub. Keep your Git checkout outside the
-Drive sync folder. Drive excludes `.git`, installed dependencies, raw download
-caches and local recordings; everything needed for normal development is included.
-The original Mac project and its local recordings remain untouched.
+for versioned code work. Keep your Git checkout outside the Drive sync folder.
 
 ## Publish on Netlify
 
