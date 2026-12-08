@@ -5,6 +5,7 @@ import { mat } from './characters.js';
 import { Buf, stairFlight, ashlarMaterial } from './buildings.js';
 import { terrainHeight, terrainUnder } from './terrain.js';
 import { buildWashburne, washburneClearings } from './washburne.js';
+import { batchStaticScenery, splitStaticInstances } from './static-batches.js';
 
 const WHITE = '#f1eee4';
 const stdMatCache = new Map();
@@ -91,6 +92,12 @@ export class Landmarks {
     this.zones();
     this.makeCheckpoints();
     if (this.stairBuf.pos.length) this.group.add(this.stairBuf.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide })));
+  }
+
+  optimize() {
+    const instanceTiles = splitStaticInstances(this.group);
+    this.batchStats = batchStaticScenery(this.group);
+    this.batchStats.instanceTiles = instanceTiles;
   }
 
   // ---------- Dallas Hall: rotunda dome + Ionic portico facing south down Bishop Blvd ----------
@@ -384,6 +391,7 @@ export class Landmarks {
       jet.position.set(qCx, fy + 2.75, qCz);
       jet.rotation.x = Math.PI;
       this.group.add(basinOuter, water, centerCol, bowl, jet);
+      jet.userData.dynamic = true;
       this.anim.push((t) => { jet.scale.y = 1 + Math.sin(t * 6.5) * 0.1; });
       this.world.addCircleCollider(qCx, qCz, 3.8, fy + 1.2);
 
@@ -1292,6 +1300,7 @@ export class Landmarks {
       flag.position.set(p.x + 0.15, gy + y, p.z);
       flag.castShadow = true;
       const base0 = geo.attributes.position.array.slice();
+      flag.userData.dynamic = true;
       this.group.add(flag);
       this.anim.push((t) => {
         const a = geo.attributes.position.array;
@@ -1489,6 +1498,7 @@ export class Landmarks {
       const spray = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 0.8, 1.35, 16, 1, true), jetMat);
       spray.position.set(p.x, wy + 0.75, p.z);
       this.group.add(jet, spray);
+      jet.userData.dynamic = true;
       jets.push(jet);
       this.world.addCircleCollider(p.x, p.z, r + 0.3, wy + 0.45);
       if (p.n && p.n !== 'Fountain') {
@@ -1546,6 +1556,7 @@ export class Landmarks {
           const bar = mesh(new THREE.BoxGeometry(0.25, 0.25, 5), '#c9ccd0');
           bar.position.set(-2 + i * 0.5, 1.2, 0);
           g.add(bar);
+          bar.userData.dynamic = true;
           this.anim.push((t) => { bar.rotation.x = Math.sin(t * 0.8 + i * 0.6) * 0.6; });
         }
       } else {
@@ -1855,6 +1866,7 @@ export class Landmarks {
     add(mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.6, 6), '#d9b44a', true, 0.3, 0.8), 19.4);
     add(mesh(new THREE.SphereGeometry(0.16, 10, 8), '#d9b44a', true, 0.3, 0.8), 19.0);
     const vane = add(mesh(new THREE.BoxGeometry(0.06, 0.25, 0.9), '#d9b44a', false, 0.3, 0.8), 19.9);
+    vane.userData.dynamic = true;
     this.anim.push((t) => { vane.rotation.y = Math.sin(t * 0.07) * 0.8; });
     this.group.add(g);
     this.extraAnchors.push(new THREE.Vector3(x, b.h + 18, z));
@@ -2215,7 +2227,7 @@ export class Landmarks {
         w.addCircleCollider(x, z, 0.08 * Math.max(2.2, crownR * 0.55) + 0.15, ty + 6);
         if (height >= 9.5) this.treeAnchors.push([x, ty + height - 0.6, z]);
       });
-      for (const m of [trunks, hi, lo, cards]) { m.computeBoundingSphere(); m.castShadow = true; m.receiveShadow = true; }
+      for (const m of [trunks, hi, lo, cards]) { m.computeBoundingSphere(); m.castShadow = true; m.receiveShadow = true; m.userData.keepInstances = true; }
       hi.castShadow = false; // the leaf cards cast the dappled crown shadow
       lo.visible = false;
       this.group.add(trunks, hi, lo, cards);

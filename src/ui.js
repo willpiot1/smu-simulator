@@ -12,6 +12,19 @@ export { store };
 
 export class UI {
   constructor() {
+    this.mobile = matchMedia('(pointer: coarse)').matches;
+    document.body.classList.toggle('touch-ui', this.mobile);
+    if (this.mobile) {
+      $('sensLabel').textContent = 'Look sensitivity';
+      const fitKeyboard = () => {
+        const v = window.visualViewport;
+        const inset = this.chatOpen && v ? Math.max(0, innerHeight - v.height - v.offsetTop) : 0;
+        document.body.style.setProperty('--keyboard-inset', `${inset}px`);
+      };
+      window.visualViewport?.addEventListener('resize', fitKeyboard);
+      window.visualViewport?.addEventListener('scroll', fitKeyboard);
+      this.fitKeyboard = fitKeyboard;
+    }
     this.bubbleEls = new Map();
     this.tagEls = new Map();
     this.bannerT = null;
@@ -80,6 +93,7 @@ export class UI {
     this.areaTitle(show.name, show.sub);
   }
   areaTitle(name, sub = '') {
+    if (this.mobile) return; // location already lives in the small top label
     const el = $('areaTitle');
     el.querySelector('.atName').textContent = name;
     el.querySelector('.atSub').textContent = sub;
@@ -96,6 +110,17 @@ export class UI {
     const mph = String(Math.round(player.speed * 2.237));
     const sp = $('travelSpeed').firstChild;
     if (sp.textContent !== mph) sp.textContent = mph;
+    if (this.mobile) {
+      const flying = player.flying;
+      $('tJump').textContent = flying ? 'UP' : player.iron.active ? 'LIFT' : 'JUMP';
+      $('tJump').setAttribute('aria-label', flying ? 'Climb' : player.iron.active ? 'Take off' : 'Jump');
+      $('tDown').classList.toggle('hidden', !flying);
+      $('tLand').classList.toggle('hidden', !flying);
+      const webs = !player.noBike && !player.iron.active && !flying &&
+        (player.look.suit === 'spidey' || player.look.suit === 'stealth' || player.web.active);
+      $('tWeb').classList.toggle('mobileUnavailable', !webs);
+      $('tAct').classList.toggle('mobileUnavailable', flying || player.iron.active);
+    }
   }
   setRideHint(player) {
     const el = $('rideHint');
@@ -181,14 +206,16 @@ export class UI {
     $('promptKey').textContent = key; $('promptText').textContent = text;
     el.classList.remove('hidden');
     $('tAct').classList.remove('hidden');
+    $('tAct').setAttribute('aria-label', text);
   }
   banner(text, small = '') {
     const el = $('banner');
-    el.innerHTML = `${text}${small ? `<small>${small}</small>` : ''}`;
+    if (this.mobile) el.textContent = text;
+    else el.innerHTML = `${text}${small ? `<small>${small}</small>` : ''}`;
     el.classList.remove('hidden');
     el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
     clearTimeout(this.bannerT);
-    this.bannerT = setTimeout(() => el.classList.add('hidden'), 3200);
+    this.bannerT = setTimeout(() => el.classList.add('hidden'), this.mobile ? 1800 : 3200);
   }
   showOffer(text, yes, no) {
     $('offerText').textContent = text;
@@ -198,13 +225,14 @@ export class UI {
   }
   hideOffer() { $('offer').classList.add('hidden'); }
   gameStart(title, list, hint) {
+    if (this.mobile) $('mobileChallenge').classList.remove('hidden');
     $('gamesPanel').classList.add('hidden');
     $('gameHud').classList.remove('hidden');
     $('gameTitle').textContent = title;
     this.gameList(list.map((t) => ({ text: t })));
     $('gameHint').textContent = hint;
   }
-  gameEnd() { $('gamesPanel').classList.remove('hidden'); $('gameHud').classList.add('hidden'); }
+  gameEnd() { $('gamesPanel').classList.remove('hidden'); $('gameHud').classList.add('hidden'); if (this.mobile) $('mobileChallenge').classList.add('hidden'); }
   gameTimer(t) { $('gameTimer').textContent = t; }
   gameHint(t) { $('gameHint').textContent = t; }
   gameList(items) {
@@ -225,26 +253,33 @@ export class UI {
   openChat(onSend) {
     const inp = $('chatInput');
     this.chatOpen = true;
+    document.body.classList.add('chat-open');
     inp.classList.remove('hidden');
     $('chatLog').classList.add('open');
     inp.value = '';
     inp.focus();
+    this.fitKeyboard?.();
     inp.onkeydown = (e) => {
       e.stopPropagation();
       if (e.key === 'Enter') { const v = inp.value.trim(); this.closeChat(); if (v) onSend(v); }
       if (e.key === 'Escape') this.closeChat();
     };
+    $('mobileChatClose').onclick = () => this.closeChat();
+    $('mobileChatSend').onclick = () => inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
   }
   closeChat() {
     this.chatOpen = false;
+    document.body.classList.remove('chat-open');
     $('chatInput').classList.add('hidden');
     $('chatInput').blur();
+    this.fitKeyboard?.();
     $('chatLog').classList.remove('open');
   }
   randomReply() { return REPLIES[Math.floor(Math.random() * REPLIES.length)]; }
 
   // ---------- bubbles & name tags ----------
   updateLabels(camera, people, games) {
+    if (this.mobile) people = people.filter(p => games?.isIt?.(p.ref));
     const W = innerWidth, H = innerHeight;
     const seenB = new Set(), seenT = new Set();
     const v = new THREE.Vector3();

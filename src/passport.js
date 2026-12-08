@@ -95,6 +95,7 @@ export class Passport {
     clearTimeout(this.hideT);
     this.hideT = setTimeout(() => card.classList.add('hidden'), isNew ? 9000 : 6000);
     this.refreshCount();
+    if (this.ui.mobile) card.classList.add('hidden'); // stamps still collect; read them in the passport
     if (isNew && this.count === this.total) setTimeout(() => this.ui.banner('Hilltop Historian!', `You stamped all ${this.total} landmarks. Pony up!`), 1200);
   }
 

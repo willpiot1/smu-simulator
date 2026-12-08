@@ -9,3 +9,10 @@ data/lidar-cache
 SMU Simulator.html
 .claude
 media/
+
+# Local credentials and editor state
+.env
+.env.*
+!.env.example
+*.pem
+*.key
