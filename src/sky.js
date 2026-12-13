@@ -4,6 +4,7 @@ import { rng } from './world.js';
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const smooth = (e0, e1, x) => { const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+const dallasClock = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', hour: 'numeric', minute: 'numeric', second: 'numeric', hour12: false });
 
 // Sky palettes keyed by sun elevation (degrees)
 const KEYS = [
@@ -194,9 +195,12 @@ export class Sky {
   dallasHours() {
     if (this.timeMode in TIME_PRESETS) return TIME_PRESETS[this.timeMode](sunTimes());
     if (this.timeMode !== 'real') return Number(this.timeMode);
-    const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', hour: 'numeric', minute: 'numeric', second: 'numeric', hour12: false }).formatToParts(new Date());
+    const second = Math.floor(Date.now() / 1000);
+    if (this.clockSecond === second) return this.clockHours;
+    const parts = dallasClock.formatToParts(new Date(second * 1000));
     const get = (t) => Number(parts.find((p) => p.type === t)?.value || 0);
-    return (get('hour') % 24) + get('minute') / 60 + get('second') / 3600;
+    this.clockSecond = second;
+    return (this.clockHours = (get('hour') % 24) + get('minute') / 60 + get('second') / 3600);
   }
   clockText() {
     const h = this.dallasHours();

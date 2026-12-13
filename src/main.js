@@ -14,6 +14,7 @@ import { Passport } from './passport.js';
 import { Traffic } from './traffic.js';
 import { Places } from './places.js';
 import { BigMap } from './bigmap.js';
+import { MobileMenu } from './mobile-menu.js';
 
 const $ = (id) => document.getElementById(id);
 const ui = new UI();
@@ -74,6 +75,7 @@ async function boot() {
   landmarks.build();
   world.buildEntrances();
   landmarks.planting();
+  landmarks.optimize();
   ui.bootProgress(0.88, 'Waking up the students…');
   await frame();
   const sky = new Sky(scene, renderer);
@@ -109,6 +111,7 @@ function seasonNow(s) {
 function start(S) {
   const { world, landmarks, sky, npcs, player, input, games, gameDay, lights, passport, traffic, places, bigmap } = S;
   let mode = 'title'; // title | customize | world | play | paused
+  let mobileMenu = null;
   let flowFrom = 'title'; // where the Character → World setup was opened from
   let t = 0;
   const clock = new THREE.Clock();
@@ -154,6 +157,8 @@ function start(S) {
   };
   $('btnSettings').onclick = () => pause(true);
   $('btnResume').onclick = () => pause(false);
+  $('btnSettingsClose').onclick = () => pause(false);
+  $('btnPassportCloseTop').onclick = () => passport.show(false);
   $('btnTitle').onclick = () => { pause(false); player.iron.forceOff(player); player.leftIron(camera); games.current?.cancel(); games.current = null; ui.gameEnd(); goStep('title'); };
 
   // ----- title → Character → World → Enter campus -----
@@ -172,7 +177,7 @@ function start(S) {
   const enterCampus = () => {
     const resumed = flowFrom === 'pause';
     mode = 'play'; goStep('play'); input.enabled = true; canvas.focus();
-    if (resumed) return;
+    if (resumed || coarse) return;
     if (gameDay.active) ui.banner('It’s Game Day on the Hilltop!', 'Tailgate on the Boulevard, then catch Peruna’s touchdown run at Ford Stadium');
     else if (lights.active) ui.banner('Happy holidays from the Hilltop', 'The Celebration of Lights is on the Main Quad after dark · L: Campus Passport');
     else ui.banner('Welcome to the Hilltop', coarse ? 'Stick to move · tap 1–4 to ride · MAP for the campus map' : 'WASD move · 1–4 walk, bike, scooter, helicopter · M campus map · I Iron Man');
@@ -253,13 +258,15 @@ function start(S) {
   };
   $('tMap').onclick = () => { if (mode === 'play') bigmap.show(true, player); };
   for (const b of document.querySelectorAll('#travelBar button')) {
-    b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (mode === 'play') input.pressed.add(b.dataset.code); });
+    b.addEventListener('pointerdown', (e) => { if (coarse) return; e.preventDefault(); e.stopPropagation(); if (mode === 'play') input.pressed.add(b.dataset.code); });
   }
-  $('btnTour').onclick = () => games.start('tour');
-  $('btnPeruna').onclick = () => games.start('peruna');
+  $('btnTour').onclick = () => { pause(false); games.start('tour'); };
+  $('btnPeruna').onclick = () => { pause(false); games.start('peruna'); };
+  $('btnPassport').onclick = () => { pause(false); passport.show(true); };
   $('btnGiveUp').onclick = () => games.giveUp();
   $('chatBtn').onclick = () => openChat();
   if (coarse) $('touch').classList.remove('hidden');
+  $('tLand').onclick = () => { if (mode === 'play') input.pressed.add(player.iron.active ? 'KeyI' : 'KeyC'); };
 
   // ----- chat -----
   const me = { key: 'player', isPlayer: true, bubble: '', bubbleT: 0, pos: player.pos };
@@ -276,6 +283,19 @@ function start(S) {
     });
     const restore = setInterval(() => { if (!ui.chatOpen) { input.enabled = mode === 'play'; clearInterval(restore); } }, 100);
   };
+  if (coarse) mobileMenu = new MobileMenu({
+    input, ui,
+    onToggle(on) {
+      if (on && mode === 'play') { mode = 'menu'; player.iron.silence(); }
+      else if (!on && mode === 'menu') mode = 'play';
+      input.enabled = mode === 'play' && !bigmap.open && !passport.open && !ui.chatOpen;
+    },
+    onAction(action) {
+      if (action === 'map') bigmap.show(true, player);
+      else if (action === 'settings') pause(true);
+      else if (action === 'chat') openChat();
+    },
+  });
   addEventListener('keydown', (e) => {
     if (e.target.tagName === 'INPUT') return;
     if (bigmap.open) {
@@ -328,7 +348,9 @@ function start(S) {
   const loop = () => {
     const dt = Math.min(clock.getDelta(), 0.05);
     t += dt;
-    if (mode === 'play') {
+    const mobileBlocked = coarse && (mode === 'menu' || mode === 'paused' || bigmap.open || passport.open || ui.chatOpen);
+    $('hud').classList.toggle('mobileBlocked', mobileBlocked);
+    if (mode === 'play' && !mobileBlocked) {
       if (input.hit('KeyX') && player.iron.active) ui.banner('Iron Man suit is on', 'Press I to take the armor off first');
       else if (input.hit('KeyX')) {
         const order = ['student', 'spidey', 'stealth'];
@@ -355,8 +377,8 @@ function start(S) {
       camera.position.set(p.x + Math.sin(a) * 46, p.y + 26, p.z + Math.cos(a) * 46);
       camera.lookAt(p.x, p.y + 4, p.z);
     }
-    if (mode !== 'paused') npcs.update(dt, player.pos, t, games);
-    if (mode !== 'paused') traffic.update(dt, mode === 'title' ? camera.position : player.pos, sky.dallasHours(), sky.night, mode === 'play' ? player : null, camera);
+    if (mode !== 'paused' && !mobileBlocked) npcs.update(dt, player.pos, t, games);
+    if (mode !== 'paused' && !mobileBlocked) traffic.update(dt, mode === 'title' ? camera.position : player.pos, sky.dallasHours(), sky.night, mode === 'play' ? player : null, camera);
     // in the helicopter, keep the sun's shadow box on the ground below rather than up in the air
     const focus = player.flying ? new THREE.Vector3(player.pos.x, world.groundHeight(player.pos.x, player.pos.z), player.pos.z) : player.pos;
     const scenic = mode === 'title' || (mode === 'world' && flowFrom === 'title');
@@ -381,7 +403,7 @@ function start(S) {
       ui.updateAbilities(player, camera);
       ui.updateTravel(player);
       const markers = [...games.markers(), ...passport.markers(), ...(waypoint ? [{ x: waypoint.x, z: waypoint.z, color: '#ffb400', r: 5 }] : [])];
-      ui.drawMinimap(player, npcs, markers, t);
+      if (!coarse) ui.drawMinimap(player, npcs, markers, t);
       bigmap.tick(dt, player, markers);
       if (beam.visible) beam.material.opacity = 0.4 + Math.sin(t * 2.5) * 0.12;
       const people = npcs.list.filter((n) => n.model.visible).map((n) => ({ key: n.id, name: n.name, pos: n.pos, bubble: n.bubble, bubbleT: n.bubbleT, ref: n }));

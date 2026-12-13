@@ -5,18 +5,63 @@ built from real OpenStreetMap data with three.js.
 
 ## Run it
 
-**Easiest:** double-click `SMU Simulator.html`, or `index.html`, which forwards to it. It's a single self-contained file, so you don't need a server. You do need internet for the font and live weather.
+**Play a downloaded copy:** double-click `SMU Simulator.html` from the Google Drive folder. It is a single self-contained file, so you do not need a server. You need internet for the font and live weather. A fresh GitHub clone does not include this generated file: first follow the development setup below, then run `npm run standalone`.
 
 **For development:**
 
 ```bash
-npm install
+npm ci
 npm run dev
 ```
 
 Then open http://localhost:5173 (or the port Vite prints).
 
 After changing code, run `npm run standalone` to regenerate `SMU Simulator.html`. `npm run build` produces a static site in `dist/` that you can host anywhere (Netlify, Vercel, GitHub Pages, Cloudflare Pages).
+
+## Work from another computer
+
+The GitHub repository is https://github.com/willpiot1/smu-simulator.
+The Google Drive copy lives in **Build → Fun projects → SMU simulator**.
+
+### GitHub: version history and development
+
+Install Git and Node.js 22 LTS, then run:
+
+```bash
+git clone https://github.com/willpiot1/smu-simulator.git
+cd smu-simulator
+npm ci
+npm run dev
+```
+
+Before starting later work, run `git pull --ff-only`. After editing, run
+`npm test` and `npm run build`, review `git diff`, then commit and push your
+changes. Push access requires your GitHub account or an invited collaborator.
+Browser saves (character, settings and progress) stay in each browser; they do
+not sync with the source files.
+
+For a browser-only development environment, choose **Code → Codespaces → Create
+codespace on main** on GitHub. The included development container installs the
+Node dependencies. In its terminal run `npm run dev -- --host 0.0.0.0`, then open
+forwarded port 5173. Codespaces availability and usage depend on your account.
+
+### Google Drive: full project copy, media and playable download
+
+The Google Drive folder **Build → Fun projects → SMU simulator** holds the project
+files directly at its top level, alongside:
+
+- `media/`: promo videos and screenshots.
+- `data/`: `smu.osm` and `txdot-aadt.json` (also on GitHub), plus the raw download
+  caches `lidar-cache/` and `imagery-cache/`.
+- `SMU Simulator.html`: the standalone game. Download it and open it in a browser;
+  Drive's file preview is not a web host.
+
+There is no `Source/` folder and there are no zip files. The big media and the raw
+map caches (`media/`, `data/lidar-cache/`, `data/imagery-cache/`), along with the
+generated `SMU Simulator.html`, live in Drive only, not on GitHub.
+
+GitHub and Drive do **not** automatically synchronize with each other. Use GitHub
+for versioned code work. Keep your Git checkout outside the Drive sync folder.
 
 ## Publish on Netlify
 
@@ -81,7 +126,7 @@ The share preview image is `public/og.jpg`. On Netlify builds its URL is made ab
 - **Campus map (M)**: a full-screen, north-up map with every building, street and landmark labelled. Drag to pan, scroll or pinch to zoom, and search places by name. Pick a place to see how far it is, set a waypoint (a gold beam you can see across campus, also on the minimap), or travel straight there.
 - **Area titles**: the name of each landmark, quad and major hall fades in across the screen as you arrive.
 - **Travel bar (1–4)**: walk, bike, e-scooter or helicopter, with live speed. Tap it on phones.
-- **Touch controls** on phones.
+- **Clean touch layout** on phones, in portrait and landscape: a small Map and Menu button at the top, a translucent movement stick and Jump at the bottom. Drag the open view to look around while moving. Vehicles, powers, games, chat, passport and settings live in the menu. Automatic landmark cards, name tags, chat bubbles and unsolicited tag offers stay off the play screen; passport stamps still collect. Active challenges use a compact timer, with details in the menu. Web and flight controls appear only when relevant. Opening a menu, map or passport pauses mobile gameplay and clears held movement.
 
 ## Controls
 
@@ -134,3 +179,18 @@ npm run world
 - `src/places.js`, `src/bigmap.js`: the searchable place index, fast-travel spots and the full-screen map.
 
 See `NOTICE.md` for all data sources and licenses. Map data © OpenStreetMap contributors (ODbL). Aerial imagery: USGS/USDA NAIP (public domain). Elevation and lidar: USGS 3DEP (public domain). Traffic volumes: TxDOT AADT counts (TxDOT Open Data). This is a fan project, not affiliated with SMU.
+
+## Mobile layout verification (December 3, 2026)
+
+`tools/mobile-smoke.mjs` exercises the mobile UI with Chrome touch emulation at
+390×844, 375×667, 844×390 and 667×375. It checks unobstructed play, touch targets,
+simultaneous joystick/camera gestures, movement cancellation, menu actions,
+map/passport/chat access, compact challenge progress, paused timers and flight
+controls. The development build passed 53 assertions; the standalone file passed
+46 (without the development-only state inspection). No uncaught errors occurred.
+Screenshots and JSON results are in `media/mobile-ui-2026-12-03/` locally.
+Physical iPhone Safari, its on-screen keyboard and real notch/safe-area behavior
+have not been device-tested.
+
+With Vite running on port 5187 and an isolated Chrome debugging session on port
+9287, run `node tools/mobile-smoke.mjs http://127.0.0.1:5187 /tmp/smu-mobile`.

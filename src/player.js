@@ -23,14 +23,15 @@ export class Input {
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
-    addEventListener('blur', () => { this.keys.clear(); this.rightDown = false; this.webTouchHeld = false; });
+    addEventListener('blur', () => this.reset());
+    addEventListener('resize', () => this.reset());
     let last = null, touchId = null;
     canvas.addEventListener('pointerdown', (e) => {
+      if (!this.enabled) return;
       if (e.pointerType === 'mouse' && e.button === 2) {
         this.rightDown = true;
         return;
       }
-      if (e.pointerType === 'touch' && e.clientX < innerWidth * 0.4) return;
       this.dragging = true; last = [e.clientX, e.clientY]; touchId = e.pointerId;
       canvas.setPointerCapture(e.pointerId);
     });
@@ -53,44 +54,62 @@ export class Input {
     const stick = document.getElementById('stick'), knob = document.getElementById('stickKnob');
     let sid = null, center = null;
     stick.addEventListener('pointerdown', (e) => {
+      if (!this.enabled || sid !== null) return;
       sid = e.pointerId; stick.setPointerCapture(sid);
       const r = stick.getBoundingClientRect(); center = [r.left + r.width / 2, r.top + r.height / 2];
       move(e);
     });
     const move = (e) => {
       if (e.pointerId !== sid) return;
-      let x = (e.clientX - center[0]) / 50, y = (e.clientY - center[1]) / 50;
+      const radius = stick.clientWidth * 0.4;
+      let x = (e.clientX - center[0]) / radius, y = (e.clientY - center[1]) / radius;
       const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
       this.stick = { x, y };
-      knob.style.transform = `translate(${x * 40}px, ${y * 40}px)`;
+      const travel = (stick.clientWidth - knob.clientWidth) / 2;
+      knob.style.transform = `translate(${x * travel}px, ${y * travel}px)`;
     };
     stick.addEventListener('pointermove', move);
     const end = (e) => { if (e.pointerId !== sid) return; sid = null; this.stick = { x: 0, y: 0 }; knob.style.transform = ''; };
     stick.addEventListener('pointerup', end);
     stick.addEventListener('pointercancel', end);
+    stick.addEventListener('lostpointercapture', end);
+    this.cancelPointers = () => { sid = touchId = null; last = null; knob.style.transform = ''; };
     const tap = (id, code) => {
       const el = document.getElementById(id);
       if (!el) return;
-      el.addEventListener('pointerdown', (e) => { e.stopPropagation(); this.pressed.add(code); this.tapHeld = code; setTimeout(() => (this.tapHeld = null), 250); });
+      el.addEventListener('pointerdown', (e) => { if (!this.enabled) return; e.stopPropagation(); this.pressed.add(code); });
     };
     tap('tRide', 'KeyE'); tap('tScoot', 'KeyR'); tap('tAct', 'KeyT'); tap('tHeli', 'KeyC'); tap('tIron', 'KeyI');
     // JUMP stays held while your thumb is down, so it can climb in flight
     const tJump = document.getElementById('tJump');
     if (tJump) {
-      tJump.addEventListener('pointerdown', (e) => { e.stopPropagation(); this.pressed.add('Space'); this.tapHeld = 'Space'; tJump.setPointerCapture(e.pointerId); });
+      tJump.addEventListener('pointerdown', (e) => { if (!this.enabled) return; e.stopPropagation(); this.pressed.add('Space'); this.tapHeld = 'Space'; tJump.setPointerCapture(e.pointerId); });
       const jumpUp = () => { if (this.tapHeld === 'Space') this.tapHeld = null; };
       tJump.addEventListener('pointerup', jumpUp);
       tJump.addEventListener('pointercancel', jumpUp);
+      tJump.addEventListener('lostpointercapture', jumpUp);
     }
+    const tDown = document.getElementById('tDown');
+    tDown.addEventListener('pointerdown', e => { if (!this.enabled) return; e.stopPropagation(); this.touchDownHeld = true; tDown.setPointerCapture(e.pointerId); });
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) tDown.addEventListener(type, () => { this.touchDownHeld = false; });
     const tWeb = document.getElementById('tWeb');
     if (tWeb) {
-      tWeb.addEventListener('pointerdown', (e) => { e.stopPropagation(); this.webTouchHeld = true; tWeb.setPointerCapture(e.pointerId); });
+      tWeb.addEventListener('pointerdown', (e) => { if (!this.enabled) return; e.stopPropagation(); this.webTouchHeld = true; tWeb.setPointerCapture(e.pointerId); });
       const webUp = () => { this.webTouchHeld = false; };
       tWeb.addEventListener('pointerup', webUp);
       tWeb.addEventListener('pointercancel', webUp);
+      tWeb.addEventListener('lostpointercapture', webUp);
     }
   }
-  down(...codes) { return this.enabled && codes.some((c) => this.keys.has(c) || this.tapHeld === c); }
+  get enabled() { return this._enabled; }
+  set enabled(value) { if (!value) this.reset(); this._enabled = value; }
+  reset() {
+    this.keys.clear(); this.pressed.clear(); this.stick = { x: 0, y: 0 };
+    this.dx = this.dy = this.wheel = 0; this.dragging = false;
+    this.rightDown = this.webTouchHeld = this.touchDownHeld = false; this.tapHeld = null;
+    this.cancelPointers?.();
+  }
+  down(...codes) { return this.enabled && codes.some((c) => this.keys.has(c) || this.tapHeld === c || (c === 'KeyQ' && this.touchDownHeld)); }
   hit(code) { return this.enabled && this.pressed.has(code); }
   webHeld() { return this.enabled && (this.keys.has('KeyF') || this.rightDown || this.webTouchHeld); }
   endFrame() { this.pressed.clear(); this.dx = this.dy = this.wheel = 0; }

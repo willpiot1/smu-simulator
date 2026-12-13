@@ -98,7 +98,8 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
 #btnSettings { position: absolute; right: 14px; top: 12px; width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line);
   background: var(--glass); font-size: 18px; backdrop-filter: blur(8px); }
 
-#gamesPanel { position: absolute; right: 14px; top: 64px; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
+#gamesPanel { display: flex; flex-direction: column; gap: 8px; align-items: stretch; margin: 0 0 22px; }
+#gamesPanel .gameBtn { min-height: 44px; text-align: left; }
 .gameBtn { padding: 8px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--glass); font-size: 10px;
   letter-spacing: 0.18em; backdrop-filter: blur(8px); }
 .gameBtn:hover { background: rgba(255,255,255,0.18); }
@@ -186,7 +187,7 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
 .tag.it { color: #ffd84a; font-weight: 600; }
 
 #settings { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 40; width: min(400px, 92vw); padding: 24px;
-  border-radius: 18px; background: rgba(16, 20, 36, 0.88); border: 1px solid var(--line); backdrop-filter: blur(14px); font-size: 13px; }
+  border-radius: 18px; background: rgba(16, 20, 36, 0.88); border: 1px solid var(--line); backdrop-filter: blur(14px); font-size: 13px; max-height: calc(100dvh - 32px); overflow-y: auto; }
 #settings label { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
 #settings label.check { justify-content: flex-start; }
 #settings select { background: rgba(0,0,0,0.35); color: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; font: 13px Inter, sans-serif; }
@@ -207,7 +208,7 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
 
 @media (max-width: 640px) {
   #minimapWrap { width: 120px; } #minimap { width: 120px; height: 120px; }
-  #gamesPanel, #gameHud { top: 60px; }
+  #gameHud { top: 60px; }
   #gameHud { width: 200px; padding: 10px 12px; }
   #gameTimer { font-size: 22px; }
     #rideHint { display: none; }
@@ -367,3 +368,104 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
   background: rgba(255,252,244,0.8); padding: 6px 12px; border-radius: 999px; white-space: nowrap; pointer-events: none; }
 #bmHint kbd { border-color: rgba(60,45,30,0.3); background: rgba(60,45,30,0.06); }
 @media (max-width: 640px) { #bmHint { display: none; } #bmCard { bottom: 16px; } #bmZoom { top: auto; bottom: 200px; transform: none; } }
+
+/* Touch-first play: four quiet controls, an unobstructed view, one optional sheet. */
+.mobileOnly { display: none; }
+#tMap svg { display: none; }
+#mobileMenu { color: #fff; background: #18202d; border: 1px solid rgba(255,255,255,.14); }
+.touch-ui { --safe-top: env(safe-area-inset-top, 0px); --safe-bottom: env(safe-area-inset-bottom, 0px); --safe-left: env(safe-area-inset-left, 0px); --safe-right: env(safe-area-inset-right, 0px); }
+.touch-ui .mobileOnly { display: block; }
+.touch-ui #game { height: 100dvh; }
+.touch-ui button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.touch-ui #hud #clock, .touch-ui #btnSettings, .touch-ui #rideHint, .touch-ui #prompt,
+.touch-ui #areaTitle, .touch-ui #placeCard, .touch-ui #speedPill, .touch-ui #tIron,
+.touch-ui #minimap, .touch-ui #areaSub, .touch-ui #travelSpeed, .touch-ui #chatBtn,
+.touch-ui .mobileUnavailable, .touch-ui #webReticle:not(.attached) { display: none !important; }
+.touch-ui #minimapWrap { left: calc(76px + var(--safe-left)); right: calc(76px + var(--safe-right)); top: calc(22px + var(--safe-top)); width: auto; }
+.touch-ui #areaName { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.touch-ui #tMap, .touch-ui #btnMobileMenu { position: absolute; top: calc(12px + var(--safe-top)); bottom: auto; width: 44px; height: 44px; border-radius: 16px; border: 1px solid rgba(255,255,255,.24); background: rgba(18,27,39,.5); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); display: grid; place-items: center; }
+.touch-ui #tMap { left: calc(16px + var(--safe-left)); right: auto; }
+.touch-ui #btnMobileMenu { right: calc(16px + var(--safe-right)); }
+.touch-ui #tMap span { display: none; }
+.touch-ui #tMap svg, .touch-ui #btnMobileMenu svg { display: block; width: 21px; height: 21px; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.touch-ui #stick { left: calc(20px + var(--safe-left)); bottom: calc(24px + var(--safe-bottom)); width: 104px; height: 104px; background: rgba(255,255,255,.07); border-color: rgba(255,255,255,.24); touch-action: none; }
+.touch-ui #stickKnob { left: 34px; top: 34px; width: 34px; height: 34px; background: rgba(255,255,255,.38); border: 1px solid rgba(255,255,255,.3); }
+.touch-ui .tbtn:not(#tMap) { width: 52px; height: 52px; right: calc(20px + var(--safe-right)); font-size: 9px; font-weight: 600; letter-spacing: .03em; background: rgba(18,27,39,.34); border-color: rgba(255,255,255,.25); touch-action: none; }
+.touch-ui #tJump { bottom: calc(40px + var(--safe-bottom)); width: 60px; height: 60px; }
+.touch-ui #tWeb, .touch-ui #tDown { bottom: calc(114px + var(--safe-bottom)); }
+.touch-ui #tAct, .touch-ui #tLand { bottom: calc(32px + var(--safe-bottom)); right: calc(94px + var(--safe-right)); }
+.touch-ui #hud.mobileBlocked > :not(#chat) { visibility: hidden; pointer-events: none; }
+.touch-ui #hud.mobileBlocked > :not(#chat) * { pointer-events: none; }
+.touch-ui #banner { top: auto; bottom: calc(154px + var(--safe-bottom)); padding: 8px 14px; border-radius: 20px; max-width: min(290px, calc(100vw - 40px)); font-size: 11px; line-height: 1.4; letter-spacing: 0; background: rgba(18,27,39,.75); border-color: rgba(255,255,255,.2); pointer-events: none; }
+.touch-ui #gameHud { top: calc(66px + var(--safe-top)); left: 50%; right: auto; transform: translateX(-50%); width: auto; max-width: calc(100vw - 130px); display: flex; align-items: center; gap: 10px; padding: 7px 12px; border-radius: 18px; pointer-events: none; }
+.touch-ui #gameTitle { font-size: 9px; letter-spacing: .04em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.touch-ui #gameTimer { margin: 0; font-size: 15px; font-weight: 600; }
+.touch-ui #ironHud .ihBoot, .touch-ui #ironHud .ihScan { display: none; }
+.touch-ui #ironHud .ihGauge { top: 24%; min-width: 60px; padding: 6px; }
+.touch-ui #ironHud .ihGauge b { font-size: 16px; }
+.touch-ui #ironHud .ihRet { width: 110px; height: 110px; margin: -55px 0 0 -55px; }
+.touch-ui #ironHud .ihHorizon, .touch-ui #ironHud .ihVignette { display: none; }
+.touch-ui #attrib { left: 8px; right: 8px; bottom: calc(3px + var(--safe-bottom)); text-align: center; font-size: 7px; opacity: .65; }
+
+/* Native dialog supplies focus containment, Escape and an inert background. */
+.touch-ui #mobileMenu { position: fixed; inset: auto 0 0; margin: 0 auto; padding: 0; width: 100%; max-width: 480px; max-height: min(82dvh, 650px); border-radius: 24px 24px 0 0; overflow: hidden; box-shadow: 0 -12px 70px #0004; }
+.touch-ui #mobileMenu[open] { display: flex; flex-direction: column; }
+#mobileMenu::backdrop { background: rgba(5,10,18,.35); }
+.mobileMenuHead { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 20px 20px 14px; }
+#mobileLocation { margin: 0 0 5px; color: #aeb9c8; font-size: 10px; letter-spacing: .12em; text-transform: uppercase; }
+#mobileMenuTitle { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -.03em; }
+#mobileMenuClose, .sheetClose { width: 44px; height: 44px; flex: none; border: 0; border-radius: 50%; background: #ffffff10; color: #fff; font-size: 25px; }
+.mobileMenuBody { padding: 0 20px calc(20px + env(safe-area-inset-bottom, 0px)); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.mobileMenuBody section { margin-top: 18px; }
+.mobileMenuBody h3 { margin: 0 0 9px; font-size: 11px; font-weight: 600; color: #aeb9c8; letter-spacing: .04em; }
+.touch-ui #mobileMenu #travelBar { position: static; transform: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 0; background: none; border: 0; box-shadow: none; backdrop-filter: none; }
+.touch-ui #travelBar button { width: 100%; height: 70px; display: flex; flex-direction: column; gap: 7px; align-items: center; justify-content: center; background: #ffffff09; border: 1px solid #ffffff10; border-radius: 14px; }
+.touch-ui #travelBar button.on { background: #f0f3f7; }
+.touch-ui #travelBar button i { display: none; }
+.travelLabel { font-size: 10px; letter-spacing: 0; }
+.mobilePowers { display: flex; gap: 8px; }
+.mobilePowers button { flex: 1; min-height: 46px; border: 1px solid #ffffff18; border-radius: 12px; background: #ffffff09; font-size: 12px; }
+.touch-ui #gamesPanel .gameBtn { min-height: 46px; border-radius: 12px; padding: 12px; text-align: left; font-size: 11px; letter-spacing: .04em; background: #ffffff09; border-color: #ffffff10; backdrop-filter: none; }
+.touch-ui #gamesPanel kbd { display: none; }
+.mobileLinks { border-top: 1px solid #ffffff14; padding-top: 6px; }
+.mobileLinks button { display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 46px; padding: 10px 2px; border: 0; background: none; font-size: 13px; }
+.mobileLinks span { color: #95a4b8; }
+.mobileHelp { color: #95a4b8; font-size: 11px; line-height: 1.6; margin: 14px 0 0; }
+.touch-ui #mobileChallenge { padding: 14px; border: 1px solid #ffffff24; border-radius: 14px; }
+.touch-ui #btnGiveUp { min-height: 44px; width: 100%; }
+
+/* Every secondary panel fits the visual viewport and keeps an accessible exit. */
+.touch-ui #settings, .touch-ui #passport, .touch-ui #about { top: auto; bottom: max(10px, var(--safe-bottom)); left: max(12px, var(--safe-left)); right: max(12px, var(--safe-right)); transform: none; width: auto; max-width: 480px; margin: 0 auto; max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 24px); overflow-y: auto; overscroll-behavior: contain; padding: 22px 18px; background: rgba(20,28,41,.97); }
+.touch-ui .sheetClose { position: sticky; top: 0; float: right; z-index: 2; margin: -8px -4px 0 8px; background: #303a48; }
+.touch-ui #settings h2, .touch-ui #passport h2 { letter-spacing: .08em; }
+.touch-ui #settings .controls { display: none; }
+.touch-ui #settings .desktopNames { display: none; }
+.touch-ui #settings label { min-height: 44px; font-size: 12px; }
+.touch-ui #settings select { max-width: 62%; min-height: 44px; font-size: 16px; }
+.touch-ui #settings .row .pill { padding: 12px 8px; letter-spacing: .06em; }
+.touch-ui #settings .linkRow { flex-wrap: wrap; }
+.touch-ui #settings .linkish { min-height: 44px; }
+.touch-ui .setupPanel { bottom: max(12px, var(--safe-bottom)); max-height: min(66dvh, 620px); }
+.touch-ui input { font-size: 16px; }
+.touch-ui #bmTop { top: calc(12px + var(--safe-top)); max-width: calc(100vw - var(--safe-left) - var(--safe-right) - 24px); }
+.touch-ui #bmClose { width: 44px; height: 44px; }
+.touch-ui #bmSearch { font-size: 16px; }
+.touch-ui #bmResults { max-height: 35dvh; overflow: auto; }
+.touch-ui #bmCard { left: calc(12px + var(--safe-left)); bottom: calc(12px + var(--safe-bottom)); max-width: calc(100vw - var(--safe-left) - var(--safe-right) - 24px); }
+.touch-ui #bmCard .pill { min-height: 44px; letter-spacing: .05em; }
+.touch-ui #bmZoom { right: calc(12px + var(--safe-right)); top: auto; bottom: calc(210px + var(--safe-bottom)); transform: none; }
+.touch-ui #bmHint { display: none; }
+.touch-ui #chat { display: none; }
+.touch-ui.chat-open #chat { display: block; position: fixed; left: 12px; right: 12px; bottom: calc(12px + var(--safe-bottom) + var(--keyboard-inset, 0px)); width: auto; background: #18202df5; border: 1px solid #ffffff25; border-radius: 20px; padding: 16px; pointer-events: auto; }
+.touch-ui #chatLog { max-height: 22dvh; overflow-y: auto; }
+.touch-ui #mobileChatActions { display: flex; justify-content: flex-end; gap: 10px; }
+#mobileChatActions button { min-height: 44px; min-width: 72px; border: 1px solid #ffffff25; background: #ffffff10; border-radius: 12px; }
+#mobileChatSend { background: #c8102e !important; }
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 540px) {
+  .touch-ui #mobileMenu { max-height: calc(100dvh - 12px); }
+  .touch-ui .setupPanel { max-height: calc(100dvh - 24px - var(--safe-top) - var(--safe-bottom)); width: min(380px, 52vw); left: auto; right: calc(12px + var(--safe-right)); transform: none; }
+  .touch-ui #stick { bottom: calc(16px + var(--safe-bottom)); width: 92px; height: 92px; }
+  .touch-ui #stickKnob { left: 28px; top: 28px; }
+  .touch-ui #banner { bottom: calc(18px + var(--safe-bottom)); }
+  .touch-ui #bmZoom { bottom: calc(16px + var(--safe-bottom)); }
+}
