@@ -59,7 +59,7 @@ function sprigMaterial() {
   if (sm) return sm;
   sm = new THREE.MeshStandardMaterial({ map: scan('sprigD'), color: new THREE.Color(0.40, 0.62, 0.28), alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.6 });
   sm.userData.noAO = true;
-  sm.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;', 'float faceDirection = 1.0;').replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= .30 + .75 * fract(vMapUv.y * 2.);'); };
+  sm.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;', 'float faceDirection = 1.0;')).replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= .30 + .75 * fract(vMapUv.y * 2.);'); };
   return sm;
 }
 /** Leafy tips standing out of a surface. pts: [position, outward normal] */
@@ -111,7 +111,7 @@ function flowerMaterial() {
   fm.userData.noAO = true;
   fm.onBeforeCompile = (sh) => { // petals take the instance colour, leaves keep their own
     sh.vertexShader = sh.vertexShader.replace('#include <color_vertex>', 'vColor = color.r > .9 ? instanceColor * (.72 + .28 * color.g) * mix(vec3(1.), vec3(.55, .2, .3), 1. - color.b) : color.rgb;');
-    sh.fragmentShader = sh.fragmentShader.replace('float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;', 'float faceDirection = 1.0;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;', 'float faceDirection = 1.0;'));
   };
   return fm;
 }

@@ -64,7 +64,7 @@ export function buildFir(H, r) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setIndex(I);
   const needles = new THREE.MeshStandardMaterial({ map: needleSheet(), vertexColors: true, alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.72, emissive: '#ffb765', emissiveIntensity: 0 });
   needles.userData.noAO = true;
-  needles.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;', 'float faceDirection = 1.0;').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= diffuseColor.rgb;'); };
+  needles.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;', 'float faceDirection = 1.0;')).replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= diffuseColor.rgb;'); };
   const f = new THREE.Mesh(g, needles); f.castShadow = f.receiveShadow = true;
   // the dark heart of the tree, so daylight never shows through the middle
   const core = new THREE.Mesh(new THREE.ConeGeometry(r * 0.46, H - 2.4, 14, 1).translate(0, (H - 2.4) / 2 + 1.25, 0), new THREE.MeshStandardMaterial({ color: '#0b120b', roughness: 1 }));

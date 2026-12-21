@@ -82,7 +82,7 @@ export class NPCs {
         turn++; continue;
       }
       const [nx, nz] = W.graph.nodes[W.randomNode(R, [40, 330], [0, 420])], a = R() * 6.28, off = what === 4 ? 7 + R() * 5 : 2.2 + R() * 1.6, x = nx + Math.sin(a) * off, z = nz + Math.cos(a) * off;
-      const y = W.groundHeight(x, z); if (W.solidAt(x, y + 0.6, z) || W.solidAt(x + 1.2, y + 0.6, z) || W.solidAt(x - 1.2, y + 0.6, z) || Math.abs(W.groundHeight(x + 1, z) - y) > 0.12) continue;
+      const y = W.groundHeight(x, z); if (W.onRoad(x, z, 1.4) || W.solidAt(x, y + 0.6, z) || W.solidAt(x + 1.2, y + 0.6, z) || W.solidAt(x - 1.2, y + 0.6, z) || Math.abs(W.groundHeight(x + 1, z) - y) > 0.12) continue;
       if (what === 4) ring('lawn', x, z, 2 + Math.floor(R() * 2.4), 0.95); else ring('talk', x, z, R() < 0.55 ? 2 : 3, 0.56);
       turn++;
     }

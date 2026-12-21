@@ -282,11 +282,11 @@ export class Sky {
     this.uniforms.uTime.value = elapsed;
     this.uniforms.day.value = day;
     this.renderer.toneMappingExposure = lerp(1.42 + 0.55 * (1 - smooth(6, 22, elDeg)), 3.0, this.night); // eyes adapt after dark
-    this.skylineMat.color.set(this.night > 0.5 ? '#141c2c' : '#8a9bb2').lerp(fogC, 0.35);
-    this.skylineMat.emissive.set('#ffd28a');
-    this.skylineMat.emissiveIntensity = this.night * 0.15;
+    const sk = this.skylineMat; // seven kilometres of haze: the towers are little more than a darker patch of horizon
+    sk.color.set('#1c2536').multiplyScalar(this.night > 0.5 ? 0.6 : 1);
+    sk.emissive.copy(fogC).multiplyScalar(0.62).lerp(new THREE.Color('#ffd28a').multiplyScalar(0.13), this.night); sk.emissiveIntensity = 1;
     this.argon.opacity = this.night;
-    this.ballMat.emissiveIntensity = this.night * 0.8;
+    this.ballMat.color.copy(sk.color); this.ballMat.emissive.copy(sk.emissive).lerp(new THREE.Color('#ffffff').multiplyScalar(0.8), this.night); this.ballMat.emissiveIntensity = 1;
 
     this.rain.visible = w.kind === 'rain';
     if (this.rain.visible) {

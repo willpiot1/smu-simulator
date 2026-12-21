@@ -582,6 +582,12 @@ export class World {
     colored(paint.pos, paint.col, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
   }
 
+  /** Is this spot on a carriageway or within pad metres of one? */
+  onRoad(x, z, pad = 0.8) {
+    this.streets ||= this.data.roads.filter((r) => r.t === 'road').map((r) => ({ p: toPts(r.p), d: r.w / 2 }));
+    return this.streets.some(({ p, d }) => { for (let i = 1; i < p.length; i++) { const [ax, az] = p[i - 1], [bx, bz] = p[i], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(ax + dx * t - x, az + dz * t - z) < d + pad) return true; } return false; });
+  }
+
   /** Walkable graph from footways/pedestrian paths on campus, for NPCs. */
   buildGraph() {
     const idx = new Map(), nodes = [], adj = [];

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { BODIES, carGeometry, paintMaterial } from './cars.js';
+import { BODIES, carGeometry, paintMaterial, glassMaterial, lampMaterial } from './cars.js';
 import { terrainHeight } from './terrain.js';
 import DATA from './data/traffic.json';
 
@@ -205,9 +205,9 @@ export class Traffic {
 
   // ---------------------------------------------------------------- meshes
   buildMeshes() {
-    const glassMat = new THREE.MeshPhysicalMaterial({ color: '#0b0f12', metalness: 0, roughness: 0.05, clearcoat: 1, clearcoatRoughness: 0.02 });
+    const glassMat = glassMaterial();
     const darkMat = new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.55, metalness: 0.15 });
-    const lampMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+    const headLamp = lampMaterial(new THREE.MeshBasicMaterial({ color: '#ffffff' }), false), tailLamp = lampMaterial(new THREE.MeshBasicMaterial({ color: '#ffffff' }), true);
     this.types = TYPES.map((T) => {
       const g = carGeometry(T.body), paintMat = paintMaterial(T.body);
       const mk = (geo, mat, color, shadow) => {
@@ -226,8 +226,8 @@ export class Traffic {
         paint: mk(g.paint, paintMat, true, true),
         glass: mk(g.glass, glassMat, false, true),
         dark: mk(g.dark, darkMat, false, true),
-        head: mk(g.head, lampMat, true, false),
-        tail: mk(g.tail, lampMat, true, false),
+        head: mk(g.head, headLamp, true, false),
+        tail: mk(g.tail, tailLamp, true, false),
       };
     });
     this.dummy = new THREE.Object3D();

@@ -60,9 +60,9 @@ export function carGeometry(B, detail = 1) {
   let g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g = toCreasedNormals(g, 0.62);
   const split = (t) => { const p = [], q = []; tag.forEach((k, i) => { if (k === t) for (let v = i * 9; v < i * 9 + 9; v++) { p.push(g.attributes.position.array[v]); q.push(g.attributes.normal.array[v]); } }); const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); o.setAttribute('normal', new THREE.Float32BufferAttribute(q, 3)); return o; };
   const patch = (e, x0, x1, y0, y1, off, taper = 0) => {
-    const p = [], N = 8, M = 3, at = (i, j) => { const u = i / N, x = x0 + (x1 - x0) * u, y = y0 + (y1 - y0) * (j / M) * (1 - taper * (1 - u)) + taper * 0.5 * (y1 - y0) * (1 - u); return [x, y, cap(e, x, y) + e * off]; };
-    for (let i = 0; i < N; i++) for (let j = 0; j < M; j++) { const a = at(i, j), b = at(i + 1, j), c = at(i + 1, j + 1), d = at(i, j + 1); if ((x1 > x0) === (e > 0)) p.push(...a, ...b, ...c, ...a, ...c, ...d); else p.push(...a, ...c, ...b, ...a, ...d, ...c); }
-    const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); o.computeVertexNormals(); return o;
+    const p = [], uv = [], N = 8, M = 3, at = (i, j) => { const u = i / N, x = x0 + (x1 - x0) * u, y = y0 + (y1 - y0) * (j / M) * (1 - taper * (1 - u)) + taper * 0.5 * (y1 - y0) * (1 - u); return [x, y, cap(e, x, y) + e * off]; };
+    for (let i = 0; i < N; i++) for (let j = 0; j < M; j++) { const a = at(i, j), b = at(i + 1, j), c = at(i + 1, j + 1), d = at(i, j + 1), A = [i / N, j / M], C2 = [(i + 1) / N, j / M], C3 = [(i + 1) / N, (j + 1) / M], D4 = [i / N, (j + 1) / M]; if ((x1 > x0) === (e > 0)) { p.push(...a, ...b, ...c, ...a, ...c, ...d); uv.push(...A, ...C2, ...C3, ...A, ...C3, ...D4); } else { p.push(...a, ...c, ...b, ...a, ...d, ...c); uv.push(...A, ...C3, ...C2, ...A, ...D4, ...C3); } }
+    const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); o.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); o.computeVertexNormals(); return o;
   };
   // colour-by-vertex pieces: rubber, black trim, alloy, plates
   const parts = [], add = (geo, c) => { geo = geo.index ? geo.toNonIndexed() : geo; for (const k of Object.keys(geo.attributes)) if (k !== 'position' && k !== 'normal') geo.deleteAttribute(k); const m = geo.attributes.position.count; geo.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(m * 3).map((_, i) => c[i % 3]), 3)); parts.push(geo); };
@@ -87,6 +87,9 @@ export function carGeometry(B, detail = 1) {
   add(patch(1, -0.62 * hw, 0.62 * hw, B.y0 + 0.06, B.y0 + 0.06 + 0.15, 0.005), GRILL);
   add(patch(-1, -0.70 * hw, 0.70 * hw, B.y0 + 0.02, B.y0 + 0.16, 0.005), GRILL);
   for (let k = 1; k < 5; k++) add(patch(1, -B.grille[0] * hw * 0.96, B.grille[0] * hw * 0.96, B.lamp[0] - B.grille[1] / 2 + (k / 5) * B.grille[1] - 0.005, B.lamp[0] - B.grille[1] / 2 + (k / 5) * B.grille[1] + 0.005, 0.011), [0.22, 0.22, 0.23]);
+  for (const e of [1, -1]) add(patch(e, -0.168, 0.168, e > 0 ? B.y0 + 0.157 : B.tl[0] - 0.273, e > 0 ? B.y0 + 0.323 : B.tl[0] - 0.097, 0.011), [0.03, 0.03, 0.032]); // plate surround
+  add(patch(1, -0.045, 0.045, B.lamp[0] - 0.022, B.lamp[0] + 0.022, 0.017), ALLOY); add(patch(-1, -0.055, 0.055, B.tl[0] - 0.004, B.tl[0] + 0.022, 0.012), ALLOY); // badges
+  for (const s of [-1, 1]) add(patch(-1, s * 0.70 * hw, s * 0.86 * hw, B.y0 + 0.24, B.y0 + 0.275, 0.009), [0.22, 0.008, 0.008]); // bumper reflectors
   for (const e of [1, -1]) add(patch(e, -0.155, 0.155, e > 0 ? B.y0 + 0.17 : B.tl[0] - 0.26, e > 0 ? B.y0 + 0.31 : B.tl[0] - 0.11, 0.014), [0.62, 0.63, 0.62]);
   const paint = [split(0)];
   const mz = B.screen[0] - 0.30, my = belt(mz) + 0.10; // door mirrors
@@ -108,10 +111,46 @@ varying vec3 vL; float ln(float d, float w) { float a = fwidth(d) + 1e-5; return
   for (int i = 0; i < 3; i++) { float z = i == 0 ? ${f(D[0])} : i == 1 ? ${f(D[1])} : ${f(D[2])}; g = max(g, ln(vL.z - z, .0035) * step(${f(yb)}, vL.y)); }
   g = max(g, ln(vL.y - ${f(yb)}, .0035) * in1); g *= side;
   g = max(g, ln(abs(vL.x) - ${f(B.W / 2 * 0.80)}, .0035) * step(${f(B.screen[0])}, vL.z) * step(vL.z, ${f(B.L / 2 - 0.08)}) * step(${f(B.y0 + 0.4)}, vL.y));
+  { float e = smoothstep(${f(B.L / 2 - 0.06)}, ${f(B.L / 2 - 0.02)}, abs(vL.z)), back = e * step(vL.z, 0.), ax = abs(vL.x); // bumper line, tailgate cut and the press line across it
+    g = max(g, ln(vL.y - ${f(B.y0 + 0.335)}, .004) * e); g = max(g, ln(ax - ${f(B.W / 2 * 0.74)}, .004) * back * step(${f(B.y0 + 0.335)}, vL.y)); g = max(g, .35 * ln(vL.y - ${f(B.tl[0] - 0.075)}, .006) * back * step(ax, ${f(B.W / 2 * 0.74)})); }
   diffuseColor.rgb *= 1. - .92 * g;
   vec2 h = vec2(min(abs(vL.z - ${f(D[1] + 0.13)}), abs(vL.z - ${f(D[2] + 0.13)})), vL.y - ${f(B.belt[3][1] - 0.115)}); float hd = side * (1. - smoothstep(.0, .012, max(h.x - .085, abs(h.y) - .014))); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * .55 + .02, hd * step(.004, abs(h.y + .008)));
 }`);
   };
-  m.customProgramCacheKey = () => 'carpaint' + B.L;
+  streetReflections(m, 'carpaint' + B.L);
+  return m;
+}
+
+/** What a polished car on campus mirrors: a ragged line of trees and brick, with paler sky only above it. */
+export function streetReflections(m, key) {
+  const prev = m.onBeforeCompile;
+  m.onBeforeCompile = (sh, r) => {
+    prev.call(m, sh, r);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+{ vec3 rw = inverseTransformDirection(reflect(-geometryViewDir, normal), viewMatrix); float az = atan(rw.x, rw.z);
+  float line = .20 + .07 * sin(az * 3. + 1.) + .045 * sin(az * 8. + 2.) + .02 * sin(az * 21.), sky = smoothstep(line - .03, line + .05, rw.y);
+  vec3 near = mix(vec3(.42, .42, .38), vec3(.24, .27, .18), smoothstep(-.02, .06, rw.y)); vec3 k = mix(near, vec3(.85), sky);
+  float a = dot(reflectedLight.indirectSpecular, vec3(.3, .5, .2)); reflectedLight.indirectSpecular = mix(vec3(a), reflectedLight.indirectSpecular, .45) * k;
+  #ifdef USE_CLEARCOAT
+  float b = dot(clearcoatSpecularIndirect, vec3(.3, .5, .2)); clearcoatSpecularIndirect = mix(vec3(b), clearcoatSpecularIndirect, .45) * k;
+  #endif
+}`);
+  };
+  m.customProgramCacheKey = () => key;
+  return m;
+}
+export const glassMaterial = () => streetReflections(new THREE.MeshPhysicalMaterial({ color: '#0d1011', roughness: 0.05, clearcoat: 1, clearcoatRoughness: 0.02 }), 'carglass');
+
+/** Lamp units drawn in their own uv: projector bowls and a light bar in front, ribbed red lens with a reversing light behind. */
+export function lampMaterial(m, back) {
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vLu;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLu = uv;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vLu;').replace('#include <color_fragment>', `#include <color_fragment>
+{ vec2 q = vLu; float rim = smoothstep(0., .05, q.x) * smoothstep(1., .95, q.x) * smoothstep(0., .10, q.y) * smoothstep(1., .90, q.y), k;
+  ${back ? `k = .55 + .45 * step(.5, fract(q.x * 14.)) * step(.62, q.y); k *= .65 + .5 * smoothstep(.62, .60, abs(q.y - .8) * 3.); diffuseColor.rgb = mix(diffuseColor.rgb * k, vec3(dot(diffuseColor.rgb, vec3(1.))) * .9, step(q.x, .34) * step(.12, q.y) * step(q.y, .45));`
+    : `float d1 = length((q - vec2(.30, .50)) * vec2(2.3, 1.)), d2 = length((q - vec2(.68, .50)) * vec2(2.3, 1.)), d = min(d1, d2); k = .16 + .75 * smoothstep(.36, .33, d) * (1. - .75 * smoothstep(.27, .24, d)) + .95 * smoothstep(.16, .05, d); k = max(k, step(q.y, .16)); diffuseColor.rgb *= k;`}
+  diffuseColor.rgb *= .12 + .88 * rim; }`);
+  };
+  m.customProgramCacheKey = () => 'carlamp' + back + m.type;
   return m;
 }

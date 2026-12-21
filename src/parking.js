@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BODIES, carGeometry, paintMaterial } from './cars.js';
+import { BODIES, carGeometry, paintMaterial, glassMaterial, lampMaterial } from './cars.js';
 import { NearInstances } from './planting.js';
 import { terrainHeight } from './terrain.js';
 import { pointInPoly, toPts, rng } from './world.js';
@@ -45,14 +45,14 @@ export function buildParking(world, group, trees) {
       }
     }
   }
-  const glass = new THREE.MeshPhysicalMaterial({ color: '#0b0f12', roughness: 0.05, clearcoat: 1, clearcoatRoughness: 0.02 }), dark = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.15 }), plain = new THREE.MeshStandardMaterial({ roughness: 0.28, metalness: 0.25 }), darkFar = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.25 });
-  const lamp = (c) => new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.25, clearcoat: 1 });
+  const glass = glassMaterial(), dark = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.15 }), plain = new THREE.MeshStandardMaterial({ roughness: 0.28, metalness: 0.25 }), darkFar = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.25 });
+  const lamp = (c, back) => lampMaterial(new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.25, clearcoat: 1 }), back);
   for (const k in cars) {
     const items = cars[k]; if (!items.length) continue;
     const g = carGeometry(BODIES[k]), f = carGeometry(BODIES[k], 0), bare = items.map((t) => ({ m: t.m })), near = 42;
     new NearInstances(group, g.paint, paintMaterial(BODIES[k]), items, { near, far: f.paint, farMat: plain, shadow: true, limit: 520 });
     new NearInstances(group, g.dark, dark, bare, { near, far: f.dark, farMat: darkFar, shadow: true, limit: 520 });
-    new NearInstances(group, g.glass, glass, bare, { near }); new NearInstances(group, g.head, lamp('#7f868b'), bare, { near }); new NearInstances(group, g.tail, lamp('#7c0a0e'), bare, { near });
+    new NearInstances(group, g.glass, glass, bare, { near }); new NearInstances(group, g.head, lamp('#c8ced2', false), bare, { near }); new NearInstances(group, g.tail, lamp('#8e0a0e', true), bare, { near });
   }
   if (lines.length) {
     const m = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.10, STALL_D - 0.3).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#b9b8b2', roughness: 0.9, transparent: true, opacity: 0.8, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), lines.length);

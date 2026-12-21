@@ -2030,7 +2030,7 @@ export class Landmarks {
         const dx = (bx - ax) / L, dz = (bz - az) / L;
         for (let s = 32 - acc; s < L; s += 38) {
           const x = ax + dx * s + dz * (r.w / 2 + 0.85), z = az + dz * s - dx * (r.w / 2 + 0.85);
-          if (!w.solidAt(x, terrainHeight(x, z) + 0.6, z) && !spots.some((o) => Math.hypot(o[0] - x, o[1] - z) < 4)) spots.push([x, z, Math.atan2(dx, dz)]);
+          if (!w.solidAt(x, terrainHeight(x, z) + 0.6, z) && !w.onRoad(x, z) && !spots.some((o) => Math.hypot(o[0] - x, o[1] - z) < 4)) spots.push([x, z, Math.atan2(dx, dz)]);
         }
         acc = (acc + L) % 38;
       }
@@ -2121,7 +2121,7 @@ export function foliage(mat) {
           transformed += vec3(sin(ph + position.y * 5.0), 0.4 * sin(ph * 1.9 + position.x * 9.0), cos(ph * 0.8 + position.x * 6.0)) * 0.006;
         #endif`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;', 'float faceDirection = 1.0;')
+      .replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;', 'float faceDirection = 1.0;'))
       .replace('#include <map_fragment>', `#include <map_fragment>
         vec2 lt = vMapUv * vec2(textureSize(map, 0));
         diffuseColor.a *= 1.0 + 0.22 * max(0.0, 0.5 * log2(max(dot(dFdx(lt), dFdx(lt)), dot(dFdy(lt), dFdy(lt)))));`)

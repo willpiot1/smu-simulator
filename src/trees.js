@@ -171,14 +171,14 @@ function leafMaterials() {
     patchLeafVertex(sh);
     sh.uniforms.tLN = { value: scan('leafN') }; sh.uniforms.tBl = { value: scan('bloomD') }; sh.uniforms.uBloom = uBloom;
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vFade; uniform sampler2D tLN, tBl; uniform float uBloom; bool isBloom;\n')
-      .replace('float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;', 'float faceDirection = 1.0;')
+      .replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;', 'float faceDirection = 1.0;'))
       .replace('#include <map_fragment>', `diffuseColor *= texture2D(map, vMapUv, -1.1 + .9 * smoothstep(14., 48., length(vViewPosition))); // keep the gaps between leaves instead of blurring them shut
         isBloom = vColor.b < 0. && uBloom > .5; if (isBloom) { vec4 b = texture2D(tBl, vMapUv); diffuseColor = vec4(${BLOOM} * (.25 + .95 * b.r), b.a); }
         vec2 lt = vMapUv * vec2(textureSize(map, 0));
         diffuseColor.a *= 1. + (isBloom ? .20 : .06) * max(0., .5 * log2(max(dot(dFdx(lt), dFdx(lt)), dot(dFdy(lt), dFdy(lt)))));
         vec3 fcN = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
         diffuseColor.a *= smoothstep(.16, .46, abs(dot(fcN, normalize(vViewPosition)))); // edge-on sprays melt away`)
-      .replace('#include <color_fragment>', 'if (!isBloom) { float lg = dot(diffuseColor.rgb, vec3(.33)); diffuseColor.rgb = mix(vec3(lg), diffuseColor.rgb, .74) * vec3(.92, .95, .76); } diffuseColor.rgb *= isBloom ? vec3(vColor.r) : vColor.b < 0. ? vec3(vColor.r) * vec3(.9, 1., .75) : vColor;')
+      .replace('#include <color_fragment>', 'if (!isBloom) { float lg = dot(diffuseColor.rgb, vec3(.33)); diffuseColor.rgb = mix(vec3(lg), diffuseColor.rgb, .74) * vec3(.76, .80, .62); } diffuseColor.rgb *= isBloom ? vec3(vColor.r) : vColor.b < 0. ? vec3(vColor.r) * vec3(.9, 1., .75) : vColor;')
       .replace('#include <normal_fragment_maps>', `if (!isBloom) { vec3 lnT = texture2D(tLN, vMapUv).xyz * 2. - 1.; normal = normalize(normal + vec3(lnT.xy, 0.) * .5); }`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         #if NUM_DIR_LIGHTS > 0
@@ -233,7 +233,7 @@ function bakeImpostors(renderer, shapes, bare = false) {
       vec3 p = ${leaf ? 'aC * S + position' : 'position * S'}; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }`;
   const mat = (leaf, pass) => new THREE.ShaderMaterial({ side: THREE.DoubleSide, vertexColors: leaf, uniforms: { S: { value: new V3() }, t: { value: scan(leaf ? 'leafD' : 'barkD') }, tB: { value: scan('bloomD') }, uBloom }, vertexShader: vs(leaf),
     fragmentShader: `uniform float uBloom; uniform sampler2D t, tB; varying vec2 u; varying vec3 n; varying float k, bl; void main(){ vec4 c = texture2D(t, u); if (bl > .5 && uBloom > .5) { vec4 b = texture2D(tB, u); c = vec4(${BLOOM} * (.25 + .95 * b.r), b.a); } ${leaf ? 'if (c.a < .4) discard;' : 'c.rgb *= .5;'}
-      gl_FragColor = vec4(${pass ? 'normalize(n) * .5 + .5' : leaf ? 'sqrt((bl > .5 && uBloom > .5 ? c.rgb : mix(vec3(dot(c.rgb, vec3(.33))), c.rgb, .74) * vec3(.92, .95, .76)) * k)' : 'sqrt(c.rgb * k)'}, 1.); }` });
+      gl_FragColor = vec4(${pass ? 'normalize(n) * .5 + .5' : leaf ? 'sqrt((bl > .5 && uBloom > .5 ? c.rgb : mix(vec3(dot(c.rgb, vec3(.33))), c.rgb, .74) * vec3(.76, .80, .62)) * k)' : 'sqrt(c.rgb * k)'}, 1.); }` });
   rts.forEach((rt, pass) => {
     renderer.setRenderTarget(rt); renderer.setClearColor(pass ? '#8080ff' : '#4a5a30', 0); renderer.clear();
     shapes.forEach((sh, si) => {
@@ -286,7 +286,7 @@ vec4 impMix(sampler2D t){ float w = smoothstep(.25, .75, vFr.z); return mix(mix(
   m.onBeforeCompile = (sh) => {
     vert(sh);
     sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `if (vFade <= .001) discard;
-        ${plane} vec3 ac = ia.rgb / max(ia.a, .25); ac = min(ac, vec3(1.)); diffuseColor.rgb *= ac * ac * vIC * vec3(.74, .84, .86); // a flat card cannot shade itself leaf by leaf
+        ${plane} vec3 ac = ia.rgb / max(ia.a, .25); ac = min(ac, vec3(1.)); diffuseColor.rgb *= ac * ac * vIC * vec3(.86, .95, .97); // a flat card cannot shade itself leaf by leaf
         vec4 nb = impMix(tB); vec3 nl = normalize(nb.rgb / max(nb.a, .25) * 2. - 1.); iN = vec3(nl.x * vYaw.x + nl.z * vYaw.y, nl.y, -nl.x * vYaw.y + nl.z * vYaw.x);`)
       .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(iN, 0.)).xyz);')
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>

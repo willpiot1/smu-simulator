@@ -59,11 +59,12 @@ export class Grass {
           transformed *= step(0.02, grow);
           transformed += vec3(root.x, hAt(root) - 0.004, root.y);
           float dry = fract(aInst.w * 17.31);
-          vTurf = mix(vec3(0.088, 0.104, 0.024), vec3(0.168, 0.192, 0.058), aTip) * (0.7 + 0.6 * fract(aInst.w * 7.7));
+          vTurf = mix(vec3(0.105, 0.118, 0.028), vec3(0.190, 0.208, 0.062), aTip) * (0.7 + 0.6 * fract(aInst.w * 7.7));
           if (dry > 0.94) vTurf = mix(vTurf, vec3(0.30, 0.25, 0.11), 0.5 * aTip);`);
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTurf;')
         .replace('#include <map_fragment>', 'diffuseColor.rgb = vTurf;')
-        .replace('float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;', 'float faceDirection = 1.0;');
+        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular *= .15; reflectedLight.indirectSpecular *= .3;')
+        .replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;', 'float faceDirection = 1.0;'));
     };
     this.mesh = new THREE.Mesh(geo, mat);
     this.mesh.frustumCulled = false;

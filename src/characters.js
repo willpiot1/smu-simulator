@@ -43,7 +43,7 @@ export const LOOKS = {
   shirt: ['#c8102e', '#354ca1', '#f4f4f0', '#9aa1a8', '#1d1f24', '#f2b6c6', '#7fb2e5', '#2f6b4a'],
   pants: ['#c9b48d', '#2b3a5c', '#1f2024', '#7a7d82', '#e9e4d8', '#5b4636'],
   skin: ['#f3d2b8', '#e5b590', '#c68b62', '#9a6440', '#6b4129'],
-  hair: ['#1e1712', '#4a3020', '#8a5a33', '#d6b16a', '#b5462a', '#e8e2d6'],
+  hair: ['#1e1712', '#4a3020', '#8a5a33', '#d6b16a', '#8a3f22', '#e8e2d6'],
   hairStyle: ['short', 'long', 'bun', 'buzz'],
   hat: ['none', 'cap', 'cowboy', 'beanie'],
 };
@@ -53,7 +53,7 @@ export function randomLook(R = Math.random) {
   const shirt = R() < 0.45 ? (R() < 0.6 ? '#c8102e' : '#354ca1') : p(LOOKS.shirt);
   return {
     suit: 'student',
-    shirt, pants: p(LOOKS.pants), skin: p(LOOKS.skin), hair: p(LOOKS.hair), hairStyle: p(LOOKS.hairStyle),
+    shirt, pants: p(LOOKS.pants), skin: p(LOOKS.skin), hair: p(LOOKS.hair.slice(0, 5)), hairStyle: p(LOOKS.hairStyle),
     hat: R() < 0.72 ? 'none' : p(['cap', 'cap', 'cowboy', 'beanie']), backpack: R() < 0.55,
   };
 }

@@ -953,7 +953,7 @@ export function buildAerialGround(root, manifest, onTile, lawn) {
           float broad = fbm2(vWXZ * 0.047), mid = texture2D(uNoise, vWXZ * 0.31).r, fine = texture2D(uNoise, vWXZ * 1.7).r;
           float gd = length(vWXZ - cameraPosition.xz);
           float dry = smoothstep(0.52, 0.80, fbm2(vWXZ * 0.16 + 11.0));
-          vec3 turf = gt * vec3(1.16, 1.07, 1.05) * mix(vec3(0.80, 0.90, 0.82), vec3(1.16, 1.10, 1.04), broad) * mix(vec3(1.0), vec3(1.30, 1.06, 0.95), dry * 0.55);
+          vec3 turf = gt * vec3(0.93, 0.97, 0.80) * mix(vec3(0.80, 0.90, 0.82), vec3(1.16, 1.10, 1.04), broad) * mix(vec3(1.0), vec3(1.30, 1.06, 0.95), dry * 0.55);
           turf *= 0.965 + 0.07 * smoothstep(-0.25, 0.25, sin(vWXZ.x * 1.75 + vWXZ.y * 0.02)) * (1.0 - smoothstep(60.0, 220.0, gd)); // mower passes
           turf *= mix(0.86 + 0.30 * l, 1.0, lawnM);
           // unmapped campus paving: the photo's tone over a real surface
@@ -1002,6 +1002,7 @@ export function buildAerialGround(root, manifest, onTile, lawn) {
             float lf = max(fwidth(lot), 0.004); float lm = smoothstep(0.49 - lf, 0.49 + lf, lot); ap *= 1.0 - 0.45 * smoothstep(0.545, 0.50, lot); c = mix(c, ap, lm); gN *= 1.0 - lm;
           }
           diffuseColor.rgb = c;`)
+        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular *= .15; reflectedLight.indirectSpecular *= .3;')
         .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + (viewMatrix * vec4(gN, 0.0)).xyz);');
     };
   };
