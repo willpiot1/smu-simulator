@@ -15,9 +15,13 @@ import leafD from './assets/pbr/leaf_d.webp?url';
 import leafN from './assets/pbr/leaf_n.webp?url';
 import turfD from './assets/pbr/turf_d.webp?url';
 import turfN from './assets/pbr/turf_n.webp?url';
+import hedgeD from './assets/pbr/hedge_d.webp?url';
+import hedgeN from './assets/pbr/hedge_n.webp?url';
+import sprigD from './assets/pbr/sprig_d.webp?url';
+import bloomD from './assets/pbr/bloom_d.webp?url';
 
 // Photo-scanned surfaces (Poly Haven, CC0). *_n packs the normal's xy in RG and roughness in B.
-const URLS = { brickD, brickN, brickId, slateD, slateN, concreteD, concreteN, asphaltD, asphaltN, barkD, barkN, leafD, leafN, turfD, turfN };
+const URLS = { brickD, brickN, brickId, slateD, slateN, concreteD, concreteN, asphaltD, asphaltN, barkD, barkN, leafD, leafN, turfD, turfN, hedgeD, hedgeN, sprigD, bloomD };
 const cache = new Map(), loader = new THREE.TextureLoader();
 export function scan(name) {
   let t = cache.get(name);
@@ -301,7 +305,7 @@ vec3 room(vec2 q, vec3 rd, vec2 lo, vec2 hi, float seed, float glow){
 }
 
 /** Same surfaces without windows, for hand-built geometry. Texture by world position (box projection). */
-export function surfaceMaterial(kind, { color = '#ffffff', scale = 1, rough = 1, vertexColors = false, side = THREE.FrontSide, uv = false } = {}) {
+export function surfaceMaterial(kind, { color = '#ffffff', scale = 1, rough = 1, vertexColors = false, side = THREE.FrontSide, uv = false, joints = null } = {}) {
   const m = new THREE.MeshStandardMaterial({ color, vertexColors, side, roughness: rough, metalness: 0 });
   if (uv) m.defines = { USE_UV: '' };
   const [d, n] = { brick: ['brickD', 'brickN'], stone: ['concreteD', 'concreteN'], bark: ['barkD', 'barkN'] }[kind];
@@ -317,12 +321,19 @@ export function surfaceMaterial(kind, { color = '#ffffff', scale = 1, rough = 1,
         #endif`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vSP, vSN; uniform sampler2D tD, tN; uniform float uS; ${NOISE} vec3 sNr; vec3 sAx; vec2 sUv;`)
       .replace('#include <map_fragment>', `vec3 aN = abs(vSN); sAx = step(aN.yzx, aN) * step(aN.zxy, aN);
-        sUv = ${uv ? 'vUv' : 'sAx.y > .5 ? vSP.xz : sAx.x > .5 ? vSP.zy : vSP.xy'}; vec3 sc = texture2D(tD, sUv * uS).rgb; sNr = texture2D(tN, sUv * uS).rgb;
-        ${kind === 'stone' ? `float sl = dot(sc, vec3(.33)) / .30; diffuseColor.rgb *= mix(1., sl, .4) * (.88 + .24 * fbm2(sUv * 1.3)); if (sAx.y < .5) diffuseColor.rgb *= .93 + .1 * vnoise(vec2(sUv.x * 3., sUv.y * .3));` : 'diffuseColor.rgb *= sc * 1.25 * (.86 + .28 * fbm2(sUv * .3));'}`)
-      .replace('#include <normal_fragment_maps>', `{ vec2 t = (sNr.rg * 2. - 1.) * ${kind === 'stone' ? '.6' : '1.1'}; vec3 b = sAx.y > .5 ? vec3(t.x, 0., -t.y) : sAx.x > .5 ? vec3(0., t.y, t.x) : vec3(t.x, t.y, 0.);
+        ${kind === 'stone' && !uv ? `vec3 bw = pow(aN, vec3(8.)); bw /= bw.x + bw.y + bw.z; sUv = vSP.xz; // blend the three projections so curved work shows no seam
+        vec3 sc = texture2D(tD, vSP.zy * uS).rgb * bw.x + texture2D(tD, vSP.xz * uS).rgb * bw.y + texture2D(tD, vSP.xy * uS).rgb * bw.z;
+        vec3 qx = texture2D(tN, vSP.zy * uS).rgb * 2. - 1., qy = texture2D(tN, vSP.xz * uS).rgb * 2. - 1., qz = texture2D(tN, vSP.xy * uS).rgb * 2. - 1.;
+        sNr = (vec3(0., qx.y, qx.x) * bw.x + vec3(qy.x, 0., -qy.y) * bw.y + vec3(qz.x, qz.y, 0.) * bw.z) * .6;`
+        : `sUv = ${uv ? 'vUv' : 'sAx.y > .5 ? vSP.xz : sAx.x > .5 ? vSP.zy : vSP.xy'}; vec3 sc = texture2D(tD, sUv * uS).rgb; sNr = texture2D(tN, sUv * uS).rgb;`}
+        ${kind === 'stone' ? `float sl = dot(sc, vec3(.33)) / .30; diffuseColor.rgb *= mix(1., sl, .4) * (.88 + .24 * fbm2(${uv ? 'sUv' : '(vSP.xz + vSP.y * vec2(.7, .3))'} * 1.3));` : 'diffuseColor.rgb *= sc * 1.25 * (.86 + .28 * fbm2(sUv * .3));'}
+        ${joints ? `{ vec2 r = vSP.xz - vec2(${joints[0].toFixed(3)}, ${joints[1].toFixed(3)}); float l = length(r), a = atan(r.y, r.x) / 6.2831853, ring = floor((l - ${joints[2].toFixed(3)}) / .92), n = floor(6.2831853 * (${joints[2].toFixed(3)} + (ring + .5) * .92) / 1.05); // flagstones in rings round the basin
+          float s = a * n + ring * .5, px = fwidth(l) + 1e-4; float e = min(abs(fract((l - ${joints[2].toFixed(3)}) / .92 + .5) - .5) * .92, abs(fract(s + .5) - .5) / n * 6.2831853 * l); float j = (1. - smoothstep(.006, .006 + px * 1.2, e)) * clamp(.02 / px, 0., 1.);
+          diffuseColor.rgb *= (.86 + .26 * h21(vec2(ring, floor(s)))) * (1. - .55 * j); }` : ''}`)
+      .replace('#include <normal_fragment_maps>', `{ ${kind === 'stone' && !uv ? 'vec3 b = sNr;' : `vec2 t = (sNr.rg * 2. - 1.) * ${kind === 'stone' ? '.6' : '1.1'}; vec3 b = sAx.y > .5 ? vec3(t.x, 0., -t.y) : sAx.x > .5 ? vec3(0., t.y, t.x) : vec3(t.x, t.y, 0.);`}
         normal = normalize(normal + (viewMatrix * vec4(b, 0.)).xyz); }`);
   };
-  m.customProgramCacheKey = () => 'surf' + kind + uv;
+  m.customProgramCacheKey = () => 'surf' + kind + uv + (joints || '');
   return m;
 }
 

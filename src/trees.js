@@ -17,6 +17,8 @@ const SHAPES = [
   { r: 4.6, h: 10.5, clumps: 36, cards: 11, size: 1.35, base: 0.3, limbs: 5, seed: 37 },
   { r: 7.6, h: 11.5, clumps: 62, cards: 13, size: 1.6, base: 0.22, limbs: 6, seed: 5 },
   { r: 7.6, h: 13.5, clumps: 66, cards: 13, size: 1.6, base: 0.24, limbs: 7, seed: 71 },
+  // crape myrtle: a vase of bare, muscular stems under a cloud of bloom
+  { r: 2.3, h: 5.2, clumps: 26, cards: 9, size: 0.72, base: 0.05, limbs: 6, seed: 19, myrtle: true },
 ];
 
 function tube(path, radii, sides, uvV0 = 0) {
@@ -54,13 +56,14 @@ function grow(S) {
   const R = rng(S.seed * 7919 + 13), { r, h } = S;
   const parts = [];
   const j = (k) => (R() - 0.5) * 2 * k;
+  const My = S.myrtle;
   // trunk: flared, slightly leaning, buttressed root collar
-  const fork = new V3(j(0.25), h * S.base, j(0.25)), tr = 0.062 * r + 0.06;
+  const fork = new V3(j(0.25), h * S.base, j(0.25)), tr = My ? 0.085 : 0.062 * r + 0.06;
   const flare = (k) => (th) => tr * (1 + k * (0.55 + 0.45 * Math.cos(th * 5 + S.seed)));
-  parts.push(tube([new V3(0, -0.5, 0), new V3(0, 0.05, 0), new V3(j(0.04), 0.35, j(0.04)), new V3(fork.x * 0.4, h * S.base * 0.55, fork.z * 0.4), fork.clone().setY(h * S.base * 1.04)],
+  if (!My) parts.push(tube([new V3(0, -0.5, 0), new V3(0, 0.05, 0), new V3(j(0.04), 0.35, j(0.04)), new V3(fork.x * 0.4, h * S.base * 0.55, fork.z * 0.4), fork.clone().setY(h * S.base * 1.04)],
     [flare(1.1), flare(0.75), flare(0.22), tr * 0.92, tr * 0.98], 12));
   // foliage clumps spread over a broad dome, irregular, with a flat-ish underside
-  const cy = h * 0.60, ry = h * 0.40, clumps = [];
+  const cy = h * (My ? 0.70 : 0.60), ry = h * (My ? 0.30 : 0.40), clumps = [];
   for (let i = 0; i < S.clumps; i++) {
     const u = 1 - (i + 0.5) / S.clumps * 1.42, a = i * 2.39996 + j(0.35), s = Math.sqrt(Math.max(0, 1 - u * u));
     const lob = 1 + 0.13 * Math.sin(a * 2 + S.seed) + 0.09 * Math.sin(a * 3.1 + u * 4 + S.seed * 2);
@@ -70,17 +73,18 @@ function grow(S) {
   // limbs sweep out and up; every clump hangs off its nearest limb
   const limbs = [];
   for (let i = 0; i < S.limbs; i++) {
-    const a = (i / S.limbs) * Math.PI * 2 + j(0.3) + S.seed, reach = r * (0.42 + R() * 0.2), top = h * (0.55 + R() * 0.16);
+    const a = (i / S.limbs) * Math.PI * 2 + j(0.3) + S.seed, reach = r * (My ? 0.34 + R() * 0.2 : 0.42 + R() * 0.2), top = h * (My ? 0.60 + R() * 0.1 : 0.55 + R() * 0.16);
     const end = new V3(Math.cos(a) * reach, top, Math.sin(a) * reach);
     const mid = new V3(Math.cos(a + j(0.3)) * reach * 0.62, h * (S.base + 0.06) + (top - h * S.base) * 0.30, Math.sin(a + j(0.3)) * reach * 0.62);
-    const path = bez(fork.clone().setY(h * S.base * 0.96), mid, end, 7);
+    if (My) mid.set(Math.cos(a) * reach * 0.42, top * 0.5, Math.sin(a) * reach * 0.42);
+    const path = bez(My ? new V3(Math.cos(a) * 0.12, -0.15, Math.sin(a) * 0.12) : fork.clone().setY(h * S.base * 0.96), mid, end, 7);
     path.forEach((p, k) => { if (k > 1 && k < 7) { p.x += j(0.10); p.y += j(0.10); p.z += j(0.10); } });
-    parts.push(tube(path, path.map((_, k) => tr * (0.62 - 0.44 * (k / 7))), 7));
+    parts.push(tube(path, path.map((_, k) => tr * (My ? 0.66 - 0.36 * (k / 7) : 0.62 - 0.44 * (k / 7))), 7));
     limbs.push(path);
   }
   for (const c of clumps) {
     let best = null, bd = 1e9;
-    for (const L of limbs) for (let k = 2; k < L.length; k++) { const d = L[k].distanceTo(c.c) + (k < 4 ? 0.5 : 0); if (d < bd) { bd = d; best = [L, k]; } }
+    for (const L of limbs) for (let k = 2; k < L.length; k++) { const d = L[k].distanceTo(c.c) + (k < (My ? 6 : 4) ? (My ? 2 : 0.5) : 0); if (d < bd) { bd = d; best = [L, k]; } }
     const from = best[0][best[1]], rad = tr * (0.62 - 0.44 * (best[1] / 7)) * 0.62;
     const mid = from.clone().lerp(c.c, 0.5).add(new V3(j(0.35), 0.12 * bd * (0.4 + R()), j(0.35)));
     const path = bez(from, mid, c.c, 5);
@@ -118,6 +122,16 @@ function grow(S) {
       }
       I.push(b0, b0 + 1, b0 + 2, b0 + 1, b0 + 3, b0 + 2, b0 + 2, b0 + 3, b0 + 4, b0 + 3, b0 + 5, b0 + 4);
     }
+    if (My) for (let q = 0; q < 9; q++) { // panicles crowd the outside of each clump; blue < 0 marks a bloom card
+      d.set(j(1), j(0.7) + 0.35, j(1)).addScaledVector(outward, 0.9).normalize(); if (d.y < -0.35) continue;
+      const at = c.c.clone().addScaledVector(d, c.k * (0.80 + R() * 0.32)), s = 0.50 + R() * 0.22, cell = R() < 0.5 ? 0 : 0.5, sky = THREE.MathUtils.clamp((at.y - (cy - ry)) / (2 * ry), 0, 1), ao = (0.55 + 0.45 * sky) * (0.85 + R() * 0.3);
+      up.copy(d).add(new V3(j(0.3), 0.45, j(0.3))).normalize();
+      for (let w = 0; w < 2; w++) { // two crossed cards read as a solid cone from any side
+        f.set(j(1), j(0.3), j(1)); if (w) f.copy(side); side.crossVectors(up, f).normalize(); const b0 = C.length / 3;
+        for (const [a, t] of [[-0.5, 0], [0.5, 0], [-0.5, 1], [0.5, 1]]) { const o = new V3().addScaledVector(side, a * s).addScaledVector(up, (t - 0.25) * s); C.push(at.x / r, at.y / h, at.z / r); O.push(o.x, o.y, o.z); n.copy(d).addScaledVector(side, a * 0.8).normalize(); N.push(n.x, n.y, n.z); U.push(cell + (a + 0.5) * 0.5, t); K.push(ao, ao, -1); }
+        I.push(b0, b0 + 1, b0 + 2, b0 + 1, b0 + 3, b0 + 2);
+      }
+    }
   }
   const leaf = new THREE.BufferGeometry();
   leaf.setAttribute('position', new THREE.Float32BufferAttribute(O, 3)); // metres from the spray's anchor
@@ -130,6 +144,7 @@ function grow(S) {
   return { wood, leaf, S };
 }
 
+const BLOOM = 'vec3(.74, .115, .27)';
 const IGN = 'float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }\n';
 const FADE_V = 'uniform vec3 uCam; uniform float uNear, uFade; varying float vFade;\n';
 
@@ -153,16 +168,18 @@ function leafMaterials() {
   m.userData.noAO = true;
   m.onBeforeCompile = (sh) => {
     patchLeafVertex(sh);
-    sh.uniforms.tLN = { value: scan('leafN') };
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vFade; uniform sampler2D tLN;\n' + IGN)
+    sh.uniforms.tLN = { value: scan('leafN') }; sh.uniforms.tBl = { value: scan('bloomD') };
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vFade; uniform sampler2D tLN, tBl; bool isBloom;\n' + IGN)
       .replace('float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;', 'float faceDirection = 1.0;')
       .replace('#include <map_fragment>', `#include <map_fragment>
         if (vFade < .999 && ign(gl_FragCoord.xy) > vFade) discard;
+        isBloom = vColor.b < 0.; if (isBloom) { vec4 b = texture2D(tBl, vMapUv); diffuseColor = vec4(${BLOOM} * (.25 + .95 * b.r), b.a); }
         vec2 lt = vMapUv * vec2(textureSize(map, 0));
         diffuseColor.a *= 1. + .20 * max(0., .5 * log2(max(dot(dFdx(lt), dFdx(lt)), dot(dFdy(lt), dFdy(lt)))));
         vec3 fcN = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
-        diffuseColor.a *= smoothstep(.05, .30, abs(dot(fcN, normalize(vViewPosition)))); // edge-on sprays melt away`)
-      .replace('#include <normal_fragment_maps>', `vec3 lnT = texture2D(tLN, vMapUv).xyz * 2. - 1.; normal = normalize(normal + vec3(lnT.xy, 0.) * .85);`)
+        diffuseColor.a *= smoothstep(.16, .46, abs(dot(fcN, normalize(vViewPosition)))); // edge-on sprays melt away`)
+      .replace('#include <color_fragment>', 'diffuseColor.rgb *= isBloom ? vec3(vColor.r) : vColor;')
+      .replace('#include <normal_fragment_maps>', `if (!isBloom) { vec3 lnT = texture2D(tLN, vMapUv).xyz * 2. - 1.; normal = normalize(normal + vec3(lnT.xy, 0.) * .85); }`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         #if NUM_DIR_LIGHTS > 0
           float through = pow(max(dot(normalize(vViewPosition), -directionalLights[0].direction), 0.), 3.);
@@ -186,7 +203,7 @@ export function barkMaterial(color = '#ffffff') {
   };
   return m;
 }
-function woodMaterial() {
+function woodMaterial(tan = false) {
   const m = barkMaterial(), base = m.onBeforeCompile;
   m.onBeforeCompile = (sh) => {
     base(sh);
@@ -194,8 +211,9 @@ function woodMaterial() {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + FADE_V)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFade = 1. - smoothstep(uNear, uNear + uFade, distance(instanceMatrix[3].xz, uCam.xz));');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vFade;\n' + IGN)
-      .replace('#include <map_fragment>', '#include <map_fragment>\nif (vFade < .999 && ign(gl_FragCoord.xy) > vFade) discard; diffuseColor.rgb *= .62;');
+      .replace('#include <map_fragment>', '#include <map_fragment>\nif (vFade < .999 && ign(gl_FragCoord.xy) > vFade) discard; ' + (tan ? 'diffuseColor.rgb = mix(vec3(.36, .26, .185), vec3(.50, .42, .33), smoothstep(.25, .7, dot(diffuseColor.rgb, vec3(1.2))));' : 'diffuseColor.rgb *= .62;'));
   };
+  if (tan) { m.normalScale.set(0.25, 0.25); m.roughness = 0.7; m.customProgramCacheKey = () => 'tanwood'; }
   return m;
 }
 
@@ -211,10 +229,10 @@ function bakeImpostors(renderer, shapes) {
   const saved = { rt: renderer.getRenderTarget(), auto: renderer.autoClear, tm: renderer.toneMapping, cc: renderer.getClearColor(new THREE.Color()), ca: renderer.getClearAlpha(), sh: renderer.shadowMap.enabled };
   renderer.autoClear = false; renderer.toneMapping = THREE.NoToneMapping;
   const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, -40, 80), scene = new THREE.Scene();
-  const vs = (leaf) => `${leaf ? 'attribute vec3 aC;' : ''} uniform vec3 S; varying vec2 u; varying vec3 n; varying float k; void main(){ u = uv; n = normal; k = ${leaf ? 'color.r' : '1.'};
+  const vs = (leaf) => `${leaf ? 'attribute vec3 aC;' : ''} uniform vec3 S; varying vec2 u; varying vec3 n; varying float k, bl; void main(){ u = uv; bl = ${leaf ? 'step(color.b, 0.)' : '0.'}; n = normal; k = ${leaf ? 'color.r' : '1.'};
       vec3 p = ${leaf ? 'aC * S + position' : 'position * S'}; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }`;
-  const mat = (leaf, pass) => new THREE.ShaderMaterial({ side: THREE.DoubleSide, vertexColors: leaf, uniforms: { S: { value: new V3() }, t: { value: scan(leaf ? 'leafD' : 'barkD') } }, vertexShader: vs(leaf),
-    fragmentShader: `uniform sampler2D t; varying vec2 u; varying vec3 n; varying float k; void main(){ vec4 c = texture2D(t, u); ${leaf ? 'if (c.a < .4) discard;' : 'c.rgb *= .5;'}
+  const mat = (leaf, pass) => new THREE.ShaderMaterial({ side: THREE.DoubleSide, vertexColors: leaf, uniforms: { S: { value: new V3() }, t: { value: scan(leaf ? 'leafD' : 'barkD') }, tB: { value: scan('bloomD') } }, vertexShader: vs(leaf),
+    fragmentShader: `uniform sampler2D t, tB; varying vec2 u; varying vec3 n; varying float k, bl; void main(){ vec4 c = texture2D(t, u); if (bl > .5) { vec4 b = texture2D(tB, u); c = vec4(${BLOOM} * (.25 + .95 * b.r), b.a); } ${leaf ? 'if (c.a < .4) discard;' : 'c.rgb *= .5;'}
       gl_FragColor = vec4(${pass ? 'normalize(n) * .5 + .5' : 'sqrt(c.rgb * k)'}, 1.); }` });
   rts.forEach((rt, pass) => {
     renderer.setRenderTarget(rt); renderer.setClearColor(pass ? '#8080ff' : '#4a5a30', 0); renderer.clear();
@@ -289,17 +307,17 @@ export class Forest {
     this.group = new THREE.Group();
     this.list = list;
     this.shapes = SHAPES.map(grow);
-    const leaf = leafMaterials(), wood = woodMaterial();
+    const leaf = leafMaterials(), wood = woodMaterial(), tan = woodMaterial(true);
     this.leafMat = leaf.m; this.last = new V3(1e9, 0, 0);
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), Y = new V3(0, 1, 0);
     list.forEach((t, i) => {
       const alt = (i * 7) % 2;
-      t.s = t.r < 3.3 ? 0 : t.r < 6 ? 1 + alt : 3 + alt;
+      t.s = t.myrtle ? 5 : t.r < 3.3 ? 0 : t.r < 6 ? 1 + alt : 3 + alt;
       t.m = m4.compose(new V3(t.x, t.y, t.z), q.setFromAxisAngle(Y, t.yaw), new V3(t.r, t.h, t.r)).clone();
     });
     this.cap = this.shapes.map((_, s) => Math.min(260, list.filter((t) => t.s === s).length + 1));
     this.near = this.shapes.map((sh, s) => {
-      const W = new THREE.InstancedMesh(sh.wood, wood, this.cap[s]), L = new THREE.InstancedMesh(sh.leaf, leaf.m, this.cap[s]);
+      const W = new THREE.InstancedMesh(sh.wood, sh.S.myrtle ? tan : wood, this.cap[s]), L = new THREE.InstancedMesh(sh.leaf, leaf.m, this.cap[s]);
       L.customDepthMaterial = leaf.depth;
       L.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(this.cap[s] * 3), 3);
       for (const o of [W, L]) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; o.count = 0; this.group.add(o); }
@@ -320,7 +338,7 @@ export class Forest {
 
   /** Needs the scans loaded, or the impostors would be baked blank. */
   bake(renderer) {
-    if (this.baked || !scan('leafD').image || !scan('barkD').image) return;
+    if (this.baked || !scan('leafD').image || !scan('barkD').image || !scan('bloomD').image) return;
     const [a, b] = bakeImpostors(renderer, this.shapes);
     this.uni.tA.value = a.texture; this.uni.tB.value = b.texture; this.baked = true; this.far.visible = true;
   }

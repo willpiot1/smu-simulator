@@ -3,6 +3,8 @@ import { buildBuildingMeshes, buildAerialGround, buildEntrances, buildStepWays }
 import { terrainHeight, terrainUnder, flattenTerrain } from './terrain.js';
 import { flattenWashburne } from './washburne.js';
 import { pavingMaterial } from './pbr.js';
+import { loadPeople } from './people.js';
+import { loadHorses } from './horse.js';
 import imagery from './data/imagery.json';
 
 // ---------- small geometry helpers ----------
@@ -645,7 +647,7 @@ export class World {
 
 // The map is bundled into the JS so the game also works from a plain file:// double-click.
 export async function loadWorldData(onProgress) {
-  const { default: data } = await import('./data/world.json');
+  const [{ default: data }] = await Promise.all([import('./data/world.json'), loadPeople(), loadHorses()]);
   onProgress?.(1);
   return data;
 }

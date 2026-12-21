@@ -40,7 +40,7 @@ float wh(vec2 p){ float t = uTime; float h = vnoise(p * 1.7 + vec2(t * .35, t * 
 // Falling water as motion-blurred streaks: every drop follows its real ballistic arc, computed in the vertex shader.
 function sprayMaterial() {
   return new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, fog: false, uniforms: { ...waterUniforms, uP: { value: new THREE.Vector4() } },
+    transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, uniforms: { ...waterUniforms, uP: { value: new THREE.Vector4() } },
     vertexShader: `attribute vec4 aA; attribute vec4 aB; uniform float uTime; uniform vec3 uSun, uSunDir; varying vec2 vU; varying float vAl; varying vec3 vCol;
       void main(){
         // aA: launch position xyz + phase; aB: velocity xyz + size (negative size = mist)
@@ -50,10 +50,10 @@ function sprayMaterial() {
         vec3 p = aA.xyz + v0 * t - vec3(0., .5 * G * t * t, 0.); vec3 vel = v0 - vec3(0., G * t, 0.);
         vec4 mv = modelViewMatrix * vec4(p, 1.); vec3 vv = (modelViewMatrix * vec4(vel, 0.)).xyz;
         float mist = step(aB.w, 0.), age = t / T, w = abs(aB.w) * (1. + 1.6 * age); vec2 d = normalize(vv.xy + 1e-4);
-        float len = mist > .5 ? w : max(w, length(vv.xy) * .020 + w * .5);
+        float len = mist > .5 ? w : max(w, length(vv.xy) * .024 + w * .5);
         float px = -mv.z * .0011; float ww = max(w, px); // never thinner than about a pixel: keep far spray steady
         mv.xy += d * position.y * len + vec2(-d.y, d.x) * position.x * (mist > .5 ? w : ww);
-        vU = position.xy; vAl = (mist > .5 ? .055 : .62 * (w / ww)) * smoothstep(0., .04, age + .02) * smoothstep(1., .90, age);
+        vU = position.xy; vAl = (mist > .5 ? .055 : .50 * (w / ww)) * smoothstep(0., .04, age + .02) * smoothstep(1., .90, age);
         float back = pow(max(dot(normalize(-mv.xyz), -normalize((viewMatrix * vec4(uSunDir, 0.)).xyz)), 0.), 4.);
         vCol = (vec3(.34, .40, .44) * (.12 + .88 * dot(uSun, vec3(.33))) + uSun * (.62 + 1.3 * back)); gl_Position = projectionMatrix * mv; }`,
     fragmentShader: `varying vec2 vU; varying float vAl; varying vec3 vCol; void main(){ float d = 1. - smoothstep(.15, 1., length(vU)); gl_FragColor = vec4(vCol, d * vAl);
@@ -79,7 +79,7 @@ export function fountain({ x, z, y, r, plume = 3.6 }) {
   for (let j = 0; j < nJ; j++) { const a = (j / nJ) * Math.PI * 2, c = Math.cos(a), q = Math.sin(a);
     for (let i = 0; i < 40; i++) { A.push(c * launch, 0.40, q * launch, (i + R() * 0.8) / 40); B.push(-c * vr, vy, -q * vr, 0.011 + R() * 0.013); } }
   const V = Math.sqrt(2 * G * plume);
-  for (let i = 0; i < 1500; i++) { const k = 0.55 + 0.45 * Math.pow(R(), 0.45), a = R() * 6.283, sp = Math.pow(R(), 1.6) * 0.42; A.push(Math.cos(a) * 0.09 * R(), 0.5, Math.sin(a) * 0.09 * R(), R()); B.push(Math.cos(a) * sp, V * k, Math.sin(a) * sp, 0.022 + R() * 0.035); }
+  for (let i = 0; i < 2600; i++) { const k = 0.55 + 0.45 * Math.pow(R(), 0.45), a = R() * 6.283, sp = Math.pow(R(), 1.6) * 0.42; A.push(Math.cos(a) * 0.09 * R(), 0.5, Math.sin(a) * 0.09 * R(), R()); B.push(Math.cos(a) * sp, V * k, Math.sin(a) * sp, 0.007 + R() * R() * 0.017); }
   for (let i = 0; i < 60; i++) { const a = R() * 6.283, q = R() * 0.5; A.push(Math.cos(a) * q, 0.5 + R() * plume * 0.4, Math.sin(a) * q, R()); B.push(Math.cos(a) * 0.5 + 0.3, 1.5 + R() * 2.5, Math.sin(a) * 0.5, -(0.35 + R() * 0.45)); }
   const geo = new THREE.InstancedBufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); geo.setIndex([0, 1, 2, 0, 2, 3]);

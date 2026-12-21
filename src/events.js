@@ -239,7 +239,7 @@ export class GameDay {
   perunaRun() {
     const S = this.L.stadiumInfo;
     if (!S) return;
-    this.pony = makePony(); this.pony.scale.setScalar(1.15); this.pony.visible = false; this.group.add(this.pony);
+    this.pony = makePony(); this.pony.visible = false; this.group.add(this.pony);
     this.handlers = [0, 1].map(() => { const h = makePerson({ ...randomLook(), shirt: '#c8102e', pants: '#2b3a5c', hat: 'cowboy', backpack: false }); h.visible = false; this.group.add(h); return h; });
     this.run = null;
   }

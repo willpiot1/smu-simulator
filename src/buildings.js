@@ -848,7 +848,7 @@ export function buildBuildingMeshes(world, root, { displayName, STONE }) {
       slate.multiplyScalar(0.88);
       // 2014 Residential Commons: Evergreen "royal purple" slate with copper dormer roofs
       const resCommons = /^(Armstrong|Kathy Crow|Crum|Loyd|Ware) Commons$/.test(b.n || '');
-      if (resCommons) slate = C('#4e4656');
+      if (resCommons) slate = C('#4a4846');
       done = skeletonRoof(T.slate, T.roof, roofs[bi], h, pitch, maxRise, slate, ((georgian && h >= 9) || resCommons) && b.n !== 'Dallas Hall', resCommons ? C('#7fae98') : slate);
       if (done) {
         stats.skeleton++;
@@ -863,7 +863,7 @@ export function buildBuildingMeshes(world, root, { displayName, STONE }) {
     }
     if (!done && /^(Armstrong|Kathy Crow|Crum|Loyd|Ware) Commons$/.test(b.n || '')) {
       // the photo sees their flat membrane tops; the halls are really slate mansards ringed with copper dormers
-      mansard(T.slate, T.roof, pts, h, 3.4, 3.0, C('#4e4656'), C('#7fae98'), roofC);
+      mansard(T.slate, T.roof, pts, h, 3.4, 3.0, C('#4a4846'), C('#7fae98'), roofC);
       ridgeH = h + 3.4;
       done = true;
       stats.skeleton++;
@@ -932,7 +932,7 @@ export function buildAerialGround(root, manifest, onTile, lawn) {
           // unmapped paving inside them survives
           vec2 lawnRG = texture2D(uLawn, (vWXZ - uLawnRect.xy) * uLawnRect.zw).rg;
           float lawnRaw = lawnRG.r;
-          float lawnM = smoothstep(0.7, 0.9, lawnRaw);                       // mapped lawn
+          float eN = (vnoise(vWXZ * 9.0) - 0.5) * 0.10 + (vnoise(vWXZ * 31.0) - 0.5) * 0.06; float lawnM = smoothstep(0.765, 0.835, lawnRaw + eN);                       // mapped lawn
           float campusU = smoothstep(0.3, 0.45, lawnRaw) * (1.0 - lawnM);    // campus ground nobody mapped
           // two rotated layers of scanned bermuda, swapped by noise so no tile shows
           vec2 gq = mat2(0.809, 0.588, -0.588, 0.809) * vWXZ; float gw = smoothstep(0.35, 0.65, vnoise(vWXZ * 0.37));
@@ -962,18 +962,18 @@ export function buildAerialGround(root, manifest, onTile, lawn) {
             bp.x += mod(row, 2.0) * 0.5;
             vec2 cell = floor(bp), f = fract(bp), fw = max(fwidth(bp), vec2(1e-4));
             float hsh = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
-            vec3 brick = hsh < 0.45 ? vec3(0.27, 0.052, 0.028) : hsh < 0.75 ? vec3(0.36, 0.08, 0.042) : hsh < 0.9 ? vec3(0.17, 0.032, 0.02) : vec3(0.44, 0.12, 0.06);
-            brick *= 0.88 + 0.24 * fine;
+            vec3 brick = hsh < 0.45 ? vec3(0.205, 0.078, 0.050) : hsh < 0.75 ? vec3(0.255, 0.105, 0.068) : hsh < 0.9 ? vec3(0.150, 0.062, 0.046) : vec3(0.300, 0.140, 0.092);
+            brick *= (0.88 + 0.24 * fine) * mix(1.0, cl, 0.7) * (0.80 + 0.40 * fbm2(vWXZ * 0.33));
             vec2 edge = min(f, 1.0 - f) / fw;
             float joint = 1.0 - smoothstep(0.6, 1.6, min(edge.x * 0.55, edge.y));
             vec3 sand = vec3(0.36, 0.31, 0.24);
             joint *= 1.0 - smoothstep(0.12, 0.35, max(fw.x, fw.y)); // joints thinner than a pixel: let the brick colour win
             vec3 pav = mix(brick, sand, joint * 0.85);
             // distant: the pattern averages out to an even warm red
-            pav = mix(pav, vec3(0.29, 0.068, 0.038), smoothstep(45.0, 160.0, dist));
+            pav = mix(pav, vec3(0.222, 0.090, 0.060) * (0.80 + 0.40 * fbm2(vWXZ * 0.33)), smoothstep(45.0, 160.0, dist));
             vec2 band = abs(fract(vWXZ / 6.0 + 0.5) - 0.5) * 6.0;
             float bandM = 1.0 - smoothstep(0.17, 0.17 + fwidth(vWXZ.x) * 1.5, min(band.x, band.y));
-            vec3 stone = vec3(0.62, 0.56, 0.43) * (0.92 + 0.12 * fine);
+            vec3 stone = vec3(0.52, 0.46, 0.365) * (0.92 + 0.12 * fine) * mix(1.0, cl, 0.6);
             pav = mix(pav, stone, bandM);
             float kerb = 1.0 - smoothstep(0.52, 0.62, plaza);
             pav = mix(pav, stone * 1.08, kerb);

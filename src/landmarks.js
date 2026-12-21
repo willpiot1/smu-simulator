@@ -7,6 +7,10 @@ import { terrainHeight, terrainUnder } from './terrain.js';
 import { Forest } from './trees.js';
 import * as K from './classical.js';
 import { fountain } from './water.js';
+import * as F from './furniture.js';
+import { bronzeHorse, makeHorse, poseHorse, freeze } from './horse.js';
+import { makePerson, disposePerson } from './people.js';
+import { hedgeRow, hedge, boxwoodBall, flowers, mulchMaterial, updatePlanting, hedgeMaterial } from './planting.js';
 import { surfaceMaterial, wallMaterial } from './pbr.js';
 import { buildWashburne, washburneClearings } from './washburne.js';
 
@@ -166,31 +170,16 @@ export class Landmarks {
     const spots = [];
     for (const side of [-1, 1]) for (const [ox, oz] of [[3.0, 1.8], [6.4, 4.6]]) spots.push([fx + side * (half + ox), fz + oz]);
     const R = rng(1915);
-    const barkMat = stdMat('#b79d7e', 0.7);
-    const bloomMat = foliage(new THREE.MeshStandardMaterial({ color: '#d4517f', roughness: 0.8, vertexColors: true, map: leafClusterTexture(), alphaTest: 0.42, alphaToCoverage: true }));
-    const leafMat = stdMat('#3f5f2e', 0.9);
-    const cards = leafCardGeo();
     for (const [x, z] of spots) {
       if (this.world.solidAt(x, terrainHeight(x, z) + 1, z)) continue;
-      const y = terrainHeight(x, z), g = new THREE.Group();
-      g.position.set(x, y, z); g.rotation.y = R() * Math.PI * 2;
-      for (let k = 0; k < 5; k++) { // trunks fanning out from the base
-        const a = (k / 5) * Math.PI * 2 + R() * 0.5, lean = 0.22 + R() * 0.12, L = 3.2 + R() * 0.8;
-        const t = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.085, L, 6), barkMat);
-        t.position.set(Math.cos(a) * Math.sin(lean) * L / 2, Math.cos(lean) * L / 2, Math.sin(a) * Math.sin(lean) * L / 2);
-        t.rotation.set(Math.sin(a) * lean, 0, -Math.cos(a) * lean);
-        t.castShadow = true;
-        g.add(t);
-      }
-      const inner = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), leafMat);
-      inner.scale.set(1.9, 1.15, 1.9); inner.position.y = 3.9;
-      const bloom = new THREE.Mesh(cards, bloomMat);
-      bloom.scale.set(2.25, 1.6, 2.25); bloom.position.y = 4.0;
-      inner.castShadow = bloom.castShadow = true;
-      g.add(inner, bloom);
-      this.group.add(g);
-      this.world.addCircleCollider(x, z, 0.4, y + 3);
+      this.myrtle(x, z, 0.95 + R() * 0.2, R);
     }
+  }
+  /** Queue one crape myrtle for the forest. */
+  myrtle(x, z, s, R) {
+    const y = terrainHeight(x, z), v = 0.9 + R() * 0.25;
+    (this.myrtles ||= []).push({ x, y, z, r: 2.3 * s, h: 5.2 * s, yaw: R() * Math.PI * 2, color: new THREE.Color(v, v, v), myrtle: true });
+    this.world.addCircleCollider(x, z, 0.4, y + 3);
   }
 
   // ---------- Perkins Chapel: white Georgian steeple with clock faces ----------
@@ -367,7 +356,6 @@ export class Landmarks {
       this.world.addCircleCollider(qCx, qCz, 3.8, fy + 1.2);
 
       // Symmetrical manicured boxwood parterres & Cox "9-to-9" café umbrella tables
-      const hedgeMat = stdMat('#2c5528', 0.94, 0);
       const redUmb = stdMat('#c8102e', 0.82, 0);
       const blueUmb = stdMat('#354ca1', 0.82, 0);
       const whiteTop = stdMat('#f4f1ea', 0.72, 0.05);
@@ -377,7 +365,7 @@ export class Landmarks {
           const hx = qCx + sx * (qW * 0.28), hz = qCz + sz * (qD * 0.28);
           const hy = terrainHeight(hx, hz) + 0.16;
           const curb = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.3, 3.4), stoneStd); curb.position.set(hx, hy + 0.15, hz); curb.receiveShadow = true;
-          const bush = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.58, 2.6), hedgeMat); bush.position.set(hx, hy + 0.45, hz); bush.castShadow = true;
+          const bush = hedge(2.6, 0.72, 4.4); bush.position.set(hx, hy + 0.1, hz);
           this.group.add(curb, bush);
 
           // Outdoor collaborative café table + SMU umbrella
@@ -1343,57 +1331,34 @@ export class Landmarks {
 
   /** Manicured boxwood hedges, crimson/white SMU flowerbeds, and bronze Mustang monument on the Main Quad. */
   mainQuadGardens() {
-    const hedgeMat = stdMat('#2c5228', 0.94, 0.0);
-    const soilMat = stdMat('#4a3728', 0.96, 0.0);
-    const redFlower = stdMat('#d41c38', 0.85, 0.0);
-    const whiteFlower = stdMat('#f6f3ec', 0.85, 0.0);
-    const stoneMat = stdMat('#e4dccb', 0.8, 0.02);
-
-    // Symmetrical manicured flowerbeds flanking the Main Quad approach to Dallas Hall
-    const bedSpots = [
-      [-28, 108], [-4, 108],
-      [-28, 152], [-4, 152],
-      [-28, 198], [-4, 198],
-    ];
-    for (const [bx, bz] of bedSpots) {
+    const stoneMat = surfaceMaterial('stone', { color: '#cfc4ab', scale: 0.5 }), soilMat = mulchMaterial(), R = rng(1213), plants = [];
+    // flowerbeds flanking the walk to Dallas Hall: clipped boxwood behind drifts of red and white vinca
+    for (const [bx, bz] of [[-28, 108], [-4, 108], [-28, 152], [-4, 152], [-28, 198], [-4, 198]]) {
       const gy = terrainHeight(bx, bz);
       if (this.world.solidAt(bx, gy + 0.5, bz)) continue;
-      const g = new THREE.Group();
-      g.position.set(bx, gy, bz);
-      const curb = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.28, 2.2), stoneMat); curb.position.y = 0.14; curb.receiveShadow = true;
-      const soil = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.24, 1.8), soilMat); soil.position.y = 0.16;
-      const hedge = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.55, 0.52), hedgeMat); hedge.position.set(0, 0.48, -0.45); hedge.castShadow = true;
-      g.add(curb, soil, hedge);
-      for (let i = -3; i <= 3; i++) {
-        const fl = new THREE.Mesh(new THREE.DodecahedronGeometry(0.24, 0), i % 2 === 0 ? redFlower : whiteFlower);
-        fl.position.set(i * 0.48, 0.36, 0.35);
-        fl.scale.set(1.1, 0.72, 1.1);
-        g.add(fl);
+      const g = new THREE.Group(); g.position.set(bx, gy, bz);
+      const L = 4.4, D = 2.4, t = 0.16;
+      for (const [w, d, x, z] of [[L, t, 0, D / 2 - t / 2], [L, t, 0, -D / 2 + t / 2], [t, D - 2 * t, L / 2 - t / 2, 0], [t, D - 2 * t, -L / 2 + t / 2, 0]]) { const c = new THREE.Mesh(new THREE.BoxGeometry(w, 0.62, d), stoneMat); c.position.set(x, -0.10, z); c.castShadow = c.receiveShadow = true; g.add(c); }
+      const soil = new THREE.Mesh(new THREE.BoxGeometry(L - 0.2, 0.5, D - 0.2), soilMat); soil.position.y = -0.09; soil.receiveShadow = true;
+      const h = hedge(0.62, 0.66, L - 0.6); h.position.set(0, 0.14, -0.62);
+      g.add(soil, h); this.group.add(g);
+      for (let x = -L / 2 + 0.36; x < L / 2 - 0.28; x += 0.205) for (let z = -0.10; z < D / 2 - 0.26; z += 0.19) {
+        const px = x + (R() - 0.5) * 0.09, pz = z + (R() - 0.5) * 0.09, white = pz > 0.52 + 0.10 * Math.sin(px * 2.6);
+        plants.push([bx + px, gy + 0.13, bz + pz, white ? '#f3efe9' : R() < 0.12 ? '#d2486a' : '#b0142c']);
       }
-      this.group.add(g);
     }
+    this.plants = plants;
 
-    // Bronze Mustang monument on a limestone pedestal overlooking the Main Quad south of Dallas Hall
-    const mx = -16, mz = 114;
-    const my = terrainHeight(mx, mz);
+    // bronze mustang on a limestone pedestal, south of Dallas Hall
+    const mx = -16, mz = 114, my = terrainHeight(mx, mz);
     if (!this.world.solidAt(mx, my + 1, mz)) {
-      const mg = new THREE.Group();
-      mg.position.set(mx, my, mz);
-      const ped1 = mesh(new THREE.BoxGeometry(2.6, 0.4, 3.2), '#e3dccb', true, 0.8); ped1.position.y = 0.2;
-      const ped2 = mesh(new THREE.BoxGeometry(1.9, 1.25, 2.5), '#ebe4d4', true, 0.76); ped2.position.y = 1.02;
-      const bronze = stdMat('#523f2c', 0.32, 0.78);
-      // Stylized rearing bronze Mustang sculpture
-      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.5, 1.25), bronze); torso.position.set(0, 2.35, 0); torso.rotation.x = -0.35; torso.castShadow = true;
-      const neck = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.65, 0.36), bronze); neck.position.set(0, 2.8, 0.48); neck.rotation.x = -0.5; neck.castShadow = true;
-      const head = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.28, 0.52), bronze); head.position.set(0, 3.05, 0.74); head.rotation.x = 0.45; head.castShadow = true;
-      const hindL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.85, 0.18), bronze); hindL.position.set(-0.18, 1.98, -0.45); hindL.rotation.x = 0.15;
-      const hindR = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.85, 0.18), bronze); hindR.position.set(0.18, 1.98, -0.45); hindR.rotation.x = 0.15;
-      const frontL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.75, 0.16), bronze); frontL.position.set(-0.18, 2.32, 0.56); frontL.rotation.x = -0.95;
-      const frontR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.75, 0.16), bronze); frontR.position.set(0.18, 2.46, 0.62); frontR.rotation.x = -1.2;
-      const tail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.65, 0.16), bronze); tail.position.set(0, 2.15, -0.74); tail.rotation.x = 0.55;
-      mg.add(ped1, ped2, torso, neck, head, hindL, hindR, frontL, frontR, tail);
+      const mg = new THREE.Group(); mg.position.set(mx, my, mz);
+      const st = K.stone('#c9bfa8'), tier = (w, d, y0, y1, e = 0.05) => { const s2 = new THREE.Shape(); s2.moveTo(-w / 2, -d / 2); s2.lineTo(w / 2, -d / 2); s2.lineTo(w / 2, d / 2); s2.lineTo(-w / 2, d / 2); s2.closePath(); const q = new THREE.Mesh(new THREE.ExtrudeGeometry(s2, { depth: y1 - y0 - 2 * e, bevelEnabled: true, bevelThickness: e, bevelSize: e, bevelSegments: 3, bevelOffset: -e }).rotateX(-Math.PI / 2), st); q.position.y = y0 + e; q.castShadow = q.receiveShadow = true; mg.add(q); };
+      tier(2.7, 3.3, -0.4, 0.22, 0.03); tier(2.2, 2.8, 0.22, 0.40, 0.07); tier(1.75, 2.35, 0.40, 1.52, 0.02); tier(2.0, 2.6, 1.52, 1.70, 0.06);
+      const horse = F.rearingHorse(F.bronze()); horse.scale.setScalar(2.75); horse.position.y = 1.66; mg.add(horse);
+      const plate = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.34, 0.03), F.bronze()); plate.position.set(0, 0.98, 1.185); mg.add(plate);
       this.group.add(mg);
-      this.world.addCircleCollider(mx, mz, 1.4, my + 3.2);
+      this.world.addCircleCollider(mx, mz, 1.5, my + 4.2);
     }
   }
 
@@ -1414,7 +1379,7 @@ export class Landmarks {
       const ap = apron.attributes.position;
       for (let k = 0; k < ap.count; k++) ap.setY(k, terrainHeight(p.x + ap.getX(k), p.z + ap.getZ(k)) + 0.17);
       apron.computeVertexNormals();
-      const apronMesh = new THREE.Mesh(apron, Object.assign(surfaceMaterial('stone', { color: '#c9b99b', scale: 0.34 }), { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+      const apronMesh = new THREE.Mesh(apron, Object.assign(surfaceMaterial('stone', { color: '#beae92', scale: 0.34, joints: [p.x, p.z, r + 0.62] }), { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
       apronMesh.position.set(p.x, 0, p.z);
       apronMesh.receiveShadow = true;
       this.group.add(apronMesh);
@@ -1438,18 +1403,10 @@ export class Landmarks {
       const bronze = new THREE.MeshPhongMaterial({ color: '#5e4a35', shininess: 60, specular: '#a08060' });
       if (p.n === 'Horse and Rider') { // Marino Marini: a stiff-legged horse, neck thrust forward, rider flung back with arms wide
         plinth.scale.set(1.6, 1.6, 2.4); plinth.position.y = 0.48;
-        const hr = bronzeHorse(bronzeMat(), { fl: [-0.05, 0], fr: [0.05, 0], hl: [0.08, 0], hr: [-0.06, 0], neck: 1.25, head: 0.55, tail: 0.35, lift: -0.05 });
-        hr.scale.setScalar(0.95);
-        const rider = new THREE.Group(); rider.position.set(0, 0.36, -0.08); rider.rotation.x = -0.35;
-        const rb = bronzeMat();
-        const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.16, 0.5, 4, 10), rb); torso.position.y = 0.4; rider.add(torso);
-        const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 10), rb); head.position.y = 0.88; rider.add(head);
-        for (const sd of [-1, 1]) {
-          const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.7, 8).translate(0, -0.35, 0), rb); arm.position.set(sd * 0.18, 0.62, 0); arm.rotation.z = sd * -1.9; rider.add(arm);
-          const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.75, 8).translate(0, -0.37, 0), rb); leg.position.set(sd * 0.22, 0.05, 0); leg.rotation.z = sd * 0.25; leg.rotation.x = -0.3; rider.add(leg);
-        }
-        hr.userData.body.add(rider);
-        groundOn(hr, 0.96); g.add(hr);
+        const bz = F.bronze(), hr = bronzeHorse(bz, { neck: 0.42, neck2: 0.12, head: -0.62, fl: [-0.06], fr: [0.05], hl: [0.05], hr: [-0.05], tail: 0.15 }, 1.0);
+        hr.position.y = 0.96; g.add(hr);
+        const rider = figure(bz, { armL: [0.15, 0, -1.55], armR: [0.15, 0, 1.55], foreL: [-0.1], foreR: [-0.1], legL: [-0.55, 0, -0.62], legR: [-0.55, 0, 0.62], shinL: [0.75], shinR: [0.75], footL: [0.4], footR: [0.4], spine: [-0.22], neck: [-0.25], head: [-0.42], hips: [0] });
+        rider.position.set(0, 0.96 + 0.70, -0.12); g.add(rider);
       } else if (p.n === 'Sho') { // Jaume Plensa: a tall, serene girl's head in white steel mesh
         plinth.scale.set(1.5, 0.5, 1.5); plinth.position.y = 0.15;
         const mat2 = new THREE.MeshStandardMaterial({ color: '#f4f3ee', map: meshGridTexture(), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.45, metalness: 0.3 });
@@ -1510,16 +1467,15 @@ export class Landmarks {
       const cap = mesh(new THREE.CylinderGeometry(1, 1, 0.08, 40), '#8b8174', false, 0.8);
       cap.scale.set(3.3, 1, 6.5); cap.position.y = 0.78;
       g.add(pave, base, cap);
+      const bz = F.bronze();
       const herd = [
-        { at: [0.3, 2.6], rot: 0.05, pose: { fl: [-0.95, -0.05], fr: [-0.55, 0.9], hl: [0.85, 0.35], hr: [0.15, 0.2], neck: 0.85, head: 1.4, tail: 1.2, pitch: 0.06 } },
-        { at: [-1.6, -0.6], rot: -0.08, pose: { fl: [-0.35, 1.7], fr: [0.15, 1.2], hl: [-0.55, 0.55], hr: [-0.25, 0.4], neck: 0.55, head: 1.75, tail: 1.0, pitch: -0.08 } },
-        { at: [1.5, -3.1], rot: 0.12, pose: { fl: [-0.9, 1.5], fr: [-0.5, 1.8], hl: [0.25, 0.25], hr: [-0.1, 0.3], neck: 0.35, head: 1.8, tail: 0.75, pitch: -0.36 } },
+        { at: [0.3, 2.6], rot: 0.05, pose: { pitch: 0.05, neck: 0.22, neck2: 0.05, head: -0.25, fl: [-1.05, 0.12, 0.1], fr: [-0.62, 1.15, 0.7], hl: [0.62, 0.05, 0.10, 0.5], hr: [0.28, 0.12, 0.06, 0.2], tail: 1.0, tail2: 0.25, sway: 0.12 } },
+        { at: [-1.6, -0.6], rot: -0.08, pose: { pitch: -0.07, neck: -0.05, head: 0.08, fl: [-0.72, 1.55, 0.9], fr: [-0.30, 1.35, 0.8], hl: [-0.55, 0.35, -0.15, 0.1], hr: [-0.16, 0.18, -0.05, 0.2], tail: 0.85, tail2: 0.3, sway: -0.15, turn: 0.12 } },
+        { at: [1.5, -3.1], rot: 0.12, pose: { pitch: -0.40, neck: -0.05, neck2: 0.1, head: 0.35, fl: [-0.95, 1.5, 0.8], fr: [-0.55, 1.75, 0.9], hl: [0.32, 0.30, -0.18, 0.1], hr: [-0.05, 0.45, -0.25, 0.1], tail: 0.95, tail2: 0.2, sway: 0.1, turn: -0.12 } },
       ];
       for (const hd of herd) {
-        const hz = bronzeHorse(bronzeMat(), hd.pose);
-        hz.scale.setScalar(1.5);
-        hz.position.set(hd.at[0], 0, hd.at[1]); hz.rotation.y = hd.rot;
-        groundOn(hz, 0.82);
+        const hz = bronzeHorse(bz, hd.pose, 1.5);
+        hz.position.set(hd.at[0], 0.81, hd.at[1]); hz.rotation.y = hd.rot;
         g.add(hz);
       }
       this.group.add(g);
@@ -1537,10 +1493,9 @@ export class Landmarks {
       const inlay = mesh(new THREE.RingGeometry(3.0, 3.4, 48).rotateX(-Math.PI / 2), '#8e2433', false, 0.8);
       inlay.position.y = 0.35; g.add(inlay);
       // hedge ring with four openings
-      const hedgeMat = stdMat('#33502a', 0.95, 0);
       const segs = [];
       for (let a = 0; a < Math.PI * 2; a += 0.11) { const m4 = a % (Math.PI / 2); if (m4 < 0.28 || m4 > Math.PI / 2 - 0.28) continue; segs.push(a); }
-      const hedge = new THREE.InstancedMesh(new THREE.BoxGeometry(0.95, 0.95, 0.9), hedgeMat, segs.length);
+      const hedge = new THREE.InstancedMesh(new THREE.BoxGeometry(0.95, 0.95, 0.98, 4, 4, 4), hedgeMaterial(), segs.length);
       const m = new THREE.Matrix4(), q = new THREE.Quaternion(), S = new THREE.Vector3(1, 1, 1);
       segs.forEach((a, i) => { q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), -a); m.compose(new THREE.Vector3(Math.cos(a) * 8.3, 0.45, Math.sin(a) * 8.3), q, S); hedge.setMatrixAt(i, m); });
       hedge.castShadow = hedge.receiveShadow = true;
@@ -1555,10 +1510,7 @@ export class Landmarks {
       const plaque = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.6), new THREE.MeshStandardMaterial({ map: plaqueTexture(['DOAK WALKER', 'SMU 1945 · 1947–49', 'HEISMAN TROPHY 1948']), metalness: 0.7, roughness: 0.4 }));
       plaque.position.set(0, 0.34 + 0.95, 0.861);
       g.add(ped, pcap, pbase, plaque);
-      const fig = bronzeRunner(bronzeMat());
-      fig.scale.setScalar(1.25);
-      groundOn(fig, 0.34 + 1.88);
-      g.add(fig);
+      const fig = runner(F.bronze()); fig.scale.setScalar(1.25); fig.position.y = 0.34 + 1.875; g.add(fig);
       g.rotation.y = Math.atan2(191 - x, 852 - z); // charging toward the stadium
       this.group.add(g);
       W.addCircleCollider(x, z, 1.3, y + 4.6);
@@ -1643,18 +1595,10 @@ export class Landmarks {
     label.position.set(0, 0.86, 0.63);
     g.add(pave, ring, base, slab, label);
     // the sleeping pony: legs folded under, head laid down on the slab
-    const m = bronzeMat(), pony = new THREE.Group();
-    const add = (geo, px, py, pz) => { const o = new THREE.Mesh(geo, m); o.position.set(px, py, pz); o.castShadow = true; pony.add(o); return o; };
-    add(new THREE.CapsuleGeometry(0.3, 0.6, 6, 14).rotateZ(Math.PI / 2), 0, 0.3, 0).scale.set(1, 0.95, 1.05);
-    add(new THREE.SphereGeometry(0.33, 14, 10), -0.42, 0.33, 0).scale.set(1, 0.95, 1.05); // quarters
-    add(new THREE.SphereGeometry(0.3, 14, 10), 0.4, 0.3, 0); // chest
-    const neck = add(new THREE.CylinderGeometry(0.13, 0.22, 0.6, 12), 0.68, 0.32, 0.12); neck.rotation.z = -1.05; neck.rotation.x = 0.3;
-    const head = add(new THREE.CylinderGeometry(0.08, 0.13, 0.45, 12), 1.02, 0.12, 0.3); head.rotation.z = -1.45; head.rotation.y = -0.45;
-    add(new THREE.SphereGeometry(0.1, 10, 8), 1.2, 0.1, 0.4);
-    for (const sd of [-1, 1]) { const ear = add(new THREE.ConeGeometry(0.04, 0.12, 6), 0.84, 0.25, 0.22 + sd * 0.07); ear.rotation.z = -0.9; }
-    for (const [lx, lz, ry] of [[0.3, 0.28, 0.2], [0.45, 0.25, -0.3], [-0.4, 0.3, 0.1], [-0.35, -0.28, -0.2]]) { const leg = add(new THREE.CapsuleGeometry(0.06, 0.38, 4, 8).rotateZ(Math.PI / 2), lx, 0.07, lz); leg.rotation.y = ry; }
-    const tail = add(new THREE.CapsuleGeometry(0.05, 0.4, 4, 8), -0.75, 0.12, -0.18); tail.rotation.set(0.6, 0, 1.2);
-    pony.position.y = 1.08; pony.scale.setScalar(0.95);
+    const h = makeHorse('pony', F.bronze());
+    poseHorse(h, { neck: 1.25, neck2: 0.30, head: -0.25, turn: 0.30, fl: [-1.15, 2.55, 0.5], fr: [-0.95, 2.45, 0.5], hl: [-1.0, 1.75, -1.75, 0.3], hr: [-1.1, 1.75, -1.75, 0.3], tail: -0.25, tail2: -0.5, sway: 0.5 });
+    const pony = new THREE.Mesh(freeze(h), h.userData.mesh.material); pony.castShadow = pony.receiveShadow = true;
+    pony.rotation.y = Math.PI / 2; pony.position.set(-0.05, 1.05, 0); pony.scale.setScalar(0.92);
     g.add(pony);
     this.group.add(g);
     this.world.addCircleCollider(x, z, 1.5, y + 1.6);
@@ -1795,6 +1739,13 @@ export class Landmarks {
     this.plazaPlanters();
     this.commonsGrasses();
     this.entranceMyrtles();
+    this.buildForest();
+  }
+  buildForest() {
+    this.forest = new Forest(this.treeList.concat(this.myrtles || []));
+    this.group.add(this.forest.group);
+    this.treeMats = [this.forest.leafMat, this.forest.farMat].map((m) => [m, m.color.clone()]);
+    if (this.season) this.setSeason(this.season);
   }
 
   /** Shared placement tests for planting: on a walk or road, on paving, near an entrance, on a raised patch. */
@@ -1853,30 +1804,11 @@ export class Landmarks {
       }
     }
     if (!spots.length) return;
-    const geo = new THREE.BoxGeometry(0.95, 1, 1.45, 2, 2, 3);
-    { // soften: round the top edges and bulge the faces like clipped boxwood
-      const p = geo.attributes.position, v = new THREE.Vector3();
-      for (let i = 0; i < p.count; i++) {
-        v.fromBufferAttribute(p, i);
-        const top = v.y > 0.4, side = Math.abs(v.x) > 0.4;
-        if (top && side) { v.x *= 0.82; v.y -= 0.08; }
-        if (!top) v.x *= 1.0 + 0.04 * (0.5 - Math.abs(v.y));
-        p.setXYZ(i, v.x, v.y + 0.5, v.z);
-      }
-      geo.computeVertexNormals();
-    }
-    const mat = new THREE.MeshStandardMaterial({ color: '#ffffff', map: hedgeTexture(), roughness: 0.95, metalness: 0 });
-    const hedges = new THREE.InstancedMesh(geo, mat, spots.length);
-    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), S = new THREE.Vector3(), P = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), col = new THREE.Color();
-    spots.forEach(([x, y, z, ry], i) => {
-      q.setFromAxisAngle(up, ry);
-      S.set(1 + (R() - 0.5) * 0.1, 0.85 + R() * 0.2, 1);
-      P.set(x, y - 0.05, z);
-      m4.compose(P, q, S); hedges.setMatrixAt(i, m4);
-      col.setHSL(0.28 + (R() - 0.5) * 0.04, 0.22, 0.82 + (R() - 0.5) * 0.12); hedges.setColorAt(i, col);
-    });
-    hedges.castShadow = hedges.receiveShadow = true;
-    this.group.add(hedges);
+    const q = new THREE.Quaternion(), S = new THREE.Vector3(1, 1, 1), P = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+    hedgeRow(this.group, spots.map(([x, y, z, ry]) => {
+      const v = 0.92 + R() * 0.16;
+      return { m: new THREE.Matrix4().compose(P.set(x, y - 0.05, z), q.setFromAxisAngle(up, ry), S), c: new THREE.Color(v, v, v) };
+    }), 0.92, 0.92, 1.36);
     this.hedgeCount = spots.length;
   }
 
@@ -1884,10 +1816,8 @@ export class Landmarks {
   plazaPlanters() {
     const W = this.world, R = rng(2023), { onWalk, nearDoor, flat } = this.siteTests();
     const T = W.data.trees, stride = W.data.treeFormat === 'x,z,r,h' ? 4 : 3;
-    const stone = stdMat('#e4d9bf', 0.86), coping = stdMat('#efe7d4', 0.8), soil = stdMat('#3b2a1e', 1);
-    const shrubMat = new THREE.MeshStandardMaterial({ color: '#ffffff', map: hedgeTexture(), roughness: 0.95 });
-    const flowerCols = ['#e0457b', '#f2f0ea', '#8d5bc4', '#e8633a'];
-    const cards = leafCardGeo(), tex = leafClusterTexture();
+    const stone = stdMat('#e4d9bf', 0.86), coping = stdMat('#efe7d4', 0.8), soil = mulchMaterial();
+    const flowerCols = ['#c23a68', '#f0ece4', '#8a4a9c', '#c4482c'];
     const placed = [];
     for (const pz of W.brickPlazas()) {
       if (pz.area < 250) continue;
@@ -1929,15 +1859,9 @@ export class Landmarks {
         for (const sx of [-1, 1]) add(new THREE.BoxGeometry(0.42, 0.07, D - 0.68), coping, sx * (L / 2 - 0.17), H + 0.035, 0);
         add(new THREE.BoxGeometry(L - 0.6, 0.06, D - 0.6), soil, 0, H - 0.1, 0);
         // clipped boxwood balls at the ends, a crape-myrtle-pink or seasonal flower mass between
-        for (const sx of [-1, 1]) { const b = add(new THREE.IcosahedronGeometry(0.55, 1), shrubMat, sx * (L / 2 - 0.85), H + 0.3, 0); b.scale.set(1, 0.85, 1); }
-        const fm = foliage(new THREE.MeshStandardMaterial({ color: flowerCols[Math.floor(R() * flowerCols.length)], roughness: 0.8, vertexColors: true, map: tex, alphaTest: 0.42, alphaToCoverage: true }));
-        const leaf = stdMat('#3f6a2c', 0.9);
-        const span = L - 3.2;
-        for (let k = 0, m = Math.max(1, Math.round(span / 1.1)); k < m; k++) {
-          const px = -span / 2 + (k + 0.5) * (span / m);
-          const base = add(new THREE.IcosahedronGeometry(0.42, 1), leaf, px, H - 0.02, 0); base.scale.set(1.3, 0.5, 1.6);
-          const f = add(cards, fm, px, H + 0.18, 0); f.scale.set(0.6, 0.28, 0.72); f.rotation.y = R() * 6.28;
-        }
+        for (const sx of [-1, 1]) { const b = boxwoodBall(0.56); b.position.set(sx * (L / 2 - 0.85), H - 0.1, 0); g.add(b); }
+        const tint = flowerCols[Math.floor(R() * flowerCols.length)], span = L - 3.0, cy = Math.cos(g.rotation.y), sy = Math.sin(g.rotation.y);
+        for (let a = -span / 2; a <= span / 2; a += 0.21) for (let b = -D / 2 + 0.45; b <= D / 2 - 0.45; b += 0.2) { const u = a + (R() - 0.5) * 0.09, v = b + (R() - 0.5) * 0.09; (this.plants ||= []).push([x + u * cy + v * sy, y + H - 0.07, z - u * sy + v * cy, tint]); }
         this.group.add(g);
         const c = Math.cos(g.rotation.y), sn = Math.sin(g.rotation.y);
         const corner = (a, b) => [x + a * c + b * sn, z - a * sn + b * c];
@@ -1945,6 +1869,7 @@ export class Landmarks {
       }
     }
     this.planterCount = placed.length;
+    if (this.plants?.length) flowers(this.group, this.plants);
   }
 
   // ---------- ornamental grass beds in front of the Residential Commons ----------
@@ -2033,29 +1958,7 @@ export class Landmarks {
       }
     }
     if (!spots.length) return;
-    // instanced version of the Dallas Hall myrtles: five fanning trunks, a dark leaf core, a pink bloom shell
-    const trunks = [];
-    for (let k = 0; k < 5; k++) {
-      const a = (k / 5) * Math.PI * 2 + 0.3, lean = 0.22 + (k % 2) * 0.1, L = 3.4 + (k % 3) * 0.3;
-      const t = new THREE.CylinderGeometry(0.05, 0.085, L, 6);
-      t.rotateX(Math.sin(a) * lean); t.rotateZ(-Math.cos(a) * lean);
-      t.translate(Math.cos(a) * Math.sin(lean) * L / 2, Math.cos(lean) * L / 2, Math.sin(a) * Math.sin(lean) * L / 2);
-      trunks.push(t);
-    }
-    const trunkGeo = mergeGeometries(trunks);
-    const inner = new THREE.IcosahedronGeometry(1, 1); inner.scale(1.9, 1.15, 1.9); inner.translate(0, 3.9, 0);
-    const bloomGeo = leafCardGeo().clone(); bloomGeo.scale(2.25, 1.6, 2.25); bloomGeo.translate(0, 4.0, 0);
-    const bloomMat = foliage(new THREE.MeshStandardMaterial({ color: '#f27aa8', emissive: '#3a0b1c', roughness: 0.75, vertexColors: true, map: leafClusterTexture(), alphaTest: 0.42, alphaToCoverage: true }));
-    const parts = [new THREE.InstancedMesh(trunkGeo, stdMat('#b79d7e', 0.7), spots.length), new THREE.InstancedMesh(inner, stdMat('#3f5f2e', 0.9), spots.length), new THREE.InstancedMesh(bloomGeo, bloomMat, spots.length)];
-    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), S = new THREE.Vector3(), Pv = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
-    spots.forEach(([x, y, z], i) => {
-      q.setFromAxisAngle(up, R() * 6.28);
-      const s = 0.85 + R() * 0.3;
-      S.set(s, s, s); Pv.set(x, y, z); m4.compose(Pv, q, S);
-      for (const p of parts) p.setMatrixAt(i, m4);
-      W.addCircleCollider(x, z, 0.4, y + 3);
-    });
-    for (const p of parts) { p.castShadow = true; p.receiveShadow = true; this.group.add(p); }
+    for (const [x, , z] of spots) this.myrtle(x, z, 0.82 + R() * 0.3, R);
     this.myrtleCount = spots.length;
   }
 
@@ -2081,15 +1984,12 @@ export class Landmarks {
       if (h >= 9.5) this.treeAnchors.push([x, y + h - 0.6, z]);
       return { x, y, z, r: crownR, h, yaw: R() * Math.PI * 2, color: new THREE.Color(v * (1 + warm), v, v * (1 - warm)) };
     });
-    this.forest = new Forest(trees);
-    this.group.add(this.forest.group);
-    this.treeMats = [this.forest.leafMat, this.forest.farMat].map((m) => [m, m.color.clone()]);
-    if (this.season) this.setSeason(this.season);
+    this.treeList = trees;
     this.treeCount = list.length;
   }
 
   /** Full trees nearby, impostors baked from them beyond. */
-  updateTreeLOD(cam, t = 0) { this.forest?.update(cam, t); }
+  updateTreeLOD(cam, t = 0) { this.forest?.update(cam, t); updatePlanting(cam); }
 
   lamps() {
     const w = this.world, R = rng(8);
@@ -2110,22 +2010,19 @@ export class Landmarks {
       }
     }
     // SMU's standard campus lamp: verdigris-green post, banner arm, hexagonal frosted lantern with a finial
-    const baseG = new THREE.CylinderGeometry(0.14, 0.2, 0.7, 8); baseG.translate(0, 0.35, 0);
-    const shaftG = new THREE.CylinderGeometry(0.065, 0.1, 3.6, 8); shaftG.translate(0, 2.3, 0);
-    const crossG = new THREE.BoxGeometry(0.55, 0.06, 0.06); crossG.translate(0, 3.55, 0);
-    const capG = new THREE.ConeGeometry(0.32, 0.28, 6); capG.translate(0, 4.65, 0);
-    const finG = new THREE.SphereGeometry(0.06, 8, 6); finG.translate(0, 4.86, 0);
-    const finStemG = new THREE.CylinderGeometry(0.02, 0.03, 0.14, 6); finStemG.translate(0, 4.78, 0);
-    const poleGeo = mergeGeometries([baseG, shaftG, crossG, capG, finStemG, finG]);
-    const headGeo = new THREE.CylinderGeometry(0.24, 0.18, 0.48, 6); headGeo.translate(0, 4.3, 0);
-    const ironMat = stdMat('#2f4a3f', 0.55, 0.35);
+    const [poleGeo, headGeo] = F.lampGeometry();
+    const ironMat = F.metal('#24382f', { rough: 0.5, metalness: 0.35 });
     const poles = new THREE.InstancedMesh(poleGeo, ironMat, spots.length);
     this.lampMat = new THREE.MeshStandardMaterial({ color: '#f4f2ea', roughness: 0.55, emissive: '#ffcf78', emissiveIntensity: 0 }); // frosted panels
     const heads = new THREE.InstancedMesh(headGeo, this.lampMat, spots.length);
     // SMU crimson & royal blue banners on every 2nd campus lamp post
     const bannerSpots = spots.filter((_, i) => i % 2 === 0);
-    const bannerGeo = new THREE.PlaneGeometry(0.46, 1.05); bannerGeo.translate(0.34, 3.0, 0);
-    const bannerMat = new THREE.MeshStandardMaterial({ color: '#ffffff', map: bannerTexture(), roughness: 0.85, side: THREE.DoubleSide });
+    const bannerGeo = F.bannerGeometry();
+    const bannerMat = new THREE.MeshStandardMaterial({ color: '#ffffff', map: F.bannerArt(), roughness: 0.82, side: THREE.DoubleSide });
+    bannerMat.onBeforeCompile = (sh) => { // instance colour carries which half of the artwork to use; both faces read left to right
+      sh.vertexShader = sh.vertexShader.replace('#include <uv_vertex>', 'vMapUv = vec2((uv.x + instanceColor.r) * .5, uv.y);').replace('#include <color_vertex>', 'vColor = vec3(1.);');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', 'vec2 bu = vMapUv; if (!gl_FrontFacing) { float h = floor(bu.x * 2.); bu.x = (h + 1. - fract(bu.x * 2.)) * .5; } diffuseColor *= texture2D(map, bu);');
+    };
     const banners = new THREE.InstancedMesh(bannerGeo, bannerMat, bannerSpots.length);
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), eu = new THREE.Euler(), sc = new THREE.Vector3(1, 1, 1), pos = new THREE.Vector3();
     spots.forEach(([x, z, ang], i) => {
@@ -2135,7 +2032,7 @@ export class Landmarks {
       poles.setMatrixAt(i, m4); heads.setMatrixAt(i, m4);
       w.addCircleCollider(x, z, 0.18, ly + 4.6);
     });
-    const red = new THREE.Color('#c8102e'), blue = new THREE.Color('#354ca1');
+    const red = new THREE.Color(0, 0, 0), blue = new THREE.Color(1, 1, 1);
     bannerSpots.forEach(([x, z, ang], i) => {
       const ly = terrainHeight(x, z);
       eu.set(0, ang, 0); q.setFromEuler(eu); pos.set(x, ly, z);
@@ -2170,16 +2067,9 @@ export class Landmarks {
       }
     }
     if (!spots.length) return;
-    const seat = new THREE.BoxGeometry(1.65, 0.08, 0.48); seat.translate(0, 0.46, 0);
-    const back = new THREE.BoxGeometry(1.65, 0.42, 0.07); back.rotateX(-0.18); back.translate(0, 0.72, -0.22);
-    const woodGeo = mergeGeometries([seat, back]);
-    const legL = new THREE.BoxGeometry(0.08, 0.46, 0.46); legL.translate(-0.7, 0.23, 0);
-    const legR = new THREE.BoxGeometry(0.08, 0.46, 0.46); legR.translate(0.7, 0.23, 0);
-    const armL = new THREE.BoxGeometry(0.07, 0.06, 0.48); armL.translate(-0.72, 0.64, 0);
-    const armR = new THREE.BoxGeometry(0.07, 0.06, 0.48); armR.translate(0.72, 0.64, 0);
-    const ironGeo = mergeGeometries([legL, legR, armL, armR]);
-    const wood = new THREE.InstancedMesh(woodGeo, stdMat('#6b442a', 0.86, 0.04), spots.length);
-    const iron = new THREE.InstancedMesh(ironGeo, stdMat('#1f2329', 0.45, 0.65), spots.length);
+    const [woodGeo, ironGeo] = F.benchGeometry();
+    const wood = new THREE.InstancedMesh(woodGeo, F.wood('#8a5836'), spots.length);
+    const iron = new THREE.InstancedMesh(ironGeo, F.metal('#1b1d20', { rough: 0.45, metalness: 0.5 }), spots.length);
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), eu = new THREE.Euler(), sc = new THREE.Vector3(1, 1, 1), pos = new THREE.Vector3();
     spots.forEach(([x, z, ang], i) => {
       const y = terrainHeight(x, z);
@@ -2450,100 +2340,34 @@ function archGeo(w, h, d) {
   return new THREE.ExtrudeGeometry(sh, { depth: d, bevelEnabled: false, curveSegments: 10 });
 }
 
-function bronzeMat() {
-  return stdMat('#86643f', 0.4, 0.6);
+/** Pose a clothed body and cast it in bronze. T: bone rotations as in people.js. */
+function figure(material, T, extra) {
+  const p = makePerson({ suit: 'student', shirt: '#4a4a4a', pants: '#1d1f24', skin: '#f3d2b8', hair: '#4a3020', hairStyle: 'buzz', hat: 'none' }), u = p.userData;
+  u.body.scale.setScalar(1); for (const n in T) u[n].rotation.set(T[n][0], T[n][1] || 0, T[n][2] || 0);
+  if (extra) extra(u);
+  const m = new THREE.Mesh(freeze(p, (k) => k < 4.5), material); m.castShadow = m.receiveShadow = true; disposePerson(p);
+  return m;
 }
 
-/** Sit an object so its lowest point rests at local height y (within its current parent frame). */
-function groundOn(o, y) {
-  o.position.y = 0;
-  o.updateMatrix(); o.updateMatrixWorld(true);
-  const bx = new THREE.Box3();
-  if (o.userData.hooves?.length) {
-    const inv = new THREE.Matrix4().copy(o.matrixWorld).invert().premultiply(o.matrix);
-    for (const h of o.userData.hooves) bx.union(new THREE.Box3().setFromObject(h).applyMatrix4(inv));
-  } else {
-    const inv = new THREE.Matrix4().copy(o.matrixWorld).invert().premultiply(o.matrix);
-    bx.setFromObject(o).applyMatrix4(inv);
-  }
-  o.position.y = y - bx.min.y;
-}
-
-/** Smooth bronze horse, life size (~1.6 m at the withers), facing +z, origin on the ground under the barrel.
- *  pose: legs as [upper, lower] swing angles (negative = reaching forward), neck/head tilt from vertical, body pitch. */
-function bronzeHorse(m, pose = {}) {
-  const P = { lift: 0, pitch: 0, neck: 0.75, head: 1.6, fl: [0, 0], fr: [0, 0], hl: [0, 0], hr: [0, 0], tail: 0.6, ...pose };
-  const g = new THREE.Group(), hooves = [];
-  const body = new THREE.Group(); body.position.y = 1.32 + P.lift; body.rotation.x = P.pitch; g.add(body);
-  const add = (geo, parent, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; parent.add(o); return o; };
-  // barrel, deep chest, high rounded quarters, withers
-  add(new THREE.CapsuleGeometry(0.37, 0.9, 6, 18).rotateX(Math.PI / 2), body, 0, -0.02, 0).scale.set(0.9, 1.12, 1);
-  add(new THREE.SphereGeometry(0.43, 18, 14), body, 0, 0.0, 0.52).scale.set(0.86, 1.1, 1.0);
-  add(new THREE.SphereGeometry(0.45, 18, 14), body, 0, 0.06, -0.5).scale.set(0.9, 1.0, 1.05);
-  add(new THREE.SphereGeometry(0.3, 12, 10), body, 0, 0.26, 0.42).scale.set(0.7, 0.8, 1.4); // withers
-  // neck + head + mane + ears
-  const neck = new THREE.Group(); neck.position.set(0, 0.16, 0.7); neck.rotation.x = P.neck; body.add(neck);
-  add(new THREE.CylinderGeometry(0.2, 0.38, 1.02, 16).translate(0, 0.45, 0), neck, 0, 0, 0).scale.set(0.72, 1, 1.22);
-  add(new THREE.BoxGeometry(0.07, 1.0, 0.2).translate(0, 0.5, 0), neck, 0, 0.02, -0.24).rotation.x = -0.14; // mane
-  const head = new THREE.Group(); head.position.set(0, 0.94, 0.0); head.rotation.x = P.head; neck.add(head);
-  add(new THREE.SphereGeometry(0.19, 14, 10), head, 0, 0.06, -0.02).scale.set(0.75, 1, 1.15); // jowl
-  add(new THREE.CylinderGeometry(0.1, 0.16, 0.6, 14).translate(0, 0.32, 0), head, 0, 0, 0.03).scale.set(0.8, 1, 1.2);
-  add(new THREE.SphereGeometry(0.12, 12, 8), head, 0, 0.64, 0.03).scale.set(0.85, 0.9, 1.2); // muzzle
-  for (const sd of [-1, 1]) { const ear = add(new THREE.ConeGeometry(0.045, 0.18, 6), head, sd * 0.07, -0.06, -0.12); ear.rotation.x = -P.neck - P.head + 0.3; }
-  // legs: hip -> knee/hock -> fetlock -> hoof
-  const leg = (x, y, z, [u, l], hind) => {
-    const hip = new THREE.Group(); hip.position.set(x, y, z); hip.rotation.x = u; body.add(hip);
-    if (hind) add(new THREE.SphereGeometry(0.24, 12, 10), hip, 0, -0.05, 0).scale.set(0.75, 1.2, 1); // thigh mass
-    add(new THREE.CylinderGeometry(hind ? 0.1 : 0.09, hind ? 0.2 : 0.15, 0.6, 12).translate(0, -0.3, 0), hip, 0, 0, 0).scale.set(0.8, 1, 1.15);
-    const knee = new THREE.Group(); knee.position.y = -0.57; knee.rotation.x = l; hip.add(knee);
-    add(new THREE.SphereGeometry(0.085, 8, 6), knee, 0, 0, 0);
-    add(new THREE.CylinderGeometry(0.055, 0.07, 0.5, 8).translate(0, -0.25, 0), knee, 0, 0, 0);
-    add(new THREE.SphereGeometry(0.075, 8, 6), knee, 0, -0.5, 0.01);
-    hooves.push(add(new THREE.CylinderGeometry(0.07, 0.085, 0.12, 10), knee, 0, -0.59, 0.025));
-  };
-  leg(-0.17, -0.12, 0.62, P.fl, false); leg(0.17, -0.12, 0.62, P.fr, false);
-  leg(-0.19, 0.0, -0.62, P.hl, true); leg(0.19, 0.0, -0.62, P.hr, true);
-  // tail: set high, flowing back and flaring out
-  const tail = new THREE.Group(); tail.position.set(0, 0.3, -1.0); tail.rotation.x = P.tail; body.add(tail);
-  add(new THREE.CylinderGeometry(0.07, 0.11, 0.35, 8).translate(0, -0.17, 0), tail, 0, 0, 0);
-  const sw = add(new THREE.CylinderGeometry(0.1, 0.2, 0.75, 10).translate(0, -0.37, 0), tail, 0, -0.3, 0);
-  sw.scale.set(0.55, 1, 1.25); sw.rotation.x = 0.35;
-  g.userData = { body, hooves };
-  return g;
-}
-
-/** Bronze running back mid-stride: ball tucked under the right arm, left arm stiff-arming. ~1.8 m tall, facing +z. */
-function bronzeRunner(m) {
-  const g = new THREE.Group(), feet = [];
-  const add = (geo, parent, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; parent.add(o); return o; };
-  const hips = new THREE.Group(); hips.position.y = 1.0; g.add(hips);
-  add(new THREE.SphereGeometry(0.17, 12, 10), hips, 0, 0, 0).scale.set(1.15, 0.8, 0.85);
-  const torso = new THREE.Group(); torso.rotation.x = 0.32; hips.add(torso);
-  add(new THREE.CapsuleGeometry(0.15, 0.32, 4, 12), torso, 0, 0.3, 0).scale.set(1.2, 1, 0.85);
-  add(new THREE.BoxGeometry(0.58, 0.14, 0.34), torso, 0, 0.55, 0).geometry.translate(0, 0, 0); // shoulder pads
-  add(new THREE.SphereGeometry(0.13, 14, 10), torso, 0, 0.73, 0.04).scale.set(0.95, 1.05, 1.08); // helmet
-  add(new THREE.TorusGeometry(0.1, 0.014, 4, 12, Math.PI), torso, 0, 0.67, 0.12).rotation.set(0.2, 0, Math.PI); // face mask
-  const limb = (parent, x, y, z, rx, rz, len, r1, r2) => {
-    const j = new THREE.Group(); j.position.set(x, y, z); j.rotation.set(rx, 0, rz); parent.add(j);
-    add(new THREE.CylinderGeometry(r2, r1, len, 10).translate(0, -len / 2, 0), j, 0, 0, 0);
-    const end = new THREE.Group(); end.position.y = -len; j.add(end); return end;
-  };
-  // right arm cradles the ball against the ribs
-  const rElbow = limb(torso, 0.3, 0.52, 0, 0.35, 0.18, 0.3, 0.065, 0.05);
-  const rHand = limb(rElbow, 0, 0, 0, -1.7, -0.25, 0.28, 0.05, 0.042);
-  add(new THREE.SphereGeometry(0.1, 12, 8), rHand, 0, 0.06, -0.02).scale.set(0.8, 0.8, 1.5); // football
-  // left arm stiff-arms forward
-  const lElbow = limb(torso, -0.3, 0.52, 0, -1.25, -0.25, 0.3, 0.065, 0.05);
-  const lHand = limb(lElbow, 0, 0, 0, -0.25, 0, 0.28, 0.05, 0.042);
-  add(new THREE.SphereGeometry(0.05, 8, 6), lHand, 0, 0, 0).scale.set(1, 0.6, 1.3);
-  // legs: right knee driving up, left leg pushing off behind
-  const rKnee = limb(hips, 0.11, -0.05, 0, -1.2, 0, 0.46, 0.1, 0.075);
-  const rFoot = limb(rKnee, 0, 0, 0, 1.45, 0, 0.45, 0.07, 0.05);
-  add(new THREE.BoxGeometry(0.1, 0.07, 0.26), rFoot, 0, -0.02, 0.06);
-  const lKnee = limb(hips, -0.11, -0.05, 0, 0.55, 0, 0.46, 0.1, 0.075);
-  const lFoot = limb(lKnee, 0, 0, 0, 0.55, 0, 0.45, 0.07, 0.05);
-  feet.push(add(new THREE.BoxGeometry(0.1, 0.07, 0.26), lFoot, 0, -0.02, 0.06));
-  g.userData = { hooves: feet };
+/** Running back mid-stride: ball tucked under the right arm, left arm fending off. ~1.8 m tall, facing +z. */
+function runner(material) {
+  const g = new THREE.Group(), pts = {}, J = {};
+  const body = figure(material, { hips: [0.10], spine: [0.30], neck: [-0.18], head: [-0.12], armR: [0.42, 0, 0.30], foreR: [-1.95, 0, -0.35], handR: [-0.3, 0, -0.2], armL: [-1.35, 0, -0.28], foreL: [-0.28], handL: [0.75], legR: [-1.35, 0, 0.04], shinR: [1.55], footR: [0.25], legL: [0.52, 0, -0.03], shinL: [0.42], footL: [0.75] },
+    (u) => { u.body.updateMatrixWorld(true); for (const n of ['head', 'handR', 'foreR', 'armL', 'armR', 'footL']) pts[n] = u[n].getWorldPosition(new THREE.Vector3()); J.q = u.head.getWorldQuaternion(new THREE.Quaternion()); J.f = u.footL.getWorldQuaternion(new THREE.Quaternion()); });
+  g.add(body);
+  // figure() stands the casting on y = 0, so follow its shift: the push-off toe is the lowest point
+  const add = (geo) => { const o = new THREE.Mesh(geo, material); o.castShadow = o.receiveShadow = true; g.add(o); return o; };
+  body.geometry.computeBoundingBox(); const top = body.geometry.boundingBox.max.y, P = body.geometry.attributes.position; let hx = 0, hz = 0, c = 0;
+  for (let i = 0; i < P.count; i++) if (P.getY(i) > top - 0.16) { hx += P.getX(i); hz += P.getZ(i); c++; }
+  hx /= c; hz /= c;
+  const helmet = new THREE.Group(); helmet.position.set(hx, top - 0.105, hz + 0.005); helmet.quaternion.copy(J.q); g.add(helmet);
+  const part = (geo) => { const o = new THREE.Mesh(geo, material); o.castShadow = true; helmet.add(o); };
+  part(new THREE.SphereGeometry(1, 36, 24, Math.PI * 0.5 + 0.95, Math.PI * 2 - 1.9, 0, Math.PI * 0.66).scale(0.112, 0.128, 0.135)); part(new THREE.SphereGeometry(1, 36, 16, 0, Math.PI * 2, 0, Math.PI * 0.40).scale(0.113, 0.129, 0.136));
+  for (const [y, r] of [[-0.055, 0.128], [-0.092, 0.122]]) part(F.rod([[-0.100, y + 0.02, 0.03], [-0.072, y, r - 0.018], [0, y, r + 0.018], [0.072, y, r - 0.018], [0.100, y + 0.02, 0.03]], 0.0065, 20, 8));
+  part(F.rod([[0, 0.03, 0.137], [0, -0.03, 0.150], [0, -0.092, 0.140]], 0.0065, 10, 8));
+  const dy = (top - 0.105) - (pts.head.y + 0.085), h = pts.handR.clone().lerp(pts.foreR, 0.45); // football in the crook of the arm
+  const ball = new THREE.SphereGeometry(1, 28, 18), q = ball.attributes.position; for (let i = 0; i < q.count; i++) { const z = q.getZ(i), w = Math.pow(Math.max(0, 1 - z * z), 0.18); q.setXYZ(i, q.getX(i) * 0.086 * w, q.getY(i) * 0.086 * w, z * 0.150); } ball.computeVertexNormals();
+  const b = add(ball); b.position.set(h.x - 0.055, h.y + dy + 0.03, h.z + 0.02); b.rotation.x = 0.35;
   return g;
 }
 
