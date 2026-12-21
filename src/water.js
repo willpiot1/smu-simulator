@@ -9,7 +9,7 @@ export const waterUniforms = { uTime: { value: 0 }, uSun: { value: new THREE.Col
  * Still or disturbed water over a visible floor. Fountain pools: centre (x, z), radius r; jets land at radius `land`.
  * Reflection comes from the sky environment through an animated surface normal; the floor is refracted beneath.
  */
-export function waterMaterial({ x = 0, z = 0, r = 0, land = 0, deep = 0.5 } = {}) {
+export function waterMaterial({ x = 0, z = 0, r = 0, land = 0, deep = 0.5, swim = false } = {}) {
   const m = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.04, metalness: 0 });
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, waterUniforms, { uC: { value: new THREE.Vector4(x, z, r, land) }, tS: { value: scan('concreteD') } });
@@ -26,14 +26,14 @@ float wh(vec2 p){ float t = uTime; float h = vnoise(p * 1.7 + vec2(t * .35, t * 
         vec3 V = normalize(cameraPosition - vQP); vec3 rf = refract(-V, wN, .75); vec2 fp = p + rf.xz / max(-rf.y, .2) * ${deep.toFixed(2)};
         vec3 s = texture2D(tS, fp * .5).rgb / .30; vec2 tl = abs(fract(fp / .3) - .5); float gr = smoothstep(.46, .49, max(tl.x, tl.y)) * clamp(1.6 - dd * .05, 0., 1.);
         float ca = pow(1. - abs(vnoise(fp * 3.1 + uTime * .5) - vnoise(fp * 3.3 - uTime * .43)), 9.); // caustic net
-        vec3 fl = vec3(.115, .205, .205) * s * (1. - .35 * gr) * (.80 + .55 * ca); fl = mix(fl, vec3(.018, .050, .048), ${r > 0 ? '.22' : '.72'});
+        vec3 fl = vec3(.115, .205, .205) * s * (1. - .35 * gr) * (.80 + .55 * ca); fl = mix(fl, vec3(.018, .050, .048), ${r > 0 ? '.22' : swim ? '.0' : '.72'});${swim ? ' fl *= vec3(1.25, 1.75, 1.95);' : ''}
         ${r > 0 ? `float l = length(p - uC.xy); float n = vnoise(p * 11. + uTime * 1.6) * .6 + vnoise(p * 23. - uTime * 2.1) * .4;
         foam = smoothstep(.46, .78, n) * (.75 * exp(-pow((l - uC.w) * 2.6, 2.)) + .95 * exp(-pow(l * 1.25, 2.)));` : ''}
         diffuseColor.rgb = mix(fl, vec3(.78, .82, .82), clamp(foam, 0., 1.)); }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(.05, .7, clamp(foam * 1.5, 0., 1.));')
       .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(wN, 0.)).xyz);');
   };
-  m.customProgramCacheKey = () => 'water' + (r > 0) + deep;
+  m.customProgramCacheKey = () => 'water' + (r > 0) + deep + swim;
   return m;
 }
 

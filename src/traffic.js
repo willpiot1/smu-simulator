@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { BODIES, carGeometry, paintMaterial } from './cars.js';
 import { terrainHeight } from './terrain.js';
 import DATA from './data/traffic.json';
 
@@ -29,12 +29,7 @@ const PAINT = [['#f1f1ee', 23], ['#141518', 20], ['#5b5f64', 16], ['#b3b7bb', 13
   ['#2e4636', 2], ['#7b6a52', 3], ['#cfc8b6', 3], ['#3b6fa8', 2], ['#8c8f93', 2]].map(([c, w]) => [new THREE.Color(c), w]);
 const PAINT_W = PAINT.reduce((a, p) => a + p[1], 0);
 
-const TYPES = [
-  { share: 0.35, L: 4.75, W: 1.84, body: [0.3, 0.98], cab: [0.98, 1.44], cabLen: 2.6, cabZ: -0.2, rakeF: 0.66, rakeR: 0.52, wheelR: 0.33, wb: 2.82 },
-  { share: 0.34, L: 4.85, W: 1.95, body: [0.4, 1.12], cab: [1.12, 1.8], cabLen: 3.15, cabZ: -0.38, rakeF: 0.5, rakeR: 0.14, wheelR: 0.38, wb: 2.9 },
-  { share: 0.17, L: 5.8, W: 2.02, body: [0.5, 1.24], cab: [1.24, 1.95], cabLen: 1.9, cabZ: 0.55, rakeF: 0.38, rakeR: 0.04, wheelR: 0.41, wb: 3.6, bed: true },
-  { share: 0.14, L: 4.15, W: 1.78, body: [0.3, 0.95], cab: [0.95, 1.48], cabLen: 2.35, cabZ: -0.42, rakeF: 0.64, rakeR: 0.22, wheelR: 0.31, wb: 2.6 },
-];
+const TYPES = [[0.33, 'sedan'], [0.37, 'suv'], [0.17, 'pickup'], [0.13, 'hatch']].map(([share, k]) => ({ share, L: BODIES[k].L + 0.2, W: BODIES[k].W, body: BODIES[k] }));
 
 // IDM parameters
 const A_MAX = 1.7, B_COMF = 2.8, HEADWAY = 1.3, S0 = 2.2;
@@ -46,61 +41,6 @@ const MODES = { real: 1, light: 0.45, heavy: 1.9, off: 0 };
 const rnd = Math.random;
 const smooth = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-const clean = (g) => {
-  g = g.index ? g.toNonIndexed() : g;
-  for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
-  return g;
-};
-const box = (w, h, d, x, y, z, r = 0) => {
-  const g = r > 0 ? new RoundedBoxGeometry(w, h, d, 2, r) : new THREE.BoxGeometry(w, h, d);
-  g.translate(x, y, z);
-  return clean(g);
-};
-
-/** Car geometry in a local frame: +z = front, y = 0 at the tyres' contact patch. */
-function buildCarGeometry(T) {
-  const { L, W } = T, [b0, b1] = T.body, [c0, c1] = T.cab;
-  const paint = [], glass = [], dark = [], head = [], tail = [];
-  paint.push(box(W, b1 - b0, L, 0, (b0 + b1) / 2, 0, 0.13));
-  // greenhouse: a box whose top is pulled in for the windscreen rake and tumblehome
-  const cw = W - 0.14, ch = c1 - c0;
-  const cab = new THREE.BoxGeometry(cw, ch, T.cabLen).toNonIndexed();
-  const P = cab.attributes.position;
-  for (let i = 0; i < P.count; i++) {
-    if (P.getY(i) <= 0) continue;
-    P.setX(i, P.getX(i) * 0.86);
-    P.setZ(i, P.getZ(i) > 0 ? P.getZ(i) - T.rakeF : P.getZ(i) + T.rakeR);
-  }
-  cab.computeVertexNormals();
-  cab.translate(0, c0 + ch / 2, T.cabZ);
-  glass.push(clean(cab));
-  const roofLen = T.cabLen - T.rakeF - T.rakeR;
-  paint.push(box(cw * 0.86 + 0.03, 0.07, roofLen + 0.03, 0, c1 - 0.025, T.cabZ + (T.rakeR - T.rakeF) / 2));
-  // pillars between the side windows
-  paint.push(box(cw * 0.93, ch * 0.92, 0.1, 0, c0 + ch * 0.46, T.cabZ + (T.rakeR - T.rakeF) / 2 + 0.05));
-  if (T.bed) {
-    const zb0 = -L / 2 + 0.14, zb1 = T.cabZ - T.cabLen / 2 - 0.06;
-    dark.push(box(W - 0.26, 0.02, zb1 - zb0, 0, b1 + 0.005, (zb0 + zb1) / 2));
-  }
-  // tyres, bumpers, grille, mirrors
-  const zf = T.wb / 2 + (T.L > 5 ? 0.35 : 0.08), zr = -T.wb / 2 + (T.L > 5 ? 0.35 : 0.08);
-  for (const x of [-1, 1]) for (const z of [zf, zr]) {
-    const g = new THREE.CylinderGeometry(T.wheelR, T.wheelR, 0.26, 14);
-    g.rotateZ(Math.PI / 2);
-    g.translate(x * (W / 2 - 0.12), T.wheelR, z);
-    dark.push(clean(g));
-  }
-  dark.push(box(W * 0.98, 0.2, 0.14, 0, b0 + 0.12, L / 2 - 0.02));
-  dark.push(box(W * 0.98, 0.2, 0.14, 0, b0 + 0.12, -L / 2 + 0.02));
-  dark.push(box(W * 0.46, 0.2, 0.04, 0, b1 - 0.24, L / 2 + 0.005));
-  for (const x of [-1, 1]) dark.push(box(0.2, 0.12, 0.1, x * (cw / 2 + 0.08), c0 + 0.08, T.cabZ + T.cabLen / 2 - 0.2));
-  for (const x of [-1, 1]) {
-    head.push(box(0.4, 0.12, 0.06, x * (W / 2 - 0.32), b1 - 0.15, L / 2 + 0.015));
-    tail.push(box(0.36, 0.15, 0.06, x * (W / 2 - 0.26), b1 - 0.15, -L / 2 - 0.015));
-  }
-  return { paint: mergeGeometries(paint), glass: mergeGeometries(glass), dark: mergeGeometries(dark), head: mergeGeometries(head), tail: mergeGeometries(tail) };
-}
-
 function stopTexture() {
   const S = 128, c = document.createElement('canvas'); c.width = c.height = S;
   const g = c.getContext('2d');
@@ -265,12 +205,11 @@ export class Traffic {
 
   // ---------------------------------------------------------------- meshes
   buildMeshes() {
-    const paintMat = new THREE.MeshStandardMaterial({ color: '#ffffff', metalness: 0.45, roughness: 0.32 });
-    const glassMat = new THREE.MeshStandardMaterial({ color: '#141c26', metalness: 0.3, roughness: 0.06 });
-    const darkMat = new THREE.MeshStandardMaterial({ color: '#1a1a1b', roughness: 0.85 });
+    const glassMat = new THREE.MeshPhysicalMaterial({ color: '#0b0f12', metalness: 0, roughness: 0.05, clearcoat: 1, clearcoatRoughness: 0.02 });
+    const darkMat = new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.55, metalness: 0.15 });
     const lampMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
     this.types = TYPES.map((T) => {
-      const g = buildCarGeometry(T);
+      const g = carGeometry(T.body), paintMat = paintMaterial(T.body);
       const mk = (geo, mat, color, shadow) => {
         const m = new THREE.InstancedMesh(geo, mat, this.cap);
         m.count = 0;
@@ -319,7 +258,7 @@ export class Traffic {
     const headMat = new THREE.MeshStandardMaterial({ color: '#2a2b24', roughness: 0.7 });
     const pole = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.11, 0.15, 6.3, 10).translate(0, 3.15, 0), poleMat, Math.max(1, sigs.length));
     const armG = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.13, 0.13), poleMat, Math.max(1, sigs.length));
-    const head = new THREE.InstancedMesh(mergeGeometries([box(0.4, 1.12, 0.3, 0, 0, 0), box(0.62, 1.3, 0.03, 0, 0, 0.16)]), headMat, Math.max(1, sigs.length));
+    const head = new THREE.InstancedMesh(mergeGeometries([new THREE.BoxGeometry(0.4, 1.12, 0.3), new THREE.BoxGeometry(0.62, 1.3, 0.03).translate(0, 0, 0.16)]), headMat, Math.max(1, sigs.length));
     const lamps = new THREE.InstancedMesh(new THREE.SphereGeometry(0.12, 12, 8), new THREE.MeshBasicMaterial({ color: '#ffffff' }), Math.max(1, sigs.length * 3));
     sigs.forEach((sg, i) => {
       const fy = sg.h, lx = Math.cos(fy), lz = -Math.sin(fy); // local +x (to the left of travel)
@@ -628,10 +567,10 @@ export class Traffic {
       d.updateMatrix();
       for (const m of [t.paint, t.glass, t.dark, t.head, t.tail]) m.setMatrixAt(i, d.matrix);
       t.paint.setColorAt(i, c.paint);
-      const s = headOn ? 3.2 : 0.75;
+      const s = headOn ? 3.2 : 0.34;
       t.head.setColorAt(i, col.setRGB(s, s * 0.95, s * 0.82));
       const brake = c.acc < -0.8 || (c.v < 0.3 && c.stopped);
-      const tl = brake ? 4 : headOn ? 1.5 : 0.35;
+      const tl = brake ? 4 : headOn ? 1.5 : 0.17;
       t.tail.setColorAt(i, col.setRGB(tl, tl * 0.04, tl * 0.03));
     }
     this.types.forEach((t, ti) => {

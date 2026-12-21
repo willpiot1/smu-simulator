@@ -144,7 +144,8 @@ function grow(S) {
   return { wood, leaf, S };
 }
 
-const BLOOM = 'vec3(.74, .115, .27)';
+const BLOOM = 'vec3(.66, .165, .29)';
+const uBloom = { value: 1 }; // crape myrtles: 1 in flower, 0 in leaf
 const IGN = 'float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }\n';
 const FADE_V = 'uniform vec3 uCam; uniform float uNear, uFade; varying float vFade;\n';
 
@@ -168,17 +169,17 @@ function leafMaterials() {
   m.userData.noAO = true;
   m.onBeforeCompile = (sh) => {
     patchLeafVertex(sh);
-    sh.uniforms.tLN = { value: scan('leafN') }; sh.uniforms.tBl = { value: scan('bloomD') };
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vFade; uniform sampler2D tLN, tBl; bool isBloom;\n' + IGN)
+    sh.uniforms.tLN = { value: scan('leafN') }; sh.uniforms.tBl = { value: scan('bloomD') }; sh.uniforms.uBloom = uBloom;
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vFade; uniform sampler2D tLN, tBl; uniform float uBloom; bool isBloom;\n' + IGN)
       .replace('float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;', 'float faceDirection = 1.0;')
       .replace('#include <map_fragment>', `#include <map_fragment>
         if (vFade < .999 && ign(gl_FragCoord.xy) > vFade) discard;
-        isBloom = vColor.b < 0.; if (isBloom) { vec4 b = texture2D(tBl, vMapUv); diffuseColor = vec4(${BLOOM} * (.25 + .95 * b.r), b.a); }
+        isBloom = vColor.b < 0. && uBloom > .5; if (isBloom) { vec4 b = texture2D(tBl, vMapUv); diffuseColor = vec4(${BLOOM} * (.25 + .95 * b.r), b.a); }
         vec2 lt = vMapUv * vec2(textureSize(map, 0));
         diffuseColor.a *= 1. + .20 * max(0., .5 * log2(max(dot(dFdx(lt), dFdx(lt)), dot(dFdy(lt), dFdy(lt)))));
         vec3 fcN = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
         diffuseColor.a *= smoothstep(.16, .46, abs(dot(fcN, normalize(vViewPosition)))); // edge-on sprays melt away`)
-      .replace('#include <color_fragment>', 'diffuseColor.rgb *= isBloom ? vec3(vColor.r) : vColor;')
+      .replace('#include <color_fragment>', 'diffuseColor.rgb *= isBloom ? vec3(vColor.r) : vColor.b < 0. ? vec3(vColor.r) * vec3(.85, 1., .7) : vColor;')
       .replace('#include <normal_fragment_maps>', `if (!isBloom) { vec3 lnT = texture2D(tLN, vMapUv).xyz * 2. - 1.; normal = normalize(normal + vec3(lnT.xy, 0.) * .85); }`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         #if NUM_DIR_LIGHTS > 0
@@ -222,7 +223,7 @@ const AZ = 8, EL = [0.12, 0.85], TILE = 224;
 /** Half extents of the framing used for a tree of radius r / height h seen from elevation e. */
 const HW = 1.34, half = (r, h, e) => [HW * r, 0.62 * h * Math.cos(e) + HW * r * Math.sin(e)], MID = 0.55;
 
-function bakeImpostors(renderer, shapes) {
+function bakeImpostors(renderer, shapes, bare = false) {
   const W = AZ * TILE, H = shapes.length * EL.length * TILE;
   const mk = () => new THREE.WebGLRenderTarget(W, H, { samples: 4, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: 4 });
   const rts = [mk(), mk()];
@@ -231,8 +232,8 @@ function bakeImpostors(renderer, shapes) {
   const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, -40, 80), scene = new THREE.Scene();
   const vs = (leaf) => `${leaf ? 'attribute vec3 aC;' : ''} uniform vec3 S; varying vec2 u; varying vec3 n; varying float k, bl; void main(){ u = uv; bl = ${leaf ? 'step(color.b, 0.)' : '0.'}; n = normal; k = ${leaf ? 'color.r' : '1.'};
       vec3 p = ${leaf ? 'aC * S + position' : 'position * S'}; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }`;
-  const mat = (leaf, pass) => new THREE.ShaderMaterial({ side: THREE.DoubleSide, vertexColors: leaf, uniforms: { S: { value: new V3() }, t: { value: scan(leaf ? 'leafD' : 'barkD') }, tB: { value: scan('bloomD') } }, vertexShader: vs(leaf),
-    fragmentShader: `uniform sampler2D t, tB; varying vec2 u; varying vec3 n; varying float k, bl; void main(){ vec4 c = texture2D(t, u); if (bl > .5) { vec4 b = texture2D(tB, u); c = vec4(${BLOOM} * (.25 + .95 * b.r), b.a); } ${leaf ? 'if (c.a < .4) discard;' : 'c.rgb *= .5;'}
+  const mat = (leaf, pass) => new THREE.ShaderMaterial({ side: THREE.DoubleSide, vertexColors: leaf, uniforms: { S: { value: new V3() }, t: { value: scan(leaf ? 'leafD' : 'barkD') }, tB: { value: scan('bloomD') }, uBloom }, vertexShader: vs(leaf),
+    fragmentShader: `uniform float uBloom; uniform sampler2D t, tB; varying vec2 u; varying vec3 n; varying float k, bl; void main(){ vec4 c = texture2D(t, u); if (bl > .5 && uBloom > .5) { vec4 b = texture2D(tB, u); c = vec4(${BLOOM} * (.25 + .95 * b.r), b.a); } ${leaf ? 'if (c.a < .4) discard;' : 'c.rgb *= .5;'}
       gl_FragColor = vec4(${pass ? 'normalize(n) * .5 + .5' : 'sqrt(c.rgb * k)'}, 1.); }` });
   rts.forEach((rt, pass) => {
     renderer.setRenderTarget(rt); renderer.setClearColor(pass ? '#8080ff' : '#4a5a30', 0); renderer.clear();
@@ -240,7 +241,7 @@ function bakeImpostors(renderer, shapes) {
       const { r, h } = sh.S, lm = mat(true, pass), wm = mat(false, pass);
       lm.uniforms.S.value.set(r, h, r); wm.uniforms.S.value.set(r, h, r);
       const a = new THREE.Mesh(sh.leaf, lm), b = new THREE.Mesh(sh.wood, wm);
-      a.frustumCulled = b.frustumCulled = false; scene.add(a, b);
+      a.frustumCulled = b.frustumCulled = false; a.visible = !(bare && sh.S.myrtle); scene.add(a, b);
       EL.forEach((e, ei) => {
         const [hw, hh] = half(r, h, e);
         cam.left = -hw; cam.right = hw; cam.top = hh; cam.bottom = -hh; cam.updateProjectionMatrix();
@@ -339,8 +340,21 @@ export class Forest {
   /** Needs the scans loaded, or the impostors would be baked blank. */
   bake(renderer) {
     if (this.baked || !scan('leafD').image || !scan('barkD').image || !scan('bloomD').image) return;
-    const [a, b] = bakeImpostors(renderer, this.shapes);
+    this.uni.tA.value?.dispose(); this.uni.tB.value?.dispose();
+    const [a, b] = bakeImpostors(renderer, this.shapes, this.season === 'winter');
     this.uni.tA.value = a.texture; this.uni.tB.value = b.texture; this.baked = true; this.far.visible = true;
+  }
+
+  /** Live oaks keep their leaves all year; elms, red oaks and ash turn in autumn; crape myrtles flower, turn and drop. */
+  setSeason(season) {
+    if (season === this.season) return;
+    this.season = season; uBloom.value = season === 'summer' ? 1 : 0; this.baked = false; this.last.set(1e9, 0, 0);
+    this.near.forEach((o, s) => { o.L.visible = !(season === 'winter' && this.shapes[s].S.myrtle); });
+    this.list.forEach((T, i) => {
+      const h = (Math.imul(i + 1, 2654435761) >>> 0) / 4294967296, turns = T.myrtle || h < 0.36, a = season === 'autumn';
+      const k = a && turns ? (h < 0.12 ? [2.6, 0.95, 0.45] : h < 0.24 ? [2.7, 1.55, 0.5] : [2.0, 1.25, 0.6]) : season === 'spring' ? [1.02, 1.12, 0.85] : season === 'winter' ? (turns ? [1.12, 0.92, 0.74] : [0.90, 0.90, 0.92]) : [1, 1, 1];
+      (T.base ||= T.color.clone()); T.color.setRGB(T.base.r * k[0], T.base.g * k[1], T.base.b * k[2]);
+    });
   }
 
   update(cam, t) {

@@ -11,6 +11,7 @@ import * as F from './furniture.js';
 import { bronzeHorse, makeHorse, poseHorse, freeze } from './horse.js';
 import { makePerson, disposePerson } from './people.js';
 import { hedgeRow, hedge, boxwoodBall, flowers, mulchMaterial, updatePlanting, hedgeMaterial } from './planting.js';
+import { buildParking } from './parking.js';
 import { surfaceMaterial, wallMaterial } from './pbr.js';
 import { buildWashburne, washburneClearings } from './washburne.js';
 
@@ -1434,15 +1435,7 @@ export class Landmarks {
           g.add(bar);
           this.anim.push((t) => { bar.rotation.x = Math.sin(t * 0.8 + i * 0.6) * 0.6; });
         }
-      } else {
-        for (let k = 0; k < 3; k++) {
-          const geo = [new THREE.TorusGeometry(0.5, 0.18, 8, 16), new THREE.IcosahedronGeometry(0.55, 0), new THREE.CapsuleGeometry(0.25, 0.8, 4, 8)][Math.floor(R() * 3)];
-          const m = mesh(geo, bronze);
-          m.position.set((R() - 0.5) * 0.6, 1.0 + k * 0.6, (R() - 0.5) * 0.6);
-          m.rotation.set(R() * 3, R() * 3, R() * 3);
-          g.add(m);
-        }
-      }
+      } else g.add(sculpture(p.n, F.bronze(), Math.abs(Math.round(p.x * 7 + p.z))));
       const sy = terrainHeight(p.x, p.z);
       g.position.set(p.x, sy, p.z);
       this.group.add(g);
@@ -1740,11 +1733,11 @@ export class Landmarks {
     this.commonsGrasses();
     this.entranceMyrtles();
     this.buildForest();
+    this.parking = buildParking(this.world, this.group, this.treeList);
   }
   buildForest() {
     this.forest = new Forest(this.treeList.concat(this.myrtles || []));
     this.group.add(this.forest.group);
-    this.treeMats = [this.forest.leafMat, this.forest.farMat].map((m) => [m, m.color.clone()]);
     if (this.season) this.setSeason(this.season);
   }
 
@@ -2117,8 +2110,7 @@ export class Landmarks {
   /** Tint the campus tree canopies for the season: 'spring' | 'summer' | 'autumn' | 'winter'. */
   setSeason(season) {
     this.season = season;
-    const tint = { spring: [0.94, 1.14, 0.8], summer: [1, 1, 1], autumn: [1.75, 1.0, 0.5], winter: [1.06, 0.96, 0.86] }[season] || [1, 1, 1];
-    for (const [m, base] of this.treeMats || []) m.color.setRGB(base.r * tint[0], base.g * tint[1], base.b * tint[2]);
+    this.forest?.setSeason(season);
   }
 
   update(t, night) {
@@ -2347,6 +2339,41 @@ function figure(material, T, extra) {
   if (extra) extra(u);
   const m = new THREE.Mesh(freeze(p, (k) => k < 4.5), material); m.castShadow = m.receiveShadow = true; disposePerson(p);
   return m;
+}
+
+/** Smooth organic form: a sphere pushed in and out by a few broad waves, like a worn river stone or a bone. */
+function pebble(sx, sy, sz, seed, amt = 0.28) {
+  const g = new THREE.SphereGeometry(1, 56, 40), p = g.attributes.position, v = new THREE.Vector3(), R = rng(seed), w = Array.from({ length: 6 }, () => [new THREE.Vector3(R() - 0.5, R() - 0.5, R() - 0.5).normalize().multiplyScalar(1.2 + R() * 2), R() * 6.28, 0.5 + R() * 0.5]);
+  for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); let d = 1; for (const [k, f, a] of w) d += (amt / 3) * a * Math.sin(v.dot(k) + f); p.setXYZ(i, v.x * d * sx, v.y * d * sy, v.z * d * sz); }
+  g.computeVertexNormals(); return g;
+}
+/** Stand-ins in the spirit of each named work: figures, bones, stacked blocks, a carved shaft. */
+function sculpture(name, bronze, seed) {
+  const g = new THREE.Group(), add = (geo, x, y, z, m = bronze) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; g.add(o); return o; };
+  g.position.y = 0.6;
+  if (/Crouching/.test(name)) {
+    const f = figure(bronze, { legL: [-1.95, 0, -0.18], legR: [-1.75, 0, 0.18], shinL: [2.35], shinR: [2.30], footL: [-0.40], footR: [-0.45], spine: [0.72], neck: [-0.25], head: [-0.35], armL: [-0.55, 0, 0.12], armR: [-0.95, 0, -0.10], foreL: [-0.75], foreR: [-1.25], hips: [0] }); g.add(f);
+  } else if (/Reclining/.test(name)) {
+    add(pebble(0.34, 0.62, 0.36, 11, 0.5), -0.95, 0.55, 0); add(pebble(0.52, 0.36, 0.34, 23, 0.55), 0.05, 0.36, 0.05); add(pebble(0.44, 0.46, 0.30, 31, 0.6), 0.95, 0.42, -0.05);
+  } else if (/Mouse/.test(name)) { // painted steel discs and a pierced square head
+    const blk = F.metal('#16171a', { rough: 0.4, metalness: 0.1 }), head = new THREE.Shape(); head.moveTo(-0.75, 0); head.lineTo(0.75, 0); head.lineTo(0.75, 1.3); head.lineTo(-0.75, 1.3); head.closePath();
+    for (const x of [-0.32, 0.32]) { const h = new THREE.Path(); h.moveTo(x - 0.17, 0.62); h.lineTo(x + 0.17, 0.62); h.lineTo(x + 0.17, 0.98); h.lineTo(x - 0.17, 0.98); h.closePath(); head.holes.push(h); }
+    const e = { depth: 0.05, bevelEnabled: true, bevelSize: 0.006, bevelThickness: 0.006, bevelSegments: 1 }, a = add(new THREE.ExtrudeGeometry(head, e), 0, 0.05, 0, blk); a.rotation.x = -0.12;
+    for (const s of [-1, 1]) add(new THREE.CylinderGeometry(0.62, 0.62, 0.05, 48).rotateX(Math.PI / 2 - 0.12), s * 0.86, 1.72, -0.18, blk);
+    add(new THREE.CylinderGeometry(0.16, 0.16, 0.05, 28).rotateX(Math.PI / 2 - 0.4), 0.2, 0.05, 0.75, blk); add(F.rod([[0, 0.25, 0.03], [0.05, 0.10, 0.35], [0.2, 0.05, 0.72]], 0.02, 14, 8), 0, 0, 0, blk);
+  } else if (/Raised Arms/.test(name)) { // stacked hewn blocks
+    const st = surfaceMaterial('stone', { color: '#b9ab8d', scale: 0.8 }), B = (w, h, d, x, y, r = 0) => { const o = add(new THREE.BoxGeometry(w, h, d, 1, 1, 1), x, y, 0, st); o.rotation.y = r; };
+    B(0.62, 0.42, 0.48, 0, 0.21, 0.1); B(0.24, 0.62, 0.28, -0.17, 0.72, -0.05); B(0.26, 0.60, 0.28, 0.16, 0.71, 0.08); B(0.58, 0.30, 0.36, 0, 1.17, 0.12); B(0.44, 0.36, 0.32, 0.02, 1.50, -0.1); B(0.72, 0.24, 0.32, 0, 1.80, 0.05); B(0.20, 0.52, 0.22, -0.32, 2.16, 0.1); B(0.20, 0.46, 0.22, 0.33, 2.14, -0.1); B(0.25, 0.32, 0.26, 0.0, 2.08, 0.2);
+  } else if (/Flight/.test(name)) { // a tall carved shaft, twisting as it rises
+    const c = new THREE.CylinderGeometry(0.30, 0.42, 2.7, 6, 40), p = c.attributes.position, st = surfaceMaterial('stone', { color: '#6d6a66', scale: 0.9 });
+    for (let i = 0; i < p.count; i++) { const y = p.getY(i) / 2.7 + 0.5, a = y * 1.25, x = p.getX(i) * (1 - 0.25 * Math.sin(y * 3.1)), z = p.getZ(i) * (0.62 + 0.2 * Math.sin(y * 4.2)); p.setXYZ(i, x * Math.cos(a) - z * Math.sin(a) + 0.18 * Math.sin(y * 2.6), p.getY(i), x * Math.sin(a) + z * Math.cos(a)); }
+    c.computeVertexNormals(); add(c, 0, 1.35, 0, st);
+  } else if (/Joie/.test(name)) {
+    const k = add(new THREE.TorusKnotGeometry(0.46, 0.13, 180, 18, 2, 3), 0, 1.75, 0); k.scale.set(1, 1.25, 0.8); k.rotation.set(0.3, 0.5, 0.2); add(pebble(0.30, 0.62, 0.28, 5, 0.6), 0, 0.62, 0);
+  } else { // unnamed and abstract pieces: a pierced ovoid on a stem
+    const s = add(new THREE.TorusGeometry(0.52, 0.24, 28, 64), 0, 1.12, 0); s.scale.set(0.85, 1.2, 0.8 + (seed % 5) * 0.06); s.rotation.set(0.12, (seed % 7) * 0.4, 0.35); add(pebble(0.26, 0.34, 0.24, seed, 0.4), 0.02, 0.22, 0);
+  }
+  return g;
 }
 
 /** Running back mid-stride: ball tucked under the right arm, left arm fending off. ~1.8 m tall, facing +z. */

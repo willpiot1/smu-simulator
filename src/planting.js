@@ -9,17 +9,18 @@ import { rng } from './world.js';
 const V3 = THREE.Vector3, all = [];
 
 /** Instances drawn in full only near the camera, and as a cheap stand-in (or not at all) beyond. */
-class NearInstances {
-  constructor(group, geo, mat, items, { near = 45, far = null, shadow = false } = {}) {
-    this.items = items; this.r = near; this.last = new V3(1e9, 0, 0);
-    const mk = (g) => { const m = new THREE.InstancedMesh(g, mat, items.length); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(items.length * 3).fill(1), 3); m.count = 0; m.frustumCulled = false; m.receiveShadow = true; m.castShadow = shadow; group.add(m); return m; };
-    this.a = mk(geo); this.b = far ? mk(far) : null; all.push(this);
+/** Instances shown in full near the camera and as a cheaper shape further out. */
+export class NearInstances {
+  constructor(group, geo, mat, items, { near = 45, far = null, shadow = false, limit = 260, farMat = mat } = {}) {
+    this.items = items; this.r = near; this.limit = limit; this.last = new V3(1e9, 0, 0);
+    const mk = (g, mt) => { const m = new THREE.InstancedMesh(g, mt, items.length); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(items.length * 3).fill(1), 3); m.count = 0; m.frustumCulled = false; m.receiveShadow = true; m.castShadow = shadow; group.add(m); return m; };
+    this.a = mk(geo, mat); this.b = far ? mk(far, farMat) : null; all.push(this);
   }
   update(cam) {
     if (this.last.distanceToSquared(cam) < 4) return;
     this.last.copy(cam); let a = 0, b = 0;
     const put = (m, k, t) => { m.setMatrixAt(k, t.m); if (t.c) m.instanceColor.setXYZ(k, t.c.r, t.c.g, t.c.b); };
-    for (const t of this.items) { const e = t.m.elements, d = Math.hypot(e[12] - cam.x, e[14] - cam.z); if (d < this.r) put(this.a, a++, t); else if (this.b && d < 260) put(this.b, b++, t); }
+    for (const t of this.items) { const e = t.m.elements, d = Math.hypot(e[12] - cam.x, e[14] - cam.z); if (d < this.r) put(this.a, a++, t); else if (this.b && d < this.limit) put(this.b, b++, t); }
     for (const [m, n] of [[this.a, a], [this.b, b]]) if (m) { m.count = n; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }
   }
 }

@@ -744,7 +744,7 @@ export function buildBuildingMeshes(world, root, { displayName, STONE }) {
   const mats = { bush: facadeMaterial('bush'), meadows: facadeMaterial('meadows'), gothic: facadeMaterial('gothic') }; // one-off elevations stay painted
   world.wallMats.push(...Object.values(mats));
   for (const s of ['campus', 'campusArch', 'stone', 'commons', 'house', 'other']) mats[s] = wallMaterial(s);
-  const roofMat = surfaceMaterial('stone', { vertexColors: true, side: THREE.DoubleSide, scale: 0.5 });
+  const roofMat = surfaceMaterial('stone', { vertexColors: true, side: THREE.DoubleSide, scale: 0.5, roof: true });
   const slateMat = roofMaterial(), plinthMat = ashlarMaterial();
   const brickChimney = C('#8b4434');
   const houseWalls = ['#f1e8da', '#c98c74', '#ece4d6', '#b07a62', '#e3ddd2', '#d2b8a0', '#f4efe6', '#c9a98d', '#a5695a'];
@@ -916,21 +916,22 @@ export function buildAerialGround(root, manifest, onTile, lawn) {
   const patch = (m) => {
     m.onBeforeCompile = (sh) => {
       sh.uniforms.uNoise = { value: noise };
-      sh.uniforms.uGrass = { value: scan('turfD') }; sh.uniforms.uGrassN = { value: scan('turfN') }; sh.uniforms.uConc = { value: scan('concreteD') };
+      sh.uniforms.uGrass = { value: scan('turfD') }; sh.uniforms.uGrassN = { value: scan('turfN') }; sh.uniforms.uConc = { value: scan('concreteD') }; sh.uniforms.uAsph = { value: scan('asphaltD') };
       sh.uniforms.uLawn = { value: lawn?.tex ?? null };
       sh.uniforms.uLawnRect = { value: lawn?.rect ?? new THREE.Vector4(0, 0, 0, 0) };
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vWXZ;')
         .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWXZ = (modelMatrix * vec4(transformed,1.0)).xz;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vWXZ; uniform sampler2D uNoise, uGrass, uGrassN, uConc, uLawn; uniform vec4 uLawnRect; vec3 gN = vec3(0.);\n' + NOISE)
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vWXZ; uniform sampler2D uNoise, uGrass, uGrassN, uConc, uAsph, uLawn; uniform vec4 uLawnRect; vec3 gN = vec3(0.);\n' + NOISE)
         .replace('#include <map_fragment>', `#include <map_fragment>
           vec3 c = diffuseColor.rgb;
           // lift the baked-in tree shadows so they don't read as mud at street level
           c = pow(c, vec3(0.82));
           float l = dot(c, vec3(0.3, 0.59, 0.11));
-          float green = smoothstep(0.005, 0.05, c.g - max(c.r, c.b) * 0.96);
+          vec3 cS = pow(texture2D(map, vMapUv, 3.2).rgb * diffuse, vec3(0.82)); float lS = dot(cS, vec3(0.3, 0.59, 0.11)); // softened photo: smooth outlines for unmapped paving
+          float green = smoothstep(0.018, 0.034, c.g - max(c.r, c.b) * 0.96 + (vnoise(vWXZ * 7.0) - 0.5) * 0.02);
           // mapped lawns are mown turf whatever the photo shows (dry patches, baked shadows, blur): only bright
           // unmapped paving inside them survives
-          vec2 lawnRG = texture2D(uLawn, (vWXZ - uLawnRect.xy) * uLawnRect.zw).rg;
+          vec3 lawnRG = texture2D(uLawn, (vWXZ - uLawnRect.xy) * uLawnRect.zw).rgb;
           float lawnRaw = lawnRG.r;
           float eN = (vnoise(vWXZ * 9.0) - 0.5) * 0.10 + (vnoise(vWXZ * 31.0) - 0.5) * 0.06; float lawnM = smoothstep(0.765, 0.835, lawnRaw + eN);                       // mapped lawn
           float campusU = smoothstep(0.3, 0.45, lawnRaw) * (1.0 - lawnM);    // campus ground nobody mapped
@@ -939,7 +940,7 @@ export function buildAerialGround(root, manifest, onTile, lawn) {
           vec3 gt = mix(texture2D(uGrass, vWXZ / 1.6).rgb, texture2D(uGrass, gq / 2.1 + 0.31).rgb, gw);
           float gl = dot(gt, vec3(0.33)) / 0.073;
           green = max(green, lawnM); // the photo's walks are a metre off the mapped ones, so mapped lawn is all lawn
-          green = max(green, campusU * (1.0 - smoothstep(0.24, 0.30, l + (gl - 1.0) * 0.03)));
+          green = max(green, campusU * (1.0 - smoothstep(0.445, 0.465, lS + eN * 0.22)));
           float broad = fbm2(vWXZ * 0.047), mid = texture2D(uNoise, vWXZ * 0.31).r, fine = texture2D(uNoise, vWXZ * 1.7).r;
           float gd = length(vWXZ - cameraPosition.xz);
           float dry = smoothstep(0.52, 0.80, fbm2(vWXZ * 0.16 + 11.0));
@@ -949,7 +950,7 @@ export function buildAerialGround(root, manifest, onTile, lawn) {
           // unmapped campus paving: the photo's tone over a real surface
           vec3 cc = texture2D(uConc, vWXZ / 3.0).rgb; float cl = dot(cc, vec3(0.33)) / 0.30;
           vec3 pave = vec3(0.50, 0.44, 0.355) * mix(1.0, cl, 0.8) * clamp(0.45 + l * 1.15, 0.5, 1.15) * (0.88 + 0.24 * fbm2(vWXZ * 0.6));
-          c = mix(c, pave, campusU * 0.75);
+          c = mix(c, pave, campusU);
           c = mix(mix(vec3(l), c, 1.04), turf, green * mix(0.92, 1.0, lawnM));
           c *= mix(0.9 + 0.12 * mid, 1.0, green);
           vec3 gnA = texture2D(uGrassN, vWXZ / 1.6).rgb * 2.0 - 1.0; gN = vec3(gnA.x, 0.0, -gnA.y) * green * (1.0 - smoothstep(8.0, 60.0, gd)) * 0.7;
@@ -980,6 +981,16 @@ export function buildAerialGround(root, manifest, onTile, lawn) {
             // keep the photo's light (tree / building shade) but softened; real shadows fall on top
             pav *= mix(1.0, clamp(l / 0.5, 0.6, 1.1), 0.55);
             c = mix(c, pav, smoothstep(0.02, 0.22, plaza));
+          }
+          // asphalt lots with a poured concrete kerb
+          float lot = lawnRG.b;
+          if (lot > 0.02) {
+            vec3 as = mix(texture2D(uAsph, vWXZ / 2.6).rgb, texture2D(uAsph, gq / 3.3 + 0.17).rgb, gw); float al = dot(as, vec3(0.33));
+            vec3 ap = vec3(0.066, 0.065, 0.064) * mix(1.0, al / 0.13, 0.7) * (0.82 + 0.36 * broad) * (0.92 + 0.16 * fine);
+            ap *= 1.0 - 0.22 * smoothstep(0.55, 0.95, vnoise(vWXZ * 0.9 + 5.0) * 0.6 + vnoise(vWXZ * 3.7) * 0.4) ; // oil and patching
+            vec3 kb = vec3(0.40, 0.375, 0.33) * mix(1.0, cl, 0.6);
+            ap = mix(kb, ap, smoothstep(0.66, 0.70, lot));
+            float lm = smoothstep(0.47, 0.51, lot); c = mix(c, ap, lm); gN *= 1.0 - lm;
           }
           diffuseColor.rgb = c;`)
         .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + (viewMatrix * vec4(gN, 0.0)).xyz);');

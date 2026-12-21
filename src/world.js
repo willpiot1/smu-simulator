@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { buildBuildingMeshes, buildAerialGround, buildEntrances, buildStepWays } from './buildings.js';
 import { terrainHeight, terrainUnder, flattenTerrain } from './terrain.js';
 import { flattenWashburne } from './washburne.js';
-import { pavingMaterial } from './pbr.js';
+import { pavingMaterial, surfaceMaterial } from './pbr.js';
+import { waterMaterial } from './water.js';
 import { loadPeople } from './people.js';
 import { loadHorses } from './horse.js';
 import imagery from './data/imagery.json';
@@ -353,6 +354,10 @@ export class World {
       g.lineWidth = r.w + 1;
       g.beginPath(); p.forEach(([x, z], i) => (i ? g.lineTo(x - x0, z - z0) : g.moveTo(x - x0, z - z0))); g.stroke();
     }
+    // B: striped asphalt lots
+    g.globalCompositeOperation = 'lighter'; g.fillStyle = '#0000ff';
+    for (const a of this.data.areas) if (a.t === 'parking') poly(toPts(a.p));
+    g.globalCompositeOperation = 'source-over';
     this.lawnData = { px: g.getImageData(0, 0, w, h).data, x0, z0, w, h };
     const tex = new THREE.CanvasTexture(c);
     tex.flipY = false;
@@ -366,6 +371,7 @@ export class World {
       const pts = toPts(a.p);
       if (a.t === 'stadium') { this.stadiumArea = { pts, name: a.n }; continue; }
       if (groups[a.t]) groups[a.t].push(pts);
+      if (a.t === 'water') pts.swim = a.s === 'swimming' || /Aquatic/.test(a.n || '');
       if (a.n && a.t !== 'water') {
         let minx = Infinity, maxx = -Infinity, minz = Infinity, maxz = -Infinity;
         for (const [x, z] of pts) { minx = Math.min(minx, x); maxx = Math.max(maxx, x); minz = Math.min(minz, z); maxz = Math.max(maxz, z); }
@@ -377,11 +383,28 @@ export class World {
 
   buildWater() {
     if (!this.waterPolys?.length) return;
-    // pools sit level, just above the highest ground around them
-    const geo = this.flatPolyGeo(this.waterPolys, 0, C('#3d8fc4'), null, (pts) => terrainUnder(pts).max + 0.12);
-    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: '#3f86b0', roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.9 }));
-    mesh.receiveShadow = true;
-    this.root.add(mesh);
+    // pools sit level behind a stone coping, just above the highest ground around them
+    const area = (p) => Math.abs(p.reduce((t, q, i) => { const o = p[(i + p.length - 1) % p.length]; return t + q[0] * o[1] - o[0] * q[1]; }, 0)) / 2;
+    const level = (p) => terrainUnder(p).max + 0.12;
+    const swim = this.waterPolys.filter((p) => p.swim), other = this.waterPolys.filter((p) => !p.swim);
+    for (const [set, opt] of [[swim, { swim: true, deep: 1.3 }], [other, { deep: 0.6 }]]) {
+      if (!set.length) continue;
+      const mesh = new THREE.Mesh(this.flatPolyGeo(set, 0, C('#ffffff'), null, level), waterMaterial(opt)); mesh.receiveShadow = true; this.root.add(mesh);
+    }
+    const pos = [], tri = (a, b, c) => pos.push(...a, ...b, ...c), quad = (a, b, c, d) => { tri(a, b, c); tri(a, c, d); };
+    for (const raw of this.waterPolys) {
+      if (area(raw) > 1500) continue;
+      const p = raw.filter((q, i) => { const o = raw[(i + 1) % raw.length]; return Math.hypot(q[0] - o[0], q[1] - o[1]) > 0.05; }), n = p.length;
+      const sgn = p.reduce((t, q, i) => { const o = p[(i + 1) % n]; return t + q[0] * o[1] - o[0] * q[1]; }, 0) > 0 ? 1 : -1, y = level(raw), lo = terrainUnder(raw).min - 0.2, w = 0.40;
+      const off = p.map((q, i) => { // mitred outward offset
+        const a = p[(i + n - 1) % n], b = p[(i + 1) % n], n1 = [(q[1] - a[1]) * sgn, -(q[0] - a[0]) * sgn], n2 = [(b[1] - q[1]) * sgn, -(b[0] - q[0]) * sgn], l1 = Math.hypot(...n1), l2 = Math.hypot(...n2);
+        const m = [n1[0] / l1 + n2[0] / l2, n1[1] / l1 + n2[1] / l2], k = w / Math.max(0.35, (m[0] * n1[0] + m[1] * n1[1]) / l1); return [q[0] + m[0] * k, q[1] + m[1] * k];
+      });
+      const T = y + 0.10, I = p.map((q) => [q[0], T, q[1]]), O = off.map((q) => [q[0], T, q[1]]), IB = p.map((q) => [q[0], y - 0.05, q[1]]), OB = off.map((q) => [q[0], lo, q[1]]);
+      for (let i = 0; i < n; i++) { const j = (i + 1) % n, f = sgn > 0; if (f) { quad(I[i], O[i], O[j], I[j]); quad(IB[i], I[i], I[j], IB[j]); quad(O[i], OB[i], OB[j], O[j]); } else { quad(I[j], O[j], O[i], I[i]); quad(IB[j], I[j], I[i], IB[i]); quad(O[j], OB[j], OB[i], O[i]); } }
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+    const cope = new THREE.Mesh(g, surfaceMaterial('stone', { color: '#cfc4ab', scale: 0.5, side: THREE.DoubleSide })); cope.castShadow = cope.receiveShadow = true; this.root.add(cope);
   }
 
   buildRoads() {
