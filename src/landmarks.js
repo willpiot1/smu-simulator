@@ -4,6 +4,10 @@ import { pointInPoly, toPts, rng } from './world.js';
 import { mat } from './characters.js';
 import { Buf, stairFlight, ashlarMaterial } from './buildings.js';
 import { terrainHeight, terrainUnder } from './terrain.js';
+import { Forest } from './trees.js';
+import * as K from './classical.js';
+import { fountain } from './water.js';
+import { surfaceMaterial, wallMaterial } from './pbr.js';
 import { buildWashburne, washburneClearings } from './washburne.js';
 
 const WHITE = '#f1eee4';
@@ -11,7 +15,13 @@ const stdMatCache = new Map();
 function stdMat(hex, roughness = 0.78, metalness = 0.04) {
   const key = `${hex}_${roughness}_${metalness}`;
   let m = stdMatCache.get(key);
-  if (!m) { m = new THREE.MeshStandardMaterial({ color: hex, roughness, metalness }); stdMatCache.set(key, m); }
+  if (!m) {
+    const c = new THREE.Color(hex), { r, g, b } = c, lo = Math.min(r, g, b), hi = Math.max(r, g, b);
+    if (metalness < 0.1 && roughness >= 0.65 && lo > 0.38 && hi - lo < 0.3) m = surfaceMaterial('stone', { color: c.multiply(new THREE.Color(0.80, 0.755, 0.665)), scale: 0.55 }); // pale masonry
+    else if (roughness >= 0.85 && r > 2.6 * b && r > 2.2 * g && r < 0.45) m = surfaceMaterial('brick', { color: '#e8dcd8' });
+    else m = new THREE.MeshStandardMaterial({ color: hex, roughness, metalness });
+    stdMatCache.set(key, m);
+  }
   return m;
 }
 
@@ -99,70 +109,52 @@ export class Landmarks {
     if (!b) return;
     const bb = bbox(b.pts), h = b.h;
     const g = new THREE.Group();
-    const r = Math.min(9, Math.min(bb.w, bb.d) * 0.3);
-    const cx = bb.cx, cz = bb.cz;
-    // brick drum (same dark red-brown blend as the hall) under a cream stone cornice
-    const drum = mesh(new THREE.CylinderGeometry(r, r, 4.6, 40), '#7a3b2e', true, 0.92);
-    drum.position.set(cx, h + 2.3, cz);
-    const drumBelt = mesh(new THREE.CylinderGeometry(r + 0.12, r + 0.12, 0.35, 40), '#e3dccb', true, 0.8);
-    drumBelt.position.set(cx, h + 0.5, cz);
-    g.add(drumBelt);
-    const ring = mesh(new THREE.CylinderGeometry(r + 0.85, r + 0.85, 0.65, 40), '#e3dccb', true, 0.7);
-    ring.position.set(cx, h + 4.65, cz);
-    // stepped rings at the foot of the dome: brick with a stone cap, then copper
-    const step1 = mesh(new THREE.CylinderGeometry(r * 0.99, r * 0.99, 0.55, 40), '#7a3b2e', true, 0.92);
-    step1.position.set(cx, h + 5.25, cz);
-    const step1Cap = mesh(new THREE.CylinderGeometry(r * 0.99 + 0.1, r * 0.99 + 0.1, 0.16, 40), '#e3dccb', true, 0.8);
-    step1Cap.position.set(cx, h + 5.58, cz);
-    g.add(step1, step1Cap);
-    // Classical balustrade ring at the base of the rotunda drum
-    const balBase = mesh(new THREE.TorusGeometry(r + 1.05, 0.14, 6, 32).rotateX(Math.PI / 2), WHITE, false, 0.72);
-    balBase.position.set(cx, h + 0.75, cz);
-    g.add(balBase);
-    // weathered verdigris: chalky pale green, barely metallic (reads light even under overcast skies)
-    const copperMat = new THREE.MeshStandardMaterial({ color: '#8fbcaa', roughness: 0.62, metalness: 0.08 });
-    const copperRibMat = new THREE.MeshStandardMaterial({ color: '#76a592', roughness: 0.6, metalness: 0.1 });
-    const domeGeo = new THREE.SphereGeometry(r * 0.98, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2);
-    domeGeo.scale(1, 0.72, 1);
-    const dome = mesh(domeGeo, copperMat);
-    dome.position.set(cx, h + 5.66, cz);
-    this.dallasDome = { x: cx, z: cz, y: h + 5.66, r: r * 0.98, eave: h };
-    const step2 = mesh(new THREE.CylinderGeometry(r * 0.97, r * 0.99, 0.4, 40), copperMat);
-    step2.position.set(cx, h + 5.86, cz);
-    g.add(step2);
-    // standing-seam copper ribs on the dome
-    for (let i = 0; i < 12; i++) {
-      const ribGeo = new THREE.TorusGeometry(r * 0.985, 0.075, 5, 20, Math.PI);
-      ribGeo.scale(1, 0.72, 1);
-      const rib = new THREE.Mesh(ribGeo, copperRibMat);
-      rib.position.set(cx, h + 5.66, cz);
-      rib.rotation.y = (i / 12) * Math.PI;
-      g.add(rib);
-    }
-    // crown: a low copper curb with ornamental cresting around the wire-glass skylight (no tall lantern)
-    const topY = h + 5.66 + r * 0.98 * 0.72;
-    const curbR = r * 0.24;
-    const curb = mesh(new THREE.CylinderGeometry(curbR, curbR * 1.06, 0.55, 24), copperMat);
-    curb.position.set(cx, topY - 0.05, cz);
-    const sky = new THREE.Mesh(new THREE.CylinderGeometry(curbR * 0.92, curbR * 0.92, 0.1, 24), new THREE.MeshStandardMaterial({ color: '#3b4a52', roughness: 0.2, metalness: 0.3 }));
-    sky.position.set(cx, topY + 0.18, cz);
-    const crest = new THREE.Mesh(new THREE.TorusGeometry(curbR, 0.06, 6, 24).rotateX(Math.PI / 2), copperRibMat);
-    crest.position.set(cx, topY + 0.32, cz);
-    g.add(curb, sky, crest);
-    for (let i = 0; i < 16; i++) { // little fleur finials along the cresting
-      const a = (i / 16) * Math.PI * 2;
-      const f = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.32, 5), copperRibMat);
-      f.position.set(cx + Math.cos(a) * curbR, topY + 0.5, cz + Math.sin(a) * curbR);
-      g.add(f);
-    }
-    g.add(drum, ring, dome);
+    // Proportions scaled from photographs: a stepped brick drum wider than the portico, low copper saucer dome, crested crown
+    const cx = bb.cx, cz = bb.cz, R = 11.5, lime = K.stone();
+    g.position.set(cx, h, cz);
+    const add = (geo, m, shadow = true) => { const o = new THREE.Mesh(geo, m); o.castShadow = shadow; o.receiveShadow = true; g.add(o); return o; };
+    const brickUV = surfaceMaterial('brick', { color: '#e8dcd8', uv: true });
+    const zf = bb.maxz - cz, bw = 13.6; // front wall, half width of the centre block
+    // attic of the centre block with its own entablature and corner balustrades
+    const block = [[bw, -12.5], [bw, zf + 0.02], [-bw, zf + 0.02], [-bw, -12.5]];
+    add(K.merge([K.moulding(K.architraveProfile(-0.75, 1.25), block, true), K.moulding(K.corniceProfile(0.5), block, true), K.dentils(block, 0.65, { closed: true }),
+      K.box(bw * 2, 0.2, zf + 12.5, 0, 1.42, (zf - 12.5) / 2),
+      K.balustrade([[bw - 0.3, -2], [bw - 0.3, zf - 0.35], [7.9, zf - 0.35]], 1.5, 1.35), K.balustrade([[-7.9, zf - 0.35], [-bw + 0.3, zf - 0.35], [-bw + 0.3, -2]], 1.5, 1.35)]), lime);
+    // octagonal drum stage with windows
+    const oct = (ap) => Array.from({ length: 8 }, (_, k) => { const a = -(k + 0.5) * Math.PI / 4, q = ap / Math.cos(Math.PI / 8); return [Math.cos(a) * q, Math.sin(a) * q]; });
+    const o1 = oct(12.6), wb = new Buf(true), y0 = 1.5, y1 = 5.0;
+    for (let k = 0; k < 8; k++) { const [bx, bz] = o1[k], [ax, az] = o1[(k + 1) % 8], L = Math.hypot(bx - ax, bz - az);
+      wb.wallQuad([ax, y0, az], [bx, y0, bz], [bx, y1, bz], [ax, y1, az], new THREE.Color('#ffffff'), L, 0, y1 - y0, [L, y1 - y0, 3, 1]); }
+    const wm = wb.mesh(wallMaterial('campus')); g.add(wm);
+    const o1r = o1.slice().reverse();
+    add(K.merge([K.moulding([[0, y0 - 0.05], [0.12, y0 - 0.05], [0.12, y0 + 0.3], [0, y0 + 0.4]], o1r, true), K.moulding(K.corniceProfile(y1 - 0.02, 1.02), o1r, true), K.dentils(o1r, y1 + 0.14, { closed: true }),
+      K.lathe([[13.0, y1 + 0.95], [12.05, y1 + 1.06]], 8)]), lime);
+    // round brick ring, stone cap
+    const ring = new THREE.CylinderGeometry(12.0, 12.0, 1.35, 96, 1, true).translate(0, y1 + 1.6, 0), ru = ring.attributes.uv;
+    for (let k = 0; k < ru.count; k++) ru.setXY(k, ru.getX(k) * 2 * Math.PI * 12.0, ru.getY(k) * 1.35);
+    add(ring, brickUV);
+    add(K.lathe([[12.0, y1 + 1.0], [12.14, y1 + 1.0], [12.14, y1 + 1.2], [12.02, y1 + 1.24]], 96), lime);
+    const yb = y1 + 2.27, copper = K.copperMaterial(), copperPlain = K.copperMaterial(false);
+    add(K.domeShell([[12.0, yb - 0.06], [12.34, yb - 0.02], [12.36, yb + 0.12], [12.2, yb + 0.2], [12.0, yb + 0.3], [11.9, yb + 0.72], [11.62, yb + 0.80]], 128, 32), copperPlain);
+    const rise = 5.55, prof = [];
+    for (let k = 0; k <= 26; k++) { const a = (k / 26) * Math.PI / 2; const x = Math.cos(a) * R * 1.01; if (x < 2.45) break; prof.push([x, yb + 0.80 + Math.sin(a) * rise]); }
+    add(K.domeShell(prof, 128, 64), copper);
+    const topY = prof[prof.length - 1][1];
+    this.dallasDome = { x: cx, z: cz, y: h + yb + 0.8, r: R, eave: h };
+    // crown: curb, cresting of palmettes, skylight and finial
+    add(K.domeShell([[2.75, topY - 0.25], [2.75, topY + 0.18], [2.92, topY + 0.24], [2.92, topY + 0.36], [2.55, topY + 0.42], [0.35, topY + 0.95], [0.3, topY + 1.2], [0.12, topY + 1.3], [0.2, topY + 1.5], [0.03, topY + 1.95]], 40, 12), copperPlain);
+    const pal = new THREE.Shape(); pal.moveTo(-0.12, 0); pal.bezierCurveTo(-0.42, 0.18, -0.30, 0.42, -0.14, 0.38); pal.bezierCurveTo(-0.16, 0.56, -0.06, 0.66, 0, 0.78); pal.bezierCurveTo(0.06, 0.66, 0.16, 0.56, 0.14, 0.38); pal.bezierCurveTo(0.30, 0.42, 0.42, 0.18, 0.12, 0); pal.closePath();
+    const palG = new THREE.ExtrudeGeometry(pal, { depth: 0.06, bevelEnabled: false, curveSegments: 5 }), crest = [];
+    for (let k = 0; k < 24; k++) crest.push(palG.clone().translate(0, topY + 0.32, 2.74).rotateY((k / 24) * Math.PI * 2));
+    const cg = K.merge(crest); cg.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(cg.attributes.position.count * 2).fill(0.4), 2));
+    add(cg, copperPlain);
 
     this.group.add(g);
     this.extraAnchors.push(new THREE.Vector3(cx, h + 12, cz));
     // Six-column portico on the south face, up on a podium with a broad flight of steps
     const faceZ = bb.maxz;
-    const colH = h - 1.9 - b.floor - 1.6;
-    const front = this.portico('Dallas Hall', [cx, faceZ + 80], 6, colH, { depth: 5.5, spacing: 3.1, colR: 0.6, stairs: 0.46, label: 'DALLAS HALL · 1915' });
+    const colH = h - b.floor - 0.65;
+    const front = this.portico('Dallas Hall', [cx, faceZ + 80], 6, colH, { depth: 5.5, spacing: 3.1, colR: 0.68, stairs: 0.46, order: 'corinthian', pitch: 0.35, portal: true });
     const depth = 5.5;
     this.dallasHallFront = new THREE.Vector3(cx, 0, (front?.z ?? faceZ + depth) + 14);
     if (front) this.crapeMyrtles(front.x, front.z, 18.1 * 0.46);
@@ -371,20 +363,7 @@ export class Landmarks {
 
       // Central tiered limestone reflecting fountain in Miller Courtyard
       const fy = terrainHeight(qCx, qCz) + 0.22;
-      const basinOuter = mesh(new THREE.CylinderGeometry(3.6, 3.8, 0.72, 24), '#ebe4d4', true, 0.74);
-      basinOuter.position.set(qCx, fy + 0.36, qCz);
-      const water = new THREE.Mesh(new THREE.CircleGeometry(3.25, 24).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#3b8bb8', roughness: 0.08, metalness: 0.18 }));
-      water.position.set(qCx, fy + 0.64, qCz);
-      const centerCol = mesh(new THREE.CylinderGeometry(0.45, 0.65, 1.5, 16), '#e4dccb', true, 0.74);
-      centerCol.position.set(qCx, fy + 1.15, qCz);
-      const bowl = mesh(new THREE.CylinderGeometry(1.45, 0.5, 0.36, 20), '#f2ece0', true, 0.7);
-      bowl.position.set(qCx, fy + 1.85, qCz);
-      const jetMat = new THREE.MeshStandardMaterial({ color: '#eaf6ff', roughness: 0.15, transparent: true, opacity: 0.65, emissive: '#8ab4d8', emissiveIntensity: 0.25 });
-      const jet = new THREE.Mesh(new THREE.ConeGeometry(0.35, 1.8, 12, 1, true), jetMat);
-      jet.position.set(qCx, fy + 2.75, qCz);
-      jet.rotation.x = Math.PI;
-      this.group.add(basinOuter, water, centerCol, bowl, jet);
-      this.anim.push((t) => { jet.scale.y = 1 + Math.sin(t * 6.5) * 0.1; });
+      this.group.add(fountain({ x: qCx, y: fy, z: qCz, r: 3.2, plume: 2.4 }));
       this.world.addCircleCollider(qCx, qCz, 3.8, fy + 1.2);
 
       // Symmetrical manicured boxwood parterres & Cox "9-to-9" café umbrella tables
@@ -510,53 +489,30 @@ export class Landmarks {
     g.position.set(mx, F, mz);
     g.rotation.y = Math.atan2(nx, nz); // local +z = outward, local x = along facade
     const podH = Math.max(0.6, F - Math.min(G, terrainHeight(mx, mz)) + 0.5);
-    const podium = mesh(new THREE.BoxGeometry(width + 2, podH, front), '#e3ddcf');
-    podium.position.set(0, -podH / 2, front / 2);
+    const podium = new THREE.Mesh(K.merge([K.box(width + 2, podH, front, 0, -podH / 2, front / 2), K.moulding([[0, -0.32], [0.07, -0.28], [0.07, -0.02], [0, 0]], [[width / 2 + 1, 0], [width / 2 + 1, front], [-width / 2 - 1, front], [-width / 2 - 1, 0]])]), K.stone(K.CASTSTONE));
+    podium.castShadow = podium.receiveShadow = true;
     g.add(podium);
+    const order = opts.order || 'ionic', T = K.templeFront({ n, spacing, colH, colR, depth: depth + 0.35, order, pitch: opts.pitch ?? 0.38 });
+    const front3 = new THREE.Mesh(T.stone, K.stone(order === 'corinthian' ? K.LIMESTONE : K.CASTSTONE)), roof = new THREE.Mesh(T.roof, new THREE.MeshStandardMaterial({ color: '#5d6668', roughness: 0.8, side: THREE.DoubleSide }));
+    for (const o of [front3, roof]) { o.castShadow = o.receiveShadow = true; g.add(o); }
     for (let i = 0; i < n; i++) {
-      const x = -((n - 1) * spacing) / 2 + i * spacing;
-      const col = mesh(new THREE.CylinderGeometry(colR * 0.86, colR, colH, 16), '#ffffff');
-      col.position.set(x, colH / 2, depth - 0.3);
-      const base = mesh(new THREE.BoxGeometry(colR * 2.6, 0.3, colR * 2.6), '#f3efe6');
-      base.position.set(x, 0.15, depth - 0.3);
-      const capital = mesh(new THREE.BoxGeometry(colR * 2.6, 0.45, colR * 2.6), '#f3efe6', true, 0.7);
-      capital.position.set(x, colH + 0.2, depth - 0.3);
-      // Ionic volute scroll drums flanking the capital
-      const volL = mesh(new THREE.CylinderGeometry(colR * 0.42, colR * 0.42, colR * 1.4, 10).rotateX(Math.PI / 2), '#ede7d8', false, 0.72);
-      volL.position.set(x - colR * 1.18, colH + 0.08, depth - 0.3);
-      const volR = mesh(new THREE.CylinderGeometry(colR * 0.42, colR * 0.42, colR * 1.4, 10).rotateX(Math.PI / 2), '#ede7d8', false, 0.72);
-      volR.position.set(x + colR * 1.18, colH + 0.08, depth - 0.3);
-      if (opts.order === 'tuscan') g.add(col, base, capital); // plain round capital, no volutes
-      else g.add(col, base, capital, volL, volR);
+      const x = -((n - 1) * spacing) / 2 + i * spacing, zc = depth + 0.35 - colR * 1.5;
       const sgn = nx * -dz + nz * dx >= 0 ? 1 : -1; // local x maps to +/- the edge direction
-      const wx = mx + nx * (depth - 0.3) + dx * x * sgn, wz = mz + nz * (depth - 0.3) + dz * x * sgn;
-      this.world.addCircleCollider(wx, wz, colR + 0.15, F + colH);
+      this.world.addCircleCollider(mx + nx * zc + dx * x * sgn, mz + nz * zc + dz * x * sgn, colR + 0.15, F + colH);
     }
-    const ent = mesh(new THREE.BoxGeometry(width, 1.35, depth + 0.2), '#f3efe6', true, 0.72);
-    ent.position.set(0, colH + 1.08, depth / 2);
-    g.add(ent);
-    if (opts.label) {
-      const plaque = new THREE.Mesh(
-        new THREE.PlaneGeometry(Math.min(width * 0.78, 12.5), 0.95),
-        new THREE.MeshStandardMaterial({ map: friezeLabelTexture(opts.label), roughness: 0.72 }),
-      );
-      plaque.position.set(0, colH + 1.08, depth + 0.13);
+    if (opts.label) { // name cut into the frieze
+      const plaque = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(T.hw * 1.7, 12.5), 0.95), new THREE.MeshStandardMaterial({ map: friezeLabelTexture(opts.label, true), transparent: true, roughness: 0.9, depthWrite: false }));
+      plaque.position.set(0, T.frieze, T.f + 0.05);
       g.add(plaque);
     }
-    const tri = new THREE.Shape();
-    tri.moveTo(-width / 2 - 0.2, 0); tri.lineTo(width / 2 + 0.2, 0); tri.lineTo(0, width * 0.2); tri.lineTo(-width / 2 - 0.2, 0);
-    const ped = mesh(new THREE.ExtrudeGeometry(tri, { depth: depth + 0.2, bevelEnabled: false }), '#f3efe6');
-    ped.position.set(0, colH + 1.7, -0.1);
-    g.add(ped);
-    const roof = mesh(new THREE.ExtrudeGeometry(tri, { depth: depth - 0.15, bevelEnabled: false }), '#6d7576'); // stops behind the cream tympanum
-    roof.scale.set(1.03, 1.05, 1); roof.position.set(0, colH + 1.8, -0.2);
-    g.add(roof);
-    const rakeLen = Math.hypot(width / 2 + 0.2, width * 0.2), rakeA = Math.atan2(width * 0.2, width / 2 + 0.2);
-    for (const sd of [-1, 1]) {
-      const rake = mesh(new THREE.BoxGeometry(rakeLen + 0.3, 0.32, 0.5), '#f3efe6', true, 0.72);
-      rake.position.set(sd * (width / 4 + 0.1), colH + 1.7 + width * 0.1 + 0.12, depth + 0.2);
-      rake.rotation.z = -sd * rakeA;
-      g.add(rake);
+    if (opts.portal) { // tall bronze doors in a stone aedicule
+      const dark = new THREE.MeshStandardMaterial({ color: '#1d1a16', roughness: 0.42, metalness: 0.35 }), glass = new THREE.MeshStandardMaterial({ color: '#0d1216', roughness: 0.06, metalness: 0 });
+      const pw = 1.35, ph = 5.2;
+      const st = new THREE.Mesh(K.merge([K.box(0.5, ph + 0.4, 0.4, -pw - 0.27, (ph + 0.4) / 2, 0.15), K.box(0.5, ph + 0.4, 0.4, pw + 0.27, (ph + 0.4) / 2, 0.15), K.box(pw * 2 + 1.06, 0.55, 0.42, 0, ph + 0.28, 0.16), K.moulding(K.corniceProfile(ph + 0.55, 0.62), [[pw + 0.6, 0], [pw + 0.6, 0.36], [-pw - 0.6, 0.36], [-pw - 0.6, 0]]), K.box(0.3, 0.8, 0.5, -pw - 0.27, ph + 0.1, 0.36), K.box(0.3, 0.8, 0.5, pw + 0.27, ph + 0.1, 0.36)]), K.stone());
+      const dg = [K.box(pw * 2, 0.16, 0.14, 0, 2.9, 0.06), K.box(0.1, ph, 0.14, 0, ph / 2, 0.06), K.box(pw * 2, 0.12, 0.12, 0, ph - 0.05, 0.06)];
+      for (const q of [-1, 1]) { for (const x of [0.12, 0.62, 1.2]) dg.push(K.box(0.12, ph, 0.12, q * x, ph / 2, 0.05)); for (const y of [0.35, 1.2, 2.1, 3.6, 4.35]) dg.push(K.box(pw, y < 0.5 ? 0.7 : 0.09, 0.1, q * pw / 2, y, 0.05)); }
+      const dm = new THREE.Mesh(K.merge(dg), dark), gm = new THREE.Mesh(new THREE.PlaneGeometry(pw * 2, ph).translate(0, ph / 2, 0.045), glass);
+      for (const o of [st, dm, gm]) { o.castShadow = o.receiveShadow = true; g.add(o); }
     }
     this.group.add(g);
     // walkable podium + steps down to the lawn
@@ -1442,7 +1398,6 @@ export class Landmarks {
   }
 
   fountains() {
-    const jets = [];
     for (const p of this.world.data.pois) {
       if (p.t !== 'fountain') continue;
       if (!this.world.inCampus(p.x, p.z)) continue;
@@ -1452,50 +1407,24 @@ export class Landmarks {
         const ap = toPts(area.p), bb = bbox(ap);
         r = Math.max(2.5, Math.min(bb.w, bb.d) / 2);
         wy = terrainUnder(ap).max + 0.12;
-      } else {
-        wy = terrainUnder(circlePts(p.x, p.z, r)).max + 0.35;
-        const water = mesh(new THREE.CircleGeometry(r, 24).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#3f86b0', roughness: 0.08, metalness: 0.1 }), false);
-        water.position.set(p.x, wy, p.z);
-        this.group.add(water);
-      }
+      } else wy = terrainUnder(circlePts(p.x, p.z, r)).max + 0.12;
       // octagonal paved apron (the aerial photo's plaza is often a few metres off the OSM point)
       const apron = new THREE.RingGeometry(0.2, r + 4.2, 8, 5, Math.PI / 8);
       apron.rotateX(-Math.PI / 2);
       const ap = apron.attributes.position;
       for (let k = 0; k < ap.count; k++) ap.setY(k, terrainHeight(p.x + ap.getX(k), p.z + ap.getZ(k)) + 0.17);
       apron.computeVertexNormals();
-      const apronMesh = new THREE.Mesh(apron, new THREE.MeshStandardMaterial({ color: '#a29b8e', roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+      const apronMesh = new THREE.Mesh(apron, Object.assign(surfaceMaterial('stone', { color: '#c9b99b', scale: 0.34 }), { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
       apronMesh.position.set(p.x, 0, p.z);
       apronMesh.receiveShadow = true;
       this.group.add(apronMesh);
-      const rim = mesh(new THREE.CylinderGeometry(r + 0.35, r + 0.45, 1.6, 32, 1, true), '#e3dccb', true, 0.8);
-      rim.position.set(p.x, wy - 0.55, p.z);
-      const lip = mesh(new THREE.TorusGeometry(r + 0.2, 0.25, 8, 32).rotateX(Math.PI / 2), '#ece6d8', true, 0.74);
-      lip.position.set(p.x, wy + 0.22, p.z);
-      // Two-tier carved limestone center basin
-      const col1 = mesh(new THREE.CylinderGeometry(0.45, 0.65, 1.35, 16), '#e5decb', true, 0.76);
-      col1.position.set(p.x, wy + 0.65, p.z);
-      const bowl1 = mesh(new THREE.CylinderGeometry(1.55, 0.55, 0.42, 20), '#ece6d8', true, 0.72);
-      bowl1.position.set(p.x, wy + 1.35, p.z);
-      const col2 = mesh(new THREE.CylinderGeometry(0.28, 0.4, 0.9, 12), '#e5decb', true, 0.76);
-      col2.position.set(p.x, wy + 1.9, p.z);
-      const bowl2 = mesh(new THREE.CylinderGeometry(0.88, 0.32, 0.3, 16), '#ece6d8', true, 0.72);
-      bowl2.position.set(p.x, wy + 2.35, p.z);
-      this.group.add(lip, rim, col1, bowl1, col2, bowl2);
-      const jetMat = new THREE.MeshStandardMaterial({ color: '#eaf6ff', roughness: 0.15, transparent: true, opacity: 0.62, emissive: '#8ab4d8', emissiveIntensity: 0.22 });
-      const jet = new THREE.Mesh(new THREE.ConeGeometry(0.42, 2.2, 12, 1, true), jetMat);
-      jet.position.set(p.x, wy + 3.4, p.z);
-      jet.rotation.x = Math.PI;
-      const spray = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 0.8, 1.35, 16, 1, true), jetMat);
-      spray.position.set(p.x, wy + 0.75, p.z);
-      this.group.add(jet, spray);
-      jets.push(jet);
+      this.group.add(fountain({ x: p.x, y: wy - 0.12, z: p.z, r, plume: Math.min(4.4, 1.6 + r * 0.62) }));
+      (this.pavedCircles ||= []).push([p.x, p.z, r + 4.2]);
       this.world.addCircleCollider(p.x, p.z, r + 0.3, wy + 0.45);
       if (p.n && p.n !== 'Fountain') {
         this.world.named.unshift({ name: p.n, pts: circlePts(p.x, p.z, r + 4), zone: true, minx: p.x - r - 4, maxx: p.x + r + 4, minz: p.z - r - 4, maxz: p.z + r + 4 });
       }
     }
-    this.anim.push((t) => jets.forEach((j, i) => { j.scale.y = 1 + Math.sin(t * 6 + i) * 0.08; }));
   }
 
   sculptures() {
@@ -2141,96 +2070,26 @@ export class Landmarks {
       if ((this.clearings || []).some(([cx, cz, cr]) => Math.hypot(x - cx, z - cz) < cr + r * 0.6)) continue; // statue plazas
       list.push([x, z, r, mh]);
     }
-    // live-oak style crown: several lumpy clusters on a short trunk (unit crown radius ~1)
-    const crownGeo = (detail) => {
-      const parts = [];
-      const RR = rng(detail + 3);
-      const blobs = detail ? [[0, 0, 0, 0.74], [0.48, -0.1, 0.18, 0.56], [-0.46, -0.06, -0.14, 0.58], [0.1, 0.16, -0.48, 0.52], [-0.16, 0.1, 0.48, 0.52], [0.05, 0.42, 0.02, 0.45]]
-        : [[0, 0, 0, 0.85], [0.35, -0.05, 0.1, 0.6], [-0.35, 0, -0.1, 0.6]];
-      for (const [bx, by, bz, br0] of blobs) {
-        const br = detail ? br0 * 0.6 : br0; // near: inner volume sits inside the leaf cards
-        const g = new THREE.IcosahedronGeometry(br, 1);
-        const p = g.attributes.position, nrm = g.attributes.normal;
-        const col = new Float32Array(p.count * 3);
-        for (let k = 0; k < p.count; k++) {
-          // lumpy, slightly flattened, with radial (soft) normals kept from the sphere
-          const x = p.getX(k), y = p.getY(k), z = p.getZ(k);
-          const f = 1 + Math.sin(x * 9.1 + RR() * 0.6) * 0.06 + Math.sin(z * 8.3 + y * 7.7) * 0.06 + (RR() - 0.5) * 0.05;
-          const X = x * f + bx, Y = y * f * 0.78 + by, Z = z * f + bz;
-          p.setXYZ(k, X, Y, Z);
-          const shade = 0.72 + 0.5 * THREE.MathUtils.clamp((Y + 0.7) / 1.4, 0, 1); // darker underneath
-          col[k * 3] = col[k * 3 + 1] = col[k * 3 + 2] = shade;
-          void nrm;
-        }
-        g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-        parts.push(g);
-      }
-      return mergeGeometries(parts);
-    };
-    // Gnarled Texas live-oak trunk with flared root base + angled upper branches into the canopy
-    const mainTrunk = new THREE.CylinderGeometry(0.05, 0.1, 1, 12, 6); mainTrunk.translate(0, 0.5, 0);
-    const b1 = new THREE.CylinderGeometry(0.026, 0.045, 0.55, 5); b1.translate(0, 0.275, 0); b1.rotateZ(0.62); b1.translate(0, 0.72, 0);
-    const b2 = new THREE.CylinderGeometry(0.026, 0.045, 0.52, 5); b2.translate(0, 0.26, 0); b2.rotateZ(-0.58); b2.rotateY(1.9); b2.translate(0, 0.76, 0);
-    const b3 = new THREE.CylinderGeometry(0.024, 0.042, 0.48, 5); b3.translate(0, 0.24, 0); b3.rotateZ(0.55); b3.rotateY(3.9); b3.translate(0, 0.74, 0);
-    const trunkGeo = mergeGeometries([mainTrunk, b1, b2, b3]);
-    const crownHi = crownGeo(1), crownLo = crownGeo(0), cardsGeo = leafCardGeo();
-    const trunkMat = new THREE.MeshStandardMaterial({ color: '#5c4b3c', map: barkTexture(), roughness: 0.96 });
-    const crownMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.92, vertexColors: true, map: leafTexture() });
-    const innerMat = crownMat.clone(); innerMat.color.set('#5f6656');
-    const cardMat = foliage(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.86, vertexColors: true, map: leafClusterTexture(), alphaTest: 0.42, alphaToCoverage: true }));
-    this.treeMats = [[crownMat, crownMat.color.clone()], [innerMat, innerMat.color.clone()], [cardMat, cardMat.color.clone()]];
-    if (this.season) this.setSeason(this.season);
-    const greens = ['#6d7f45', '#76874c', '#64773f', '#7f8f55', '#5c6f3b', '#85905a'].map((c) => new THREE.Color(c));
-    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), pos = new THREE.Vector3();
-    const tiles = new Map();
-    for (const tr of list) {
-      const k = Math.floor(tr[0] / 160) + ',' + Math.floor(tr[1] / 160);
-      if (!tiles.has(k)) tiles.set(k, []);
-      tiles.get(k).push(tr);
-    }
-    this.treeTiles = [];
     this.treeCrowns = []; // [x, crown centre y, z, radius, vertical radius] for holiday lights
-    for (const group of tiles.values()) {
-      const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, group.length);
-      const hi = new THREE.InstancedMesh(crownHi, innerMat, group.length);
-      const cards = new THREE.InstancedMesh(cardsGeo, cardMat, group.length);
-      const lo = new THREE.InstancedMesh(crownLo, crownMat, group.length);
-      let cx = 0, cz = 0;
-      group.forEach(([x, z, r, mh], i) => {
-        cx += x; cz += z;
-        const crownR = Math.max(1.8, r);
-        // measured canopy top where lidar has it; crown depth limited so short trees stay short
-        const height = mh > 0 ? mh : Math.min(16, 3.2 + crownR * 1.25 + R() * 2);
-        const crownV = mh > 0 ? Math.min(crownR, Math.max(1.1, (height - 1.6) / 2.1)) : crownR;
-        const trunkH = Math.max(1.4, height - crownV * 1.3);
-        e.set(0, R() * Math.PI * 2, 0); q.setFromEuler(e);
-        const ty = terrainHeight(x, z);
-        sc.set(Math.max(2.2, crownR * 0.55), trunkH + 0.4, Math.max(2.2, crownR * 0.55)); pos.set(x, ty - 0.4, z);
-        m4.compose(pos, q, sc); trunks.setMatrixAt(i, m4);
-        sc.set(crownR, crownV, crownR); pos.set(x, ty + trunkH + crownV * 0.25, z);
-        m4.compose(pos, q, sc); hi.setMatrixAt(i, m4); lo.setMatrixAt(i, m4); cards.setMatrixAt(i, m4);
-        const c = greens[Math.floor(R() * greens.length)].clone().offsetHSL((R() - 0.5) * 0.02, 0, (R() - 0.5) * 0.05);
-        hi.setColorAt(i, c); lo.setColorAt(i, c); cards.setColorAt(i, c);
-        this.treeCrowns.push([x, ty + trunkH + crownV * 0.25, z, crownR, crownV]);
-        w.addCircleCollider(x, z, 0.08 * Math.max(2.2, crownR * 0.55) + 0.15, ty + 6);
-        if (height >= 9.5) this.treeAnchors.push([x, ty + height - 0.6, z]);
-      });
-      for (const m of [trunks, hi, lo, cards]) { m.computeBoundingSphere(); m.castShadow = true; m.receiveShadow = true; }
-      hi.castShadow = false; // the leaf cards cast the dappled crown shadow
-      lo.visible = false;
-      this.group.add(trunks, hi, lo, cards);
-      this.treeTiles.push({ x: cx / group.length, z: cz / group.length, hi, lo, cards });
-    }
+    const trees = list.map(([x, z, r, mh]) => {
+      const crownR = Math.max(1.8, r);
+      // measured canopy top where lidar has it
+      const h = Math.max(3.6, mh > 0 ? mh : Math.min(15, 3.4 + crownR * 1.3 + R() * 2)), y = terrainHeight(x, z);
+      const v = 0.72 + R() * 0.5, warm = (R() - 0.5) * 0.16;
+      this.treeCrowns.push([x, y + h * 0.6, z, crownR * 0.92, h * 0.38]);
+      w.addCircleCollider(x, z, 0.062 * crownR + 0.12, y + h * 0.5);
+      if (h >= 9.5) this.treeAnchors.push([x, y + h - 0.6, z]);
+      return { x, y, z, r: crownR, h, yaw: R() * Math.PI * 2, color: new THREE.Color(v * (1 + warm), v, v * (1 - warm)) };
+    });
+    this.forest = new Forest(trees);
+    this.group.add(this.forest.group);
+    this.treeMats = [this.forest.leafMat, this.forest.farMat].map((m) => [m, m.color.clone()]);
+    if (this.season) this.setSeason(this.season);
     this.treeCount = list.length;
   }
 
-  /** Swap distant tree tiles to the low-poly crowns. */
-  updateTreeLOD(cam) {
-    for (const t of this.treeTiles || []) {
-      const far = Math.hypot(t.x - cam.x, t.z - cam.z) > 260;
-      t.hi.visible = !far; t.cards.visible = !far; t.lo.visible = far;
-    }
-  }
+  /** Full trees nearby, impostors baked from them beyond. */
+  updateTreeLOD(cam, t = 0) { this.forest?.update(cam, t); }
 
   lamps() {
     const w = this.world, R = rng(8);
@@ -2368,7 +2227,7 @@ export class Landmarks {
   /** Tint the campus tree canopies for the season: 'spring' | 'summer' | 'autumn' | 'winter'. */
   setSeason(season) {
     this.season = season;
-    const tint = { spring: [0.94, 1.14, 0.8], summer: [1, 1, 1], autumn: [2.4, 1.05, 0.38], winter: [1.3, 0.98, 0.72] }[season] || [1, 1, 1];
+    const tint = { spring: [0.94, 1.14, 0.8], summer: [1, 1, 1], autumn: [1.75, 1.0, 0.5], winter: [1.06, 0.96, 0.86] }[season] || [1, 1, 1];
     for (const [m, base] of this.treeMats || []) m.color.setRGB(base.r * tint[0], base.g * tint[1], base.b * tint[2]);
   }
 
@@ -2400,23 +2259,6 @@ function bannerTexture() {
   g.font = '600 14px Inter, sans-serif';
   g.fillText('HILLTOP', 64, 152);
   const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-
-/** Speckled leaf-clump texture that breaks up the crown surface. */
-function leafTexture() {
-  const c = document.createElement('canvas'); c.width = c.height = 256;
-  const g = c.getContext('2d');
-  g.fillStyle = '#eef4e6'; g.fillRect(0, 0, 256, 256);
-  const R = rng(321);
-  for (let i = 0; i < 2600; i++) {
-    const x = R() * 256, y = R() * 256, r = 2 + R() * 7, v = R();
-    g.fillStyle = v < 0.45 ? `rgba(120,140,100,${0.3 + R() * 0.35})` : v < 0.8 ? `rgba(255,255,245,${0.3 + R() * 0.35})` : `rgba(190,210,160,0.5)`;
-    g.beginPath(); g.ellipse(x, y, r, r * 0.7, R() * 3, 0, Math.PI * 2); g.fill();
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 3);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
@@ -2966,14 +2808,16 @@ function clockFaceTexture() {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
-function friezeLabelTexture(text) {
-  const c = document.createElement('canvas'); c.width = 1024; c.height = 96;
+function friezeLabelTexture(text, cut = false) {
+  const c = document.createElement('canvas'); c.width = 2048; c.height = 160;
   const g = c.getContext('2d');
-  g.fillStyle = '#f3efe6'; g.fillRect(0, 0, 1024, 96);
-  g.strokeStyle = '#d4cbb8'; g.lineWidth = 4; g.strokeRect(10, 10, 1004, 76);
-  g.fillStyle = '#3d372e';
-  g.font = '600 44px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText(text, 512, 50);
+  if (!cut) { g.fillStyle = '#d8d0bf'; g.fillRect(0, 0, 2048, 160); }
+  let px = 84; const set = () => { g.font = `500 ${px}px "Times New Roman", Georgia, serif`; g.letterSpacing = `${px * 0.14}px`; }; set();
+  while (g.measureText(text).width > 1980 && px > 30) { px -= 4; set(); }
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  if (cut) { g.fillStyle = 'rgba(255,248,230,0.55)'; g.fillText(text, 1026, 86); }
+  g.fillStyle = cut ? 'rgba(52,43,30,0.86)' : '#3d372e';
+  g.fillText(text, 1024, 82);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 

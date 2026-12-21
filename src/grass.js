@@ -6,14 +6,14 @@ import { toPts } from './world.js';
  * Real blades of turf around the camera. One small patch of instanced tufts is wrapped around the viewer in the
  * vertex shader, so nothing is uploaded per frame. A 2 px/m mask keeps tufts off paths, buildings and paving.
  */
-const PATCH = 26; // metres across
+const PATCH = 22; // metres across
 const COUNT = { high: 85000, medium: 32000, low: 0 };
 
 function tuftGeometry() {
   const pos = [], tip = [];
   for (let k = 0; k < 3; k++) {
     const a = k * 2.1 + 0.4, ox = Math.cos(a * 1.7) * 0.022, oz = Math.sin(a * 2.3) * 0.022;
-    const dx = Math.cos(a), dz = Math.sin(a), w = 0.0045, lean = 0.02 + k * 0.012, h = 0.8 + k * 0.1;
+    const dx = Math.cos(a), dz = Math.sin(a), w = 0.0032, lean = 0.02 + k * 0.012, h = 0.8 + k * 0.1;
     const P = (s, y, l) => [ox + dx * w * s - dz * l, y, oz + dz * w * s + dx * l];
     const A = P(-1, 0, 0), B = P(1, 0, 0), C = P(-0.7, 0.55 * h, lean * 0.4), D = P(0.7, 0.55 * h, lean * 0.4), E = P(0, h, lean);
     for (const v of [A, B, D, A, D, C, C, D, E]) { pos.push(...v); tip.push(v[1]); }
@@ -51,7 +51,7 @@ export class Grass {
           float lawn = (muv.x < 0.0 || muv.y < 0.0 || muv.x > 1.0 || muv.y > 1.0) ? 0.0 : smoothstep(0.55, 0.9, texture2D(uMask, muv).r);
           float dist = distance(root, cameraPosition.xz);
           float grow = lawn * (1.0 - smoothstep(${(PATCH * 0.12).toFixed(1)}, ${(PATCH * 0.49).toFixed(1)}, dist));
-          float bh = mix(0.045, 0.085, aInst.w) * grow, cs = cos(aInst.z), sn = sin(aInst.z);
+          float bh = mix(0.025, 0.058, aInst.w) * grow, cs = cos(aInst.z), sn = sin(aInst.z);
           float widen = 1.0 + dist * 0.16; // keep far blades about a pixel wide
           vec3 transformed = vec3((position.x * cs - position.z * sn) * widen, position.y * bh, (position.x * sn + position.z * cs) * widen);
           float gust = sin(uTime * 1.7 + root.x * 0.35 + root.y * 0.21) + 0.5 * sin(uTime * 3.1 + root.y * 0.9);
@@ -59,8 +59,8 @@ export class Grass {
           transformed *= step(0.02, grow);
           transformed += vec3(root.x, hAt(root) - 0.004, root.y);
           float dry = fract(aInst.w * 17.31);
-          vTurf = mix(vec3(0.112, 0.150, 0.045), vec3(0.172, 0.218, 0.074), aTip) * (0.8 + 0.4 * fract(aInst.w * 7.7));
-          if (dry > 0.94) vTurf = mix(vTurf, vec3(0.22, 0.21, 0.10), 0.5 * aTip);`);
+          vTurf = mix(vec3(0.075, 0.105, 0.020), vec3(0.150, 0.205, 0.052), aTip) * (0.7 + 0.6 * fract(aInst.w * 7.7));
+          if (dry > 0.94) vTurf = mix(vTurf, vec3(0.30, 0.25, 0.11), 0.5 * aTip);`);
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTurf;')
         .replace('#include <map_fragment>', 'diffuseColor.rgb = vTurf;')
         .replace('float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;', 'float faceDirection = 1.0;');

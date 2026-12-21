@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { waterUniforms } from './water.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { rng } from './world.js';
 
@@ -289,6 +290,7 @@ export class Sky {
       this.rain.geometry.attributes.position.needsUpdate = true;
       this.rain.position.set(focus.x, focus.y - 5, focus.z);
     }
+    waterUniforms.uTime.value = elapsed; waterUniforms.uSun.value.copy(this.sun.color).multiplyScalar(this.sun.intensity / 4); waterUniforms.uSunDir.value.copy(lightDir);
     this.elevation = elDeg;
     this.envT -= dt;
     if (this.envT <= 0) {

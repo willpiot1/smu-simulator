@@ -1,0 +1,362 @@
+import * as THREE from 'three';
+import brickD from './assets/pbr/brick_d.webp?url';
+import brickN from './assets/pbr/brick_n.webp?url';
+import brickId from './assets/pbr/brick_id.png?url';
+import slateD from './assets/pbr/slate_d.webp?url';
+import slateN from './assets/pbr/slate_n.webp?url';
+import concreteD from './assets/pbr/concrete_d.webp?url';
+import concreteN from './assets/pbr/concrete_n.webp?url';
+import asphaltD from './assets/pbr/asphalt_d.webp?url';
+import asphaltN from './assets/pbr/asphalt_n.webp?url';
+import barkD from './assets/pbr/bark_d.webp?url';
+import barkN from './assets/pbr/bark_n.webp?url';
+
+import leafD from './assets/pbr/leaf_d.webp?url';
+import leafN from './assets/pbr/leaf_n.webp?url';
+import turfD from './assets/pbr/turf_d.webp?url';
+import turfN from './assets/pbr/turf_n.webp?url';
+
+// Photo-scanned surfaces (Poly Haven, CC0). *_n packs the normal's xy in RG and roughness in B.
+const URLS = { brickD, brickN, brickId, slateD, slateN, concreteD, concreteN, asphaltD, asphaltN, barkD, barkN, leafD, leafN, turfD, turfN };
+const cache = new Map(), loader = new THREE.TextureLoader();
+export function scan(name) {
+  let t = cache.get(name);
+  if (t) return t;
+  t = loader.load(URLS[name]);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 8;
+  if (name.endsWith('D')) t.colorSpace = THREE.SRGBColorSpace;
+  if (name === 'brickId') { t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; }
+  cache.set(name, t);
+  return t;
+}
+
+/** Shared by every wall: 0 by day, 1 after dark (rooms light up). */
+export const wallNight = { value: 0 };
+
+export const NOISE = /* glsl */`
+float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
+  return mix(mix(h21(i), h21(i+vec2(1,0)), f.x), mix(h21(i+vec2(0,1)), h21(i+vec2(1,1)), f.x), f.y); }
+float fbm2(vec2 p){ return vnoise(p)*.55 + vnoise(p*2.13+7.1)*.3 + vnoise(p*4.31+3.7)*.15; }
+`;
+
+const KIND = { campus: 0, campusArch: 1, stone: 2, house: 3, other: 4, commons: 5 };
+
+/**
+ * Walls with real window geometry computed per pixel: the view ray is traced into each opening, so reveals, sash bars,
+ * glass and the rooms behind it sit at true depth, and the sun casts the lintel's and sill's shadows.
+ * Needs per-vertex `uv` = metres along the wall / above the first floor and `aWall` = (wall length, height, bays, storeys).
+ */
+export function wallMaterial(style) {
+  const kind = KIND[style];
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 });
+  m.defines = { ...m.defines, USE_UV: '' };
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, {
+      tBrick: { value: scan('brickD') }, tBrickN: { value: scan('brickN') }, tBrickId: { value: scan('brickId') },
+      tStone: { value: scan('concreteD') }, tStoneN: { value: scan('concreteN') }, uWN: wallNight,
+    });
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec4 aWall; varying vec4 vWall; varying vec3 vWP; varying vec3 vWN; varying vec2 vWM;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWall = aWall; vWM = uv; vWP = (modelMatrix * vec4(position, 1.)).xyz; vWN = normalize(mat3(modelMatrix) * normal);');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+#define KIND ${kind}
+varying vec4 vWall; varying vec3 vWP; varying vec3 vWN; varying vec2 vWM;
+uniform sampler2D tBrick, tBrickN, tBrickId, tStone, tStoneN; uniform float uWN;
+${NOISE}
+vec3 fN = vec3(0,0,1); float fRough = .9, fSun = 1., fGlass = 0., fAO = 1.; vec3 fEmis = vec3(0);
+vec4 fwall; // set in main: interpolation-safe copy
+
+float sdBox2(vec2 p, vec2 b){ vec2 d = abs(p) - b; return length(max(d, 0.)) + min(max(d.x, d.y), 0.); }
+// opening of half-width hw from y=0 to y=h; arched openings have a half-round head
+float sdOpen(vec2 p, float hw, float h, float arch){
+  if (arch > .5) { float s = h - hw; if (p.y > s) return length(p - vec2(0., s)) - hw; return max(abs(p.x) - hw, -p.y); }
+  return sdBox2(p - vec2(0., h*.5), vec2(hw, h*.5));
+}
+vec2 sdGrad(vec2 p, float hw, float h, float arch){ const float e = .004;
+  return normalize(vec2(sdOpen(p+vec2(e,0),hw,h,arch)-sdOpen(p-vec2(e,0),hw,h,arch), sdOpen(p+vec2(0,e),hw,h,arch)-sdOpen(p-vec2(0,e),hw,h,arch)) + 1e-6); }
+float cov(float d, float px){ return clamp(.5 - d / px, 0., 1.); }
+float bar(float x, float hw, float px){ return clamp((hw - abs(x)) / px + .5, 0., 1.) * min(1., 2.*hw/px); }
+
+vec3 brickWall(vec2 p, float px, vec3 tint, out vec3 n, out float r){
+  vec3 c = texture2D(tBrick, p).rgb; vec3 nr = texture2D(tBrickN, p).rgb;
+  float id = texture2D(tBrickId, p).r;
+  // neighbouring bricks differ: the scan's bricks are re-fired from Hyer's four-colour blend, one by one
+  float h = fract(id * 37.13 + (id > .48 ? h21(floor(p)) : 0.));
+  float isB = step(.05, id);
+  vec3 k = h < .40 ? vec3(.92,.80,.78) : h < .62 ? vec3(.62,.58,.62) : h < .78 ? vec3(.46,.47,.54) : h < .92 ? vec3(1.20,1.06,.94) : vec3(1.45,1.42,1.25);
+  float far = smoothstep(.012, .05, px);
+  vec3 kk = mix(mix(vec3(1.06,1.03,.98), k, isB), vec3(.90,.83,.82), far);
+  c *= kk;
+  // broad tonal drift of a hundred-year-old wall
+  float w = fbm2(p * .23) ; c *= .84 + .32 * w; c = mix(c, vec3(dot(c, vec3(.33))) * vec3(1.02,.98,.93), .10 + .10 * vnoise(p * .7));
+  n = vec3((nr.rg * 2. - 1.) * vec2(1.25, 1.25) * (1. - far * .7), 1.); r = mix(.72, .95, nr.b);
+  return c * tint;
+}
+vec3 stoneCol(vec2 p, vec3 base, out vec3 n, out float r){
+  vec3 s = texture2D(tStone, p * .55).rgb; vec3 nr = texture2D(tStoneN, p * .8).rgb; float l = dot(s, vec3(.33)) / .30;
+  vec3 c = base * mix(1., l, .38); c *= .90 + .2 * fbm2(p * 1.7);
+  n = vec3((nr.rg * 2. - 1.) * .7, 1.); r = .86; return c;
+}
+// dressed blocks: course height ch, block length bl, V joints
+vec3 ashlar(vec2 p, float ch, float bl, vec3 base, float px, float depth, out vec3 n, out float r){
+  float row = floor(p.y / ch); float off = fract(row * .5) * bl + h21(vec2(row, 3.)) * bl * .3;
+  vec2 cell = vec2(floor((p.x + off) / bl), row), f = vec2(mod(p.x + off, bl), mod(p.y, ch));
+  vec3 c = stoneCol(p + h21(cell) * 7., base, n, r); float hh = h21(cell + 5.);
+  c *= mix(vec3(.93,.92,.90), vec3(1.05,1.03,.99), hh);
+  vec2 e = min(f, vec2(bl, ch) - f); float d = min(e.x, e.y); float jw = .006 + depth;
+  float vis = clamp(jw * 2.5 / px, 0., 1.);
+  float j = (1. - smoothstep(jw, jw + max(.006, px), d)) * vis;
+  c *= 1. - j * .5; fAO *= 1. - .35 * j;
+  float bev = (1. - smoothstep(jw, jw + .02 + depth, d)) * vis * (depth > .01 ? 1.3 : .5);
+  if (e.y < e.x) n.y += (f.y < ch*.5 ? -1. : 1.) * bev; else n.x += (f.x < bl*.5 ? -1. : 1.) * bev;
+  return c;
+}
+
+/** Ray-traced room behind the glass. ro: point on the glass in the room's box, rd: direction into the wall (z > 0). */
+vec3 room(vec2 q, vec3 rd, vec2 lo, vec2 hi, float seed, float glow){
+  float D = 4.6; vec3 ird = 1. / (rd + vec3(1e-5));
+  vec3 t1 = (vec3(lo, 0.) - vec3(q, 0.)) * ird, t2 = (vec3(hi, D) - vec3(q, 0.)) * ird, tm = max(t1, t2);
+  float t = min(min(tm.x, tm.y), tm.z); vec3 h = vec3(q, 0.) + rd * t;
+  float a = h21(vec2(seed, 1.7)); vec3 paint = a < .4 ? vec3(.62,.58,.50) : a < .7 ? vec3(.50,.52,.52) : vec3(.60,.50,.38);
+  vec3 c = paint; float fall = exp(-h.z * .42);
+  if (t == tm.y) { if (rd.y < 0.) c = vec3(.20,.13,.08); else { c = vec3(.66); vec2 g = abs(fract(vec2(h.x*.6, h.z*.45)) - .5);
+      if (g.x < .30 && g.y < .20) return mix(c * .10 * fall, vec3(1.25,1.05,.75), glow); } }
+  else if (t == tm.z) { float s = h.y - lo.y; float bk = step(h21(vec2(floor(h.x*9.), floor(s*2.6)) + seed), .75);
+      if (h21(vec2(seed, 9.)) < .55 && s < 2.1) c = mix(vec3(.10,.07,.05), mix(vec3(.35,.12,.08), vec3(.12,.18,.28), h21(vec2(floor(h.x*22.), seed))), bk); }
+  // daylight reaches in from the window side; lamps fill the room at night
+  return c * (.16 * fall + .012) * (1. - glow) + c * vec3(1.0,.72,.40) * glow * (.55 + .35 * (h.y - lo.y) / (hi.y - lo.y));
+}
+`)
+      .replace('#include <color_fragment>', /* glsl */`
+{
+  vec3 N = normalize(vWN), T = vec3(N.z, 0., -N.x);
+  vec2 p = vWM; float L = vWall.x, H = vWall.y, nb = floor(vWall.z + .5), nf = max(1., floor(vWall.w + .5));
+  float bw = L / max(nb, 1.), fh = H / nf;
+  vec3 V = normalize(cameraPosition - vWP); vec3 Vt = vec3(dot(V, T), V.y, max(dot(V, N), .03));
+  vec2 fwp = abs(dFdx(p)) + abs(dFdy(p)); float px = max(max(fwp.x, fwp.y), 1e-4);
+  vec3 Lt = vec3(0., .7, .7);
+  #if NUM_DIR_LIGHTS > 0
+    vec3 lw = (vec4(directionalLights[0].direction, 0.) * viewMatrix).xyz; Lt = vec3(dot(lw, T), lw.y, max(dot(lw, N), .02));
+  #endif
+  float fl = clamp(floor(p.y / fh), 0., nf - 1.), bi = clamp(floor(p.x / bw), 0., max(nb - 1., 0.));
+  vec2 c = vec2(p.x - (bi + .5) * bw, p.y - fl * fh); // from the bay's centre line, above this floor
+  float wallSeed = h21(floor(vWall.xy * 7.3)); vec2 cell = vec2(bi, fl) + wallSeed * 91.;
+  float ground = step(fl, .5), top = step(nf - 1.5, fl) * step(1.5, nf);
+
+  // ---- window proportions by building type ----
+  float hw = .58, wh = 2.15, sill = .85, arch = 0., D = .15, casing = .055, ringW = 0.; vec2 grid = vec2(3., 4.); float has = step(.5, nb);
+  vec3 trim = vec3(.80,.78,.72), stoneBase = vec3(.60,.545,.44); float lintel = 1., shut = 0.;
+#if KIND == 0 || KIND == 1
+  if (nf > 2.5 && top > .5) { wh = 1.55; grid.y = 4.; }
+  #if KIND == 1
+    if (ground > .5) { arch = 1.; hw = .72; wh = min(2.95, fh - .75); sill = .42; ringW = .24; lintel = 0.; grid = vec2(3., 5.); D = .24; }
+  #endif
+#elif KIND == 2
+  hw = .72; wh = 2.7; sill = .75; D = .28; grid = vec2(2., 4.);
+#elif KIND == 3
+  hw = .50; wh = 1.5; sill = .8; lintel = 0.; shut = step(.45, wallSeed) ; grid = vec2(3., 4.); D = .09; has *= step(h21(cell * 1.7), .8);
+#elif KIND == 4
+  hw = bw * (wallSeed < .5 ? .5 : .40); wh = 1.75; sill = .85; lintel = 0.; grid = vec2(3., 1.); trim = vec3(.13,.14,.15); casing = .04; D = .12;
+#elif KIND == 5
+  hw = .60; wh = 1.95; sill = .85; if (top > .5 && nf > 2.5) { arch = step(.5, mod(bi, 2.)); } if (ground > .5) { sill = .7; }
+#endif
+  wh = min(wh, fh - sill - .55); hw = min(hw, bw * .5 - (KIND == 4 ? 0. : .22)); if (wh < .5 || hw < .22) has = 0.;
+  vec2 o = c - vec2(0., sill); float sd = has > .5 ? sdOpen(o, hw, wh, arch) : 9.;
+
+  // ---- wall surface ----
+  vec3 n = vec3(0,0,1), wc; float rr = .9; vec3 tint = vColor.rgb;
+#if KIND == 0 || KIND == 1
+  wc = brickWall(p, px, tint, n, rr);
+  float belt = nf > 1.5 ? abs(p.y - (fh + .10)) - .13 : 9.;
+  float bc = cov(belt, px);
+  if (bc > 0.) { vec3 n2; float r2; vec3 s = stoneCol(p, stoneBase * 1.05, n2, r2); n2.y += (smoothstep(-.03, 0., belt)) * sign(p.y - fh - .10) * .8; wc = mix(wc, s, bc); n = mix(n, n2, bc); }
+  float bs = p.y - (fh - .03); // drip shadow under the belt
+  if (bs < 0. && nf > 1.5) fSun *= 1. - smoothstep(-.05 * Lt.y / Lt.z - .01, -.05 * Lt.y / Lt.z, bs) * .9;
+#elif KIND == 2
+  wc = ashlar(p, .42, 1.05, vec3(.62,.555,.43) * tint, px, 0., n, rr);
+#elif KIND == 3
+  if (wallSeed < 2.) { float painted = step(.55, dot(tint, vec3(.33))); vec3 b = brickWall(p, px, vec3(1), n, rr);
+    float bl = dot(b, vec3(.33)); wc = mix(b * tint * 2.6, tint * (.62 + bl * 1.1), painted); wc = min(wc, vec3(.86)); }
+#elif KIND == 4
+  if (wallSeed < .45) wc = brickWall(p, px, vec3(1.05), n, rr) * mix(vec3(1), tint, .5); else { wc = ashlar(p, fh * .5, 2.4, tint * .72, px, .004, n, rr); }
+#elif KIND == 5
+  if (ground > .5) { wc = ashlar(p, .45, 1.1, vec3(.70,.645,.53), px, .012, n, rr); }
+  else { wc = brickWall(p, px, vec3(1.0,.97,.95), n, rr); float b1 = abs(p.y - fh - .16) - .2; float bb = cov(b1, px); vec3 n2; float r2; if (bb > 0.) { vec3 s = stoneCol(p, vec3(.74,.70,.61), n2, r2); wc = mix(wc, s, bb); n = mix(n, n2, bb);} }
+#endif
+#if KIND == 0 || KIND == 1
+  if (L > 4.4 && H > 4.4 && p.y < H) { // limestone quoins, long and short alternately
+    float ex = min(p.x, L - p.x), qh = .52, r0 = floor(p.y / qh), qy = mod(p.y, qh), ql = mod(r0, 2.) < .5 ? .62 : .36;
+    float dq = max(ex - ql, abs(qy - qh * .5) - qh * .5 + .012); float cq = cov(dq, px);
+    if (cq > 0.) { vec3 n2; float r2; vec3 s = stoneCol(p + r0 * 3.1, stoneBase * (.98 + .14 * h21(vec2(r0, wallSeed))), n2, r2);
+      float e1 = smoothstep(-.03, -.008, dq); if (qy < .03 || qy > qh - .03) n2.y += (qy < qh * .5 ? -1. : 1.) * e1; else if (ex > ql - .04) n2.x += (p.x < L * .5 ? 1. : -1.) * e1;
+      wc = mix(wc, s, cq); n = mix(n, n2, cq); }
+    else fAO *= mix(1., .82, clamp(1. - dq / .04, 0., 1.));
+  }
+#endif
+#if KIND == 0 || KIND == 1 || KIND == 2 || KIND == 5
+  if (p.y > H) { // entablature: architrave fillet, frieze, dentil course
+    float y = p.y - H; vec3 n2; float r2; wc = stoneCol(p, vec3(.66,.62,.53), n2, r2); n = n2; has = 0.;
+    float f1 = abs(y - .10); n.y += (1. - smoothstep(.0, .03, f1)) * .9; wc *= 1. - .25 * bar(y - .075, .01, px);
+    float dx = mod(p.x, .2) - .1, on = step(.40, y) * step(y, .56);
+    float d = cov(max(abs(dx) - .06, abs(y - .48) - .08), px);
+    vec2 sh = vec2(mod(p.x + Lt.x / Lt.z * .08, .2) - .1, y + Lt.y / Lt.z * .08);
+    float sd2 = cov(max(abs(sh.x) - .06, abs(sh.y - .48) - .08), px);
+    fSun *= mix(1. - sd2 * .9, 1., d); float far = smoothstep(.04, .12, px); fAO *= mix(mix(1., mix(.45, 1., d), on), mix(1., .75, on), far);
+  }
+#endif
+  // soot and rain: darker under the eaves, splash-back near the ground
+  float streak = vnoise(vec2(p.x * 2.3, p.y * .16));
+  wc *= 1. - .20 * smoothstep(1.4, 0., H - p.y) * step(p.y, H) * (.4 + streak) - .14 * smoothstep(.9, 0., p.y) * (.5 + vnoise(p * 3.));
+  if (has > .5) {
+    float under = smoothstep(1.3, 0., -o.y) * step(o.y, 0.) * smoothstep(.12, 0., abs(abs(o.x) - hw - .02)); wc *= 1. - .16 * under * streak;
+    // stone surround
+    float sillD = sdBox2(o - vec2(0., -.075), vec2(hw + .11, .075));
+    float px2 = px;
+  #if KIND != 4
+    vec2 so = o + Lt.xy / Lt.z * .055; // the sill stands proud and throws a line of shade
+    float ss = sdBox2(so - vec2(0., -.075), vec2(hw + .11, .075)); if (sillD > 0. && sd > 0.) fSun *= 1. - cov(ss, max(px, .01)) * .92;
+    float dS = sillD;
+    if (lintel > .5 && arch < .5) {
+      float ly = o.y - wh; float splay = hw + .07 + max(ly, 0.) * .34;
+      float dl = max(abs(o.x) - splay, abs(ly - .17) - .17);
+      float dk = max(abs(o.x) - (.085 + max(ly, 0.) * .10), abs(ly - .19) - .22);
+      dS = min(dS, min(dl, dk));
+      float kj = bar(abs(o.x) - (.085 + max(ly,0.)*.10), .005, px) * step(0., ly + .03) * step(ly, .42);
+      wc *= 1. - .3 * kj * step(dl, 0.);
+    }
+    #if KIND == 5
+      dS = min(dS, sd - .10);
+    #endif
+    #if KIND == 3
+      dS = min(dS, sd - .07);
+    #endif
+    float cs = cov(dS, px2);
+    if (cs > 0.) { vec3 n2; float r2; vec3 s = stoneCol(p + 3., KIND == 3 ? vec3(.74,.73,.69) : stoneBase * 1.12, n2, r2);
+      float bev = smoothstep(-.018, -.002, dS); vec2 gd = vec2(0., sign(o.y - (o.y > wh * .5 ? wh + .17 : -.075))); n2.xy += gd * bev * .7;
+      wc = mix(wc, s, cs); n = mix(n, n2, cs); rr = mix(rr, r2, cs); }
+    if (ringW > 0. && o.y > wh - hw) { // rubbed-brick arch with a stone key
+      float rg = abs(sd - ringW * .5) - ringW * .5; float a = atan(o.x, o.y - (wh - hw)); float cr = cov(rg, px);
+      float jn = bar(mod(a * (hw + ringW * .5) + .04, .08) - .04, .006, px); vec3 b = vec3(.30,.105,.062) * (.85 + .3 * h21(vec2(floor((a * (hw + ringW*.5) + .04) / .08), bi)));
+      b = mix(b, vec3(.42,.37,.30), jn); float key = cov(abs(a) * (hw + .12) - .10, px); b = mix(b, stoneBase * 1.12, key); wc = mix(wc, b, cr); }
+    if (shut > .5) { float sx = abs(o.x) - hw - .07 - .24; float dsh = max(abs(sx) - .22, abs(o.y - wh * .5) - wh * .5 - .03); float cc = cov(dsh, px);
+      vec3 sc = wallSeed < .7 ? vec3(.022,.034,.028) : vec3(.022,.028,.045); float lv = mod(o.y, .05); n.y = mix(n.y, (lv / .05 - .4) * 1.2 * clamp(.03/px,0.,1.), cc * step(abs(sx), .17)); wc = mix(wc, sc, cc); rr = mix(rr, .5, cc); }
+  #endif
+    // corner darkening where wall meets the opening
+    fAO *= 1.;
+    // ---- inside the opening ----
+    if (sd < px) {
+      vec2 sl = -Vt.xy / Vt.z; vec2 q = o + sl * D; float sq = sdOpen(q, hw, wh, arch);
+      vec3 ic, in_ = vec3(0,0,1); float ir = .5, ig = 0., isun = 1., iao = 1.; vec3 iem = vec3(0);
+      vec2 ls = Lt.xy / Lt.z;
+      if (sq > 0.) { // a reveal: brick jamb, stone sill or soffit
+        float s0 = min(sd, 0.); float z = clamp(D * s0 / (s0 - sq), 0., D); vec2 hp = o + sl * z;
+        vec2 gr = sdGrad(hp, hw, wh, arch); in_ = vec3(-gr, .02); vec3 nn; float r2;
+        ic = (gr.y < -.5 || KIND == 5 || KIND == 2) ? stoneCol(vec2(hp.x, z), stoneBase * 1.1, nn, r2) : KIND == 4 ? trim : KIND == 3 ? vec3(.72,.70,.66) : texture2D(tBrick, vec2(z, hp.y)).rgb * vec3(.85,.78,.76);
+        ir = .85; iao = mix(1., .55, z / D); isun = cov(sdOpen(hp + ls * z, hw, wh, arch), max(.012, px));
+      } else {
+        // painted sash: casing, meeting rail, glazing bars
+        float wpx = px * 1.0; float fr = cov(-(sq + casing), wpx); // 1 on casing
+        float my = wh * .5; vec2 g = vec2(hw * 2. / grid.x, wh / grid.y); vec2 gq = vec2(q.x + hw, q.y);
+        float gx = abs(mod(gq.x + g.x * .5, g.x) - g.x * .5), gy = abs(mod(gq.y + g.y * .5, g.y) - g.y * .5);
+        float bw2 = KIND == 4 ? .025 : .0125; float mu = max(bar(gx, bw2, wpx), grid.y > 1.5 ? bar(gy, bw2, wpx) : 0.);
+        if (KIND != 4 && KIND != 2 && arch < .5) mu = max(mu, bar(q.y - my, .028, wpx));
+        if (arch > .5) mu = max(mu, bar(q.y - (wh - hw), .03, wpx));
+        float wood = max(fr, mu);
+        // glass
+        vec2 pane = floor(gq / g); float ps = h21(pane + cell * 3.1);
+        vec2 tilt = (vec2(ps, fract(ps * 17.3)) - .5) * .022 + (vec2(vnoise(q * 3.1 + ps * 9.), vnoise(q * 3.1 + 20. + ps * 9.)) - .5) * .018;
+        float litP = h21(cell + 13.7); float glow = uWN * step(litP, KIND == 3 ? .5 : .42) * (.55 + .45 * h21(cell + 2.));
+        vec3 rd = vec3(sl, 1.); vec3 rm = room(vec2(q.x, q.y + sill), rd, vec2(-bw * .5, .0), vec2(bw * .5, fh - .15), h21(cell), glow);
+        // blinds drawn part-way, sitting just inside the glass
+        float bh = h21(cell + 4.4); vec2 bq = q + sl * .06; float bot = wh * (1. - (bh < .35 ? 0. : bh < .8 ? (bh - .35) * 1.3 : 1.));
+        float bl = cov(bot - bq.y, px); float slat = .84 + .16 * smoothstep(.2, .8, abs(fract(bq.y / .05) * 2. - 1.)) ; slat = mix(slat, .92, smoothstep(.01, .04, px));
+        vec3 blc = vec3(.50,.48,.43) * slat * (.30 * (1. - uWN) + glow * vec3(.9,.62,.32)); if (KIND == 4) bl *= .5;
+        rm = mix(rm, blc, bl);
+        float gsun = cov(sdOpen(q + ls * D, hw, wh, arch), max(.012, px));
+        iem = rm * (1. - wood); ic = mix(vec3(.004,.006,.006), trim, wood); ir = mix(.045, .48, wood); ig = 1. - wood; isun = gsun;
+        in_ = normalize(vec3(tilt * (1. - wood), 1.));
+        // moulded edges of the frame catch light
+        in_.x += fr * (1. - smoothstep(casing - .02, casing, -sq)) * 0.;
+        iao = mix(.62, 1., smoothstep(0., .16, -sq)); 
+      }
+      float k = cov(sd, px);
+      wc = mix(wc, ic, k); n = mix(n, in_, k); rr = mix(rr, ir, k); fGlass = ig * k; fSun = mix(fSun, isun, k); fAO = mix(fAO, iao, k); fEmis = iem * k;
+    }
+  }
+  diffuseColor.rgb = wc; fN = normalize(n); fRough = rr;
+}`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = fRough;')
+      .replace('#include <normal_fragment_maps>', `{ vec3 Nw = normalize(vWN), Tw = vec3(Nw.z, 0., -Nw.x);
+        normal = normalize((viewMatrix * vec4(Tw * fN.x + vec3(0,1,0) * fN.y + Nw * fN.z, 0.)).xyz); }`)
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = fEmis;')
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor = mix(material.specularColor, vec3(.09), fGlass);')
+      .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= fSun;'))
+      .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= fAO; reflectedLight.indirectSpecular *= mix(fAO, 1., fGlass);');
+  };
+  m.customProgramCacheKey = () => 'wall' + kind;
+  return m;
+}
+
+/** Same surfaces without windows, for hand-built geometry. Texture by world position (box projection). */
+export function surfaceMaterial(kind, { color = '#ffffff', scale = 1, rough = 1, vertexColors = false, side = THREE.FrontSide, uv = false } = {}) {
+  const m = new THREE.MeshStandardMaterial({ color, vertexColors, side, roughness: rough, metalness: 0 });
+  if (uv) m.defines = { USE_UV: '' };
+  const [d, n] = { brick: ['brickD', 'brickN'], stone: ['concreteD', 'concreteN'], bark: ['barkD', 'barkN'] }[kind];
+  const mean = { brick: 'vec3(1.)', stone: 'vec3(.30)', bark: 'vec3(1.)' }[kind];
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, { tD: { value: scan(d) }, tN: { value: scan(n) }, uS: { value: scale } });
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSP, vSN;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        #ifdef USE_INSTANCING
+          vSP = (modelMatrix * instanceMatrix * vec4(position, 1.)).xyz; vSN = mat3(modelMatrix) * mat3(instanceMatrix) * normal;
+        #else
+          vSP = (modelMatrix * vec4(position, 1.)).xyz; vSN = mat3(modelMatrix) * normal;
+        #endif`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vSP, vSN; uniform sampler2D tD, tN; uniform float uS; ${NOISE} vec3 sNr; vec3 sAx; vec2 sUv;`)
+      .replace('#include <map_fragment>', `vec3 aN = abs(vSN); sAx = step(aN.yzx, aN) * step(aN.zxy, aN);
+        sUv = ${uv ? 'vUv' : 'sAx.y > .5 ? vSP.xz : sAx.x > .5 ? vSP.zy : vSP.xy'}; vec3 sc = texture2D(tD, sUv * uS).rgb; sNr = texture2D(tN, sUv * uS).rgb;
+        ${kind === 'stone' ? `float sl = dot(sc, vec3(.33)) / .30; diffuseColor.rgb *= mix(1., sl, .4) * (.88 + .24 * fbm2(sUv * 1.3)); if (sAx.y < .5) diffuseColor.rgb *= .93 + .1 * vnoise(vec2(sUv.x * 3., sUv.y * .3));` : 'diffuseColor.rgb *= sc * 1.25 * (.86 + .28 * fbm2(sUv * .3));'}`)
+      .replace('#include <normal_fragment_maps>', `{ vec2 t = (sNr.rg * 2. - 1.) * ${kind === 'stone' ? '.6' : '1.1'}; vec3 b = sAx.y > .5 ? vec3(t.x, 0., -t.y) : sAx.x > .5 ? vec3(0., t.y, t.x) : vec3(t.x, t.y, 0.);
+        normal = normalize(normal + (viewMatrix * vec4(b, 0.)).xyz); }`);
+  };
+  m.customProgramCacheKey = () => 'surf' + kind + uv;
+  return m;
+}
+
+/** Roads and walks. Scans are laid in world space so junctions run through; walks take tooled joints from the ribbon's uv. */
+export function pavingMaterial(kind, off) {
+  const road = kind === 'road';
+  const m = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.9, metalness: 0, polygonOffset: true, polygonOffsetFactor: off, polygonOffsetUnits: off });
+  m.defines = { USE_UV: '' };
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, { tD: { value: scan(road ? 'asphaltD' : 'concreteD') }, tN: { value: scan(road ? 'asphaltN' : 'concreteN') } });
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPP = (modelMatrix * vec4(position, 1.)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+varying vec3 vPP; uniform sampler2D tD, tN; ${NOISE} vec3 pN = vec3(0., 1., 0.); float pR = .9;`)
+      .replace('#include <map_fragment>', road ? `{
+        vec2 q = vPP.xz; vec3 a = texture2D(tD, q / 4.).rgb, b = texture2D(tD, q.yx / 6.7 + .37).rgb; float w = smoothstep(.35, .65, vnoise(q * .19));
+        vec3 c = mix(a, b, w); float l = dot(c, vec3(.33)) / .25; float br = fbm2(q * .11), px = fwidth(q.x) + fwidth(q.y);
+        c = vec3(.128, .127, .125) * mix(1., l, .8) * (.72 + .56 * br);
+        // utility cuts and tar-sealed cracks
+        vec2 cr = q * .16 + (vec2(vnoise(q * .5), vnoise(q * .5 + 9.)) - .5) * 1.1; float cd = abs(vnoise(cr * 1.3) - .5) / 1.3; float tar = (1. - smoothstep(.0018, .0018 + px * .12 + .001, cd)) * step(.52, vnoise(q * .045 + 3.)) * clamp(.03 / px, 0., 1.);
+        c *= 1. - .62 * tar; pR = mix(.93, .55, tar);
+        vec3 n = mix(texture2D(tN, q / 4.).rgb, texture2D(tN, q.yx / 6.7 + .37).rgb, w) * 2. - 1.; pN = normalize(vec3(n.x * .9, 1., -n.y * .9)); diffuseColor.rgb = c; }`
+        : `{
+        vec2 q = vPP.xz; float d = vUv.y * 9., slab = floor(d / 1.5), px = max(fwidth(q.x) + fwidth(q.y), 1e-3);
+        vec3 s = texture2D(tD, q / 3.).rgb, s2 = texture2D(tD, q.yx / 5.3 + .4).rgb; float l = dot(mix(s, s2, .5), vec3(.33)) / .30;
+        vec3 c = vec3(.575, .505, .405) * mix(1., l, .75) * (.86 + .28 * fbm2(q * .55)) * (.93 + .14 * h21(vec2(slab, floor(q.x * .02))));
+        float j = (1. - smoothstep(.007, .007 + px * 1.1, abs(mod(d + .75, 1.5) - .75))) * clamp(.02 / px, 0., 1.);
+        float grime = smoothstep(.62, .5, .5 - abs(vUv.x - .5) + .5) ; float e = min(vUv.x, 1. - vUv.x);
+        c *= 1. - .55 * j; c *= 1. - .22 * smoothstep(.10, 0., e) * (.4 + vnoise(q * 2.7)); // soil creeps in from the lawn
+        c *= .90 + .16 * vnoise(q * 1.3);
+        vec3 n = texture2D(tN, q / 1.7).rgb * 2. - 1.; float br = sin(d * 420.) * clamp(.004 / px - .5, 0., 1.) * .10;
+        pN = normalize(vec3(n.x * .55 + br, 1., -n.y * .55)); pR = .86; diffuseColor.rgb = c; }`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = pR;')
+      .replace('#include <normal_fragment_maps>', '{ vec3 up = normalize(normal); if (dot(up, (viewMatrix * vec4(0., 1., 0., 0.)).xyz) < 0.) up = -up; normal = normalize(up + (viewMatrix * vec4(pN.x, 0., pN.z, 0.)).xyz); }');
+  };
+  m.customProgramCacheKey = () => 'pave' + kind;
+  return m;
+}

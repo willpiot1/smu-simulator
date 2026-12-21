@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { buildBuildingMeshes, buildAerialGround, buildEntrances, buildStepWays } from './buildings.js';
 import { terrainHeight, terrainUnder, flattenTerrain } from './terrain.js';
 import { flattenWashburne } from './washburne.js';
+import { pavingMaterial } from './pbr.js';
 import imagery from './data/imagery.json';
 
 // ---------- small geometry helpers ----------
@@ -422,69 +423,6 @@ export class World {
       if (repeat) t.repeat.set(...repeat);
       return t;
     };
-    // Weathered asphalt: one tile = 8 m x 8 m (world-space UVs)
-    const asphaltTex = (() => {
-      const S = 512, c = document.createElement('canvas'); c.width = c.height = S;
-      const g = c.getContext('2d'), R = rng(551);
-      g.fillStyle = '#6c6d6f'; g.fillRect(0, 0, S, S);
-      // broad tonal blotches: oil drips, sealer, sun bleaching
-      for (let i = 0; i < 70; i++) {
-        const x = R() * S, y = R() * S, r = 20 + R() * 70, v = R();
-        const grd = g.createRadialGradient(x, y, 0, x, y, r);
-        const col = v < 0.5 ? 'rgba(40,40,44,0.16)' : 'rgba(150,150,148,0.13)';
-        grd.addColorStop(0, col); grd.addColorStop(1, 'rgba(0,0,0,0)');
-        g.fillStyle = grd;
-        for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) { g.save(); g.translate(ox, oy); g.fillRect(x - r, y - r, r * 2, r * 2); g.restore(); }
-      }
-      // aggregate
-      for (let i = 0; i < 26000; i++) {
-        const v = 70 + R() * 90;
-        g.fillStyle = `rgba(${v | 0},${v | 0},${(v + 3) | 0},${0.35 + R() * 0.5})`;
-        g.fillRect(R() * S, R() * S, 1 + R() * 1.6, 1 + R() * 1.6);
-      }
-      // hairline cracks with tar sealant
-      g.lineCap = 'round';
-      for (let i = 0; i < 4; i++) {
-        let x = R() * S, y = R() * S, a = R() * Math.PI * 2;
-        g.strokeStyle = `rgba(36,36,38,${0.22 + R() * 0.18})`; g.lineWidth = 0.8 + R() * 1.2;
-        g.beginPath(); g.moveTo(x, y);
-        for (let s = 0; s < 14; s++) { a += (R() - 0.5) * 0.9; x += Math.cos(a) * 9; y += Math.sin(a) * 9; g.lineTo(x, y); }
-        g.stroke();
-      }
-      return canvasTex(c);
-    })();
-    // Broom-finished concrete walk: u = across the path (0..1), v = along (one tile = 9 m, six 1.5 m slabs)
-    const concreteTex = (() => {
-      const W = 128, H = 768, c = document.createElement('canvas'); c.width = W; c.height = H;
-      const g = c.getContext('2d'), R = rng(881);
-      const slab = H / 6;
-      for (let s = 0; s < 6; s++) {
-        const v = 214 + (R() - 0.5) * 14;
-        g.fillStyle = `rgb(${v | 0},${(v - 6) | 0},${(v - 17) | 0})`;
-        g.fillRect(0, s * slab, W, slab);
-      }
-      for (let i = 0; i < 9000; i++) {
-        const v = 150 + R() * 90;
-        g.fillStyle = `rgba(${v | 0},${(v - 4) | 0},${(v - 10) | 0},${0.18 + R() * 0.25})`;
-        g.fillRect(R() * W, R() * H, 1, 1);
-      }
-      // broom lines across the walk
-      for (let y = 0; y < H; y += 2) { g.fillStyle = `rgba(0,0,0,${0.015 + R() * 0.03})`; g.fillRect(0, y, W, 1); }
-      // weathering + scattered dark spots (gum, leaf stains)
-      for (let i = 0; i < 40; i++) {
-        const x = R() * W, y = R() * H, r = 1 + R() * 2.5;
-        g.fillStyle = `rgba(70,64,56,${0.2 + R() * 0.3})`; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
-      }
-      // tooled edges and scored control joints
-      g.fillStyle = 'rgba(255,255,250,0.35)'; g.fillRect(0, 0, 4, H); g.fillRect(W - 4, 0, 4, H);
-      g.fillStyle = 'rgba(60,56,50,0.55)'; g.fillRect(0, 0, 1.5, H); g.fillRect(W - 1.5, 0, 1.5, H);
-      for (let s = 0; s < 6; s++) {
-        g.fillStyle = 'rgba(48,44,40,0.75)'; g.fillRect(0, s * slab, W, 2);
-        g.fillStyle = 'rgba(255,255,250,0.3)'; g.fillRect(0, s * slab + 2, W, 2);
-      }
-      return canvasTex(c);
-    })();
-
     // ---- ribbons with along-the-path UVs ----
     const ribbon = (filter, y, mat, worldUV, uvScale = 0.125, along = 9) => {
       const pos = [], uvs = [];
@@ -528,14 +466,10 @@ export class World {
       this.root.add(mesh);
       return mesh;
     };
-    const surf = (map, rough, off, color = '#ffffff') => new THREE.MeshStandardMaterial({
-      color, map, roughness: rough, side: THREE.DoubleSide,
-      polygonOffset: true, polygonOffsetFactor: off, polygonOffsetUnits: off,
-    });
-    const roadMat = surf(asphaltTex, 0.86, -1);
+    const roadMat = pavingMaterial('road', -1);
     ribbon((r) => r.t === 'road' && r.w >= 10, 0.11, roadMat, true);
     ribbon((r) => r.t === 'road' && r.w < 10, 0.12, roadMat, true);
-    ribbon((r) => r.t === 'foot' && !r.s, 0.16, surf(concreteTex, 0.9, -1.5, '#cdc7bb'), false);
+    ribbon((r) => r.t === 'foot' && !r.s, 0.16, pavingMaterial('walk', -1.5), false);
 
     // ---- curbs and paint ----
     const curbPos = [], curbCol = [], paint = [];

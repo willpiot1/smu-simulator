@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { World, loadWorldData } from './world.js';
 import { Landmarks } from './landmarks.js';
+import { wallNight } from './pbr.js';
 import { Sky, TIME_PRESETS, sunTimes } from './sky.js';
 import { Player, Input } from './player.js';
 import { Scooters } from './scooters.js';
@@ -372,8 +373,10 @@ function start(S) {
     landmarks.update(t, sky.night);
     gameDay.update(dt, t, player, ui);
     lights.update(dt, t, mode === 'play' ? player : { pos: camera.position }, sky.night, ui, mode === 'play');
-    landmarks.updateTreeLOD(camera.position);
+    landmarks.updateTreeLOD(camera.position, t);
+    landmarks.forest?.bake(renderer);
     for (const m of world.wallMats) m.emissiveIntensity = sky.night * 1.1;
+    wallNight.value = sky.night;
     me.bubbleT -= dt;
     me.name = playerName || 'You';
 
@@ -403,7 +406,7 @@ function start(S) {
     requestAnimationFrame(loop);
   };
   loop();
-  if (import.meta.env.DEV) window.__smu = { ...S, renderer, scene, camera, post }; // dev-only debugging handle
+  if (import.meta.env.DEV) window.__smu = { ...S, renderer, scene, camera, post, wallNight, THREE }; // dev-only debugging handle
 }
 
 boot().catch((e) => {
