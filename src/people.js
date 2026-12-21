@@ -331,6 +331,16 @@ export function animatePerson(p, speed, dt, airborne = false) {
     ease(u.body.rotation, 'x', 0, A); u.body.rotation.z = -(u.steerLean || 0) * 0.22;
     for (const s of ['L', 'R']) reach(u, s, (s === 'L' ? -0.20 : 0.20) / k, 1.150 / k, 0.150 / k); return;
   }
+  if (pose === 'sit' || pose === 'lawn') { // on a bench, or on the grass with knees up
+    u.idle += dt; const T = u.idle, st = u.style ?? 0.5, look = Math.sin(T * 0.23 + st * 20) * Math.sin(T * 0.11 + st * 5), bench = pose === 'sit', low = u.phone ? 0.26 : 0, w = (st - 0.5) * 0.24;
+    const hy = (bench ? 0.545 : 0.125) / k, J = u.J;
+    set(bench ? { legL: [-1.47, 0, -0.06 - st * 0.08], legR: [-1.50, 0, 0.06 + st * 0.05], shinL: [1.36 + w], shinR: [1.52 - w], footL: [0.10 - w], footR: [-0.02 + w], spine: [-0.10 + low * 0.6 + Math.sin(T * 1.5) * 0.012], neck: [0.04 + low, look * 0.2], head: [low, look * 0.35], hips: [0] }
+      : { legL: [-2.28, 0, -0.10], legR: [-2.10 - st * 0.2, 0, 0.12], shinL: [1.72], shinR: [1.42 + st * 0.3], footL: [0.5], footR: [0.62], spine: [st > 0.5 ? 0.24 : -0.26], neck: [st > 0.5 ? -0.1 : 0.12, look * 0.2], head: [0, look * 0.4], hips: [0], ...(st > 0.5 ? {} : { armL: [0.62, 0, -0.16], armR: [0.62, 0, 0.16], foreL: [-0.05], foreR: [-0.05], handL: [-0.9], handR: [-0.9] }) }, hy - J.hips[1], bench ? -0.06 : 0);
+    ease(u.body.rotation, 'x', 0, A); ease(u.body.rotation, 'z', 0, A);
+    if (bench) for (const s of ['L', 'R']) { const g = s === 'L' ? -1 : 1; if (u.phone) reach(u, s, g * 0.055, hy + 0.30, 0.27); else reach(u, s, g * (0.10 + 0.05 * st), hy + 0.10, 0.27 + g * w * 0.3); }
+    else if (st > 0.5) for (const s of ['L', 'R']) reach(u, s, s === 'L' ? -0.05 : 0.05, 0.36 / k, 0.36);
+    return;
+  }
   if (pose === 'bike') { // sat on the saddle, feet on the turning pedals, hands on the grips
     const J = u.J, hy = 1.0 / k, hz = -0.235 / k, th = J.legL[1] - J.shinL[1], sh = J.shinL[1] - J.footL[1];
     if (speed > 0.15) u.phase += dt * (0.8 + speed * 0.75);
@@ -365,7 +375,9 @@ export function animatePerson(p, speed, dt, airborne = false) {
     const thR = th - rest * Math.max(0, sg * sway) * 0.09;
     put('leg' + s, thR, 0, sg * (0.006 + rest * 0.025)); put('shin' + s, kn); put('foot' + s, pitch - thR - kn);
     const el = 0.16 + 0.10 * st + mv * 0.16 + run * 1.15, ar = c * (0.42 + run * 0.35) * mv;
-    if (u.phone && s === 'R' && run < 0.2) { put('armR', -0.42, 0, -0.02); put('foreR', -1.30, 0, -0.30); put('handR', -0.05, 1.05, 0); } else { put('arm' + s, ar + 0.02 + run * 0.10, 0, sg * (0.035 + run * 0.06)); put('fore' + s, -el - Math.max(0, -ar) * 0.55, 0, -sg * run * 0.32); put('hand' + s, -0.08); }
+    if (u.phone && s === 'R' && run < 0.2) { put('armR', -0.42, 0, -0.02); put('foreR', -1.30, 0, -0.30); put('handR', -0.05, 1.05, 0); } else if (u.talk && rest > 0.9 && s === (st > 0.5 ? 'R' : 'L')) { // talking with one hand
+      const g = THREE.MathUtils.smoothstep(Math.sin(T * 0.55 + st * 23), 0.0, 0.5); put('arm' + s, -0.06 - 0.34 * g + 0.05 * g * Math.sin(T * 3.1), 0, sg * (0.05 + 0.10 * g)); put('fore' + s, -0.30 - 1.05 * g + 0.20 * g * Math.sin(T * 4.3 + st), 0, 0); put('hand' + s, 0.1 * g, 0, 0);
+    } else { put('arm' + s, ar + 0.02 + run * 0.10, 0, sg * (0.035 + run * 0.06)); put('fore' + s, -el - Math.max(0, -ar) * 0.55, 0, -sg * run * 0.32); put('hand' + s, -0.08); }
   }
   const tw = Math.cos(q) * mv, look = Math.sin(T * 0.23 + st * 20) * Math.sin(T * 0.11 + st * 5);
   put('hips', run * 0.05, -tw * (0.075 + run * 0.06), Math.sin(q) * mv * 0.035 + sway * 0.03);

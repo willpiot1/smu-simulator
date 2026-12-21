@@ -92,13 +92,13 @@ export class Sky {
               float toSun = smoothstep(cover - 0.04, cover + 0.34, cloudAt(cp + sd.xz * 0.11));
               float lit = exp(-toSun * 1.5) * (1.0 - 0.35 * d);
               vec3 amb = mix(hor, top, 0.35) * 0.95 + 0.05 * day;
-              vec3 cc = amb * (0.72 - 0.2 * d) + sunCol * day * lit * (0.75 + 0.9 * pow(s, 8.0)) * (1.0 - cloudy * 0.75);
+              vec3 cc = amb * (0.72 - 0.2 * d) + sunCol * day * lit * (1.05 + 0.9 * pow(s, 8.0)) * (1.0 - cloudy * 0.75);
               cc = mix(cc, vec3(dot(cc, vec3(0.33))) * 0.92, cloudy * 0.8);
               c = mix(c, cc, d * smoothstep(0.015, 0.16, rd.y) * 0.94);
             }
             if (starAmt > 0.0) { // faint city stars, steady and round, over the glow of Dallas on the horizon
               vec3 sp = normalize(vDir) * 95.0, cl = floor(sp); float r0 = h(cl), w = max(0.035, length(fwidth(vDir / length(vDir))) * 95.0 * 0.42);
-              if (r0 > 0.90 && y > 0.04) { vec3 st = normalize(cl + 0.3 + 0.4 * vec3(h(cl + 1.7), h(cl + 5.3), h(cl + 9.1))) * 95.0, in3 = abs(st - cl - 0.5); if (max(in3.x, max(in3.y, in3.z)) < 0.36) { float dd = length(sp - st); c += mix(vec3(1.0, 0.86, 0.72), vec3(0.78, 0.88, 1.0), h(cl + 3.3)) * (0.05 + 0.55 * pow(h(cl + 7.7), 9.0)) * exp(-dd * dd / (w * w)) * starAmt * smoothstep(0.04, 0.35, y); } }
+              if (r0 > 0.955 && y > 0.04) { vec3 st = normalize(cl + 0.3 + 0.4 * vec3(h(cl + 1.7), h(cl + 5.3), h(cl + 9.1))) * 95.0, in3 = abs(st - cl - 0.5); if (max(in3.x, max(in3.y, in3.z)) < 0.36) { float dd = length(sp - st); c += mix(vec3(1.0, 0.86, 0.72), vec3(0.78, 0.88, 1.0), h(cl + 3.3)) * (0.05 + 0.55 * pow(h(cl + 7.7), 9.0)) * exp(-dd * dd / (w * w)) * starAmt * smoothstep(0.04, 0.35, y); } }
               c = mix(c, vec3(dot(c, vec3(0.3, 0.5, 0.2))) * vec3(0.92, 0.98, 1.12), 0.45 * starAmt); c += vec3(0.034, 0.024, 0.016) * exp(-max(y, 0.0) * 5.0) * starAmt;
             }
             gl_FragColor = vec4(c, 1.0);
@@ -253,8 +253,8 @@ export class Sky {
     const day = smooth(-4, 18, elDeg);
     this.sun.color.copy(elDeg > 4 ? p.sun : new THREE.Color('#9fb4ff'));
     this.sun.intensity = elDeg > 4 ? lerp(1.7, 4.0, day) * (1 - this.cloudyAmt * 0.6) : 0.3;
-    this.hemi.intensity = lerp(0.2, 0.32, day) * (1 - this.cloudyAmt * 0.15) + this.cloudyAmt * 0.25 * day;
-    this.hemi.color.copy(p.hor).lerp(new THREE.Color('#ffffff'), 0.35);
+    this.hemi.intensity = lerp(0.2, 0.62, day) * (1 - this.cloudyAmt * 0.15) + this.cloudyAmt * 0.25 * day;
+    this.hemi.color.copy(p.hor).lerp(new THREE.Color('#fff6ea'), 0.6);
     this.hemi.groundColor.set(this.night > 0.5 ? '#1d2233' : '#6d6a52');
 
     const fogC = p.hor.clone();
@@ -281,7 +281,7 @@ export class Sky {
 
     this.uniforms.uTime.value = elapsed;
     this.uniforms.day.value = day;
-    this.renderer.toneMappingExposure = lerp(1.3, 3.4, this.night); // eyes adapt after dark
+    this.renderer.toneMappingExposure = lerp(1.42 + 0.55 * (1 - smooth(6, 22, elDeg)), 3.0, this.night); // eyes adapt after dark
     this.skylineMat.color.set(this.night > 0.5 ? '#141c2c' : '#8a9bb2').lerp(fogC, 0.35);
     this.skylineMat.emissive.set('#ffd28a');
     this.skylineMat.emissiveIntensity = this.night * 0.15;
@@ -307,7 +307,7 @@ export class Sky {
       this.envRT?.dispose();
       this.envRT = rt;
       this.scene.environment = rt.texture;
-      this.scene.environmentIntensity = 0.55;
+      this.scene.environmentIntensity = 0.72;
     }
   }
 }

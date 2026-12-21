@@ -85,7 +85,7 @@ async function boot() {
   post = new Post(renderer, scene, camera);
   const grass = coarse0 ? null : new Grass(scene, world, landmarks);
   const scooters = new Scooters(scene, world, landmarks);
-  const npcs = new NPCs(scene, world, matchMedia('(pointer: coarse)').matches ? 50 : 100);
+  const npcs = new NPCs(scene, world, matchMedia('(pointer: coarse)').matches ? 50 : 100, landmarks.benchSpots);
   const traffic = new Traffic(scene, world, { coarse: matchMedia('(pointer: coarse)').matches });
   ui.traffic = traffic;
   const player = new Player(scene, world, look, landmarks, scooters);

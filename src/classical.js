@@ -100,7 +100,7 @@ function acanthus(w, h, curl) { // one leaf: a tapered strip that rises and curl
 function volute(r, d) { // spiral scroll as a tapering tube
   const pts = [], N = 34;
   for (let i = 0; i <= N; i++) { const t = i / N, a = t * Math.PI * 4.6, R = r * (1 - 0.86 * t); pts.push(new THREE.Vector3(Math.cos(a) * R, Math.sin(a) * R, d * 0.35 * t)); }
-  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 56, r * 0.15, 5);
+  return merge([new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 56, r * 0.15, 5), new THREE.CylinderGeometry(r * 0.98, r * 0.98, r * 0.2, 20).rotateX(Math.PI / 2)]);
 }
 
 /** A complete column, base at y = 0, total height H, shaft radius r. order: 'corinthian' | 'ionic' | 'tuscan'. */

@@ -77,7 +77,7 @@ export class Landmarks {
     this.blantonClockTower();
     this.coxBusinessSchool();
     this.cupola('Fondren Library', 3.2);
-    this.cupola('McFarlin Memorial Auditorium', 2.6);
+    /* McFarlin has no cupola */
     this.cupola('Hyer Hall', 2.1);
     this.cupola('Perkins Hall of Administration', 2.2);
     this.cupola('Armstrong Commons', 1.9, 3.4); // the only cupola on the Residential Commons
@@ -129,7 +129,7 @@ export class Landmarks {
       K.balustrade([[bw - 0.3, -2], [bw - 0.3, zf - 0.35], [7.9, zf - 0.35]], 1.5, 1.35), K.balustrade([[-7.9, zf - 0.35], [-bw + 0.3, zf - 0.35], [-bw + 0.3, -2]], 1.5, 1.35)]), lime);
     // octagonal drum stage with windows
     const oct = (ap) => Array.from({ length: 8 }, (_, k) => { const a = -(k + 0.5) * Math.PI / 4, q = ap / Math.cos(Math.PI / 8); return [Math.cos(a) * q, Math.sin(a) * q]; });
-    const o1 = oct(12.6), wb = new Buf(true), y0 = 1.5, y1 = 5.0;
+    const o1 = oct(12.6), wb = new Buf(true), y0 = 1.5, y1 = 5.7;
     for (let k = 0; k < 8; k++) { const [bx, bz] = o1[k], [ax, az] = o1[(k + 1) % 8], L = Math.hypot(bx - ax, bz - az);
       wb.wallQuad([ax, y0, az], [bx, y0, bz], [bx, y1, bz], [ax, y1, az], new THREE.Color('#ffffff'), L, 0, y1 - y0, [L, y1 - y0, 3, 1]); }
     const wm = wb.mesh(wallMaterial('campus')); g.add(wm);
@@ -137,17 +137,17 @@ export class Landmarks {
     add(K.merge([K.moulding([[0, y0 - 0.05], [0.12, y0 - 0.05], [0.12, y0 + 0.3], [0, y0 + 0.4]], o1r, true), K.moulding(K.corniceProfile(y1 - 0.02, 1.02), o1r, true), K.dentils(o1r, y1 + 0.14, { closed: true }),
       K.lathe([[13.0, y1 + 0.95], [12.05, y1 + 1.06]], 8)]), lime);
     // round brick ring, stone cap
-    const ring = new THREE.CylinderGeometry(12.0, 12.0, 1.35, 96, 1, true).translate(0, y1 + 1.6, 0), ru = ring.attributes.uv;
-    for (let k = 0; k < ru.count; k++) ru.setXY(k, ru.getX(k) * 2 * Math.PI * 12.0, ru.getY(k) * 1.35);
+    const ring = new THREE.CylinderGeometry(12.0, 12.0, 2.0, 96, 1, true).translate(0, y1 + 1.95, 0), ru = ring.attributes.uv;
+    for (let k = 0; k < ru.count; k++) ru.setXY(k, ru.getX(k) * 2 * Math.PI * 12.0, ru.getY(k) * 2.0);
     add(ring, brickUV);
     add(K.lathe([[12.0, y1 + 1.0], [12.14, y1 + 1.0], [12.14, y1 + 1.2], [12.02, y1 + 1.24]], 96), lime);
-    const yb = y1 + 2.27, copper = K.copperMaterial(), copperPlain = K.copperMaterial(false);
+    const yb = y1 + 2.95, copper = K.copperMaterial(), copperPlain = K.copperMaterial(false);
     add(K.domeShell([[12.0, yb - 0.06], [12.34, yb - 0.02], [12.36, yb + 0.12], [12.2, yb + 0.2], [12.0, yb + 0.3], [11.9, yb + 0.72], [11.62, yb + 0.80]], 128, 32), copperPlain);
-    const rise = 5.55, prof = [];
+    const rise = 5.9, prof = [];
     for (let k = 0; k <= 26; k++) { const a = (k / 26) * Math.PI / 2; const x = Math.cos(a) * R * 1.01; if (x < 2.45) break; prof.push([x, yb + 0.80 + Math.sin(a) * rise]); }
     add(K.domeShell(prof, 128, 64), copper);
     const topY = prof[prof.length - 1][1];
-    this.dallasDome = { x: cx, z: cz, y: h + yb + 0.8, r: R, eave: h };
+    this.dallasDome = { x: cx, z: cz, y: h + yb + 0.8, r: R, rise, eave: h };
     // crown: curb, cresting of palmettes, skylight and finial
     add(K.domeShell([[2.75, topY - 0.25], [2.75, topY + 0.18], [2.92, topY + 0.24], [2.92, topY + 0.36], [2.55, topY + 0.42], [0.35, topY + 0.95], [0.3, topY + 1.2], [0.12, topY + 1.3], [0.2, topY + 1.5], [0.03, topY + 1.95]], 40, 12), copperPlain);
     const pal = new THREE.Shape(); pal.moveTo(-0.12, 0); pal.bezierCurveTo(-0.42, 0.18, -0.30, 0.42, -0.14, 0.38); pal.bezierCurveTo(-0.16, 0.56, -0.06, 0.66, 0, 0.78); pal.bezierCurveTo(0.06, 0.66, 0.16, 0.56, 0.14, 0.38); pal.bezierCurveTo(0.30, 0.42, 0.42, 0.18, 0.12, 0); pal.closePath();
@@ -579,7 +579,7 @@ export class Landmarks {
   mcfarlinFront() {
     const b = this.world.findNamed('McFarlin Memorial Auditorium');
     if (!b) return;
-    this.stoneFront('McFarlin Memorial Auditorium', [-16, 140], { width: 17, top: b.h - 1.2, cols: 2, colR: 0.62, piers: 3.2, depth: 1.8, entH: 1.6, attic: { h: 3.0, extra: 6, label: 'AUDITORIUM', medallions: [-0.82, 0.82] }, bay: 'auditorium', stairs: 0.5 });
+    this.stoneFront('McFarlin Memorial Auditorium', [-16, 140], { width: 14.5, top: b.h - 1.0, cols: 2, colR: 0.5, piers: 1.5, depth: 1.7, entH: 1.5, attic: { h: 1.7, extra: 0, label: 'McFARLIN AUDITORIUM' }, bay: 'auditorium', stairs: 0.5 });
   }
 
   /** Moody Coliseum's 2013 west front: a deep loggia of tall square cast-stone piers under a lettered entablature. */
@@ -972,7 +972,7 @@ export class Landmarks {
       return m;
     };
     const [conc, bench, chairs] = ST.seating(rows);
-    for (const [g, mt] of [[conc, surfaceMaterial('stone', { color: '#8f8b82', scale: 0.4, side: THREE.DoubleSide })], [bench, new THREE.MeshStandardMaterial({ color: '#a9aeb3', roughness: 0.42, metalness: 0.75, side: THREE.DoubleSide })], [chairs, new THREE.MeshStandardMaterial({ color: '#6d1220', roughness: 0.6, side: THREE.DoubleSide })]]) { const m = new THREE.Mesh(g, mt); m.castShadow = m.receiveShadow = true; this.group.add(m); }
+    for (const [g, mt] of [[conc, surfaceMaterial('stone', { color: '#8f8b82', scale: 0.4, side: THREE.DoubleSide })], [bench, new THREE.MeshStandardMaterial({ color: '#a9aeb3', roughness: 0.42, metalness: 0.75, side: THREE.DoubleSide })], [chairs, new THREE.MeshStandardMaterial({ color: '#520d19', roughness: 0.6, side: THREE.DoubleSide })]]) { const m = new THREE.Mesh(g, mt); m.castShadow = m.receiveShadow = true; this.group.add(m); }
     mk(padWall, '#8a1022', 0.6, 0); // crimson padded field wall
     mk(wallCap, stdMat('#ebe4d4', 0.76, 0.02)); // cast limestone cornice & coping
     const ribbonMat = new THREE.MeshStandardMaterial({ color: '#5e0c18', roughness: 0.35, emissive: '#ff2442', emissiveIntensity: 0.10, side: THREE.DoubleSide });
@@ -1348,7 +1348,7 @@ export class Landmarks {
         wy = terrainUnder(ap).max + 0.12;
       } else wy = terrainUnder(circlePts(p.x, p.z, r)).max + 0.12;
       // octagonal paved apron (the aerial photo's plaza is often a few metres off the OSM point)
-      const apron = new THREE.RingGeometry(0.2, r + 4.2, 8, 5, Math.PI / 8);
+      const apron = new THREE.RingGeometry(0.2, r + 4.2, 96, 8);
       apron.rotateX(-Math.PI / 2);
       const ap = apron.attributes.position;
       for (let k = 0; k < ap.count; k++) ap.setY(k, terrainHeight(p.x + ap.getX(k), p.z + ap.getZ(k)) + 0.17);
@@ -1357,7 +1357,7 @@ export class Landmarks {
       apronMesh.position.set(p.x, 0, p.z);
       apronMesh.receiveShadow = true;
       this.group.add(apronMesh);
-      this.group.add(fountain({ x: p.x, y: wy - 0.12, z: p.z, r, plume: Math.min(4.4, 1.6 + r * 0.62) }));
+      this.group.add(fountain({ x: p.x, y: wy - 0.26, z: p.z, r, plume: Math.min(4.4, 1.6 + r * 0.62) }));
       (this.pavedCircles ||= []).push([p.x, p.z, r + 4.2]);
       this.world.addCircleCollider(p.x, p.z, r + 0.3, wy + 0.45);
       if (p.n && p.n !== 'Fountain') {
@@ -1410,6 +1410,8 @@ export class Landmarks {
         }
       } else g.add(sculpture(p.n, F.bronze(), Math.abs(Math.round(p.x * 7 + p.z))));
       const sy = terrainHeight(p.x, p.z);
+      if (/Reclining/.test(p.n)) plinth.scale.set(2.3, 1, 0.85);
+      if (/Mouse/.test(p.n)) g.rotation.y = Math.PI / 2; // faces the boulevard
       g.position.set(p.x, sy, p.z);
       this.group.add(g);
       this.world.addCircleCollider(p.x, p.z, 0.9, sy + 2.5);
@@ -2028,12 +2030,13 @@ export class Landmarks {
         const dx = (bx - ax) / L, dz = (bz - az) / L;
         for (let s = 32 - acc; s < L; s += 38) {
           const x = ax + dx * s + dz * (r.w / 2 + 0.85), z = az + dz * s - dx * (r.w / 2 + 0.85);
-          if (!w.solidAt(x, terrainHeight(x, z) + 0.6, z)) spots.push([x, z, Math.atan2(dx, dz)]);
+          if (!w.solidAt(x, terrainHeight(x, z) + 0.6, z) && !spots.some((o) => Math.hypot(o[0] - x, o[1] - z) < 4)) spots.push([x, z, Math.atan2(dx, dz)]);
         }
         acc = (acc + L) % 38;
       }
     }
     if (!spots.length) return;
+    this.benchSpots = spots; // [x, z, direction along the seat]; students sit on some of them
     const [woodGeo, ironGeo] = F.benchGeometry();
     const items = [], [woodFar, ironFar] = F.benchFar();
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), eu = new THREE.Euler(), sc = new THREE.Vector3(1, 1, 1), pos = new THREE.Vector3();
@@ -2188,14 +2191,14 @@ function frontBayTexture(kind, W, H, cols) {
       glass(cx - ww / 2, 0, ww, H * 0.82, 3, 6, 4, '#f2efe8');
     }
   } else if (kind === 'auditorium') {
-    rect(0, 0, W, H, '#e8e1cf');
+    rect(0, 0, W, H, '#a79f8c');
     const nb = 3, bw = W / nb;
     for (let i = 0; i < nb; i++) {
-      const cx = bw * (i + 0.5), dw = Math.min(2.4, bw * 0.55);
+      const cx = bw * (i + 0.5), dw = Math.min(3.0, bw * 0.74);
       glass(cx - dw / 2, 0, dw, 2.9, 3, 4, 4, '#f4f1ea'); // glazed double doors
       rect(cx - dw / 2 - 0.3, 2.95, dw + 0.6, 0.35, '#f1ebdd'); // door cornice
-      const tw = dw * 0.27, top = Math.min(H - 0.6, 9.5);
-      for (let k = -1; k <= 1; k++) glass(cx + k * tw * 1.25 - tw / 2, 4.0, tw, top - 4.0, 3, 6, 2, '#f4f1ea'); // tall triple window
+      const tw = dw * 0.29, top = H - 0.7;
+      for (let k = -1; k <= 1; k++) glass(cx + k * tw * 1.18 - tw / 2, 4.0, tw, top - 4.0, 3, 6, 2, '#f4f1ea'); // tall triple window
     }
   } else { // library: dark three-tier window wall in the centre bay, blank stone panels either side
     rect(0, 0, W, H, '#e8e1cf');

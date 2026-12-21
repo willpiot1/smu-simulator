@@ -137,7 +137,7 @@ vec3 room(vec2 q, vec3 rd, vec2 lo, vec2 hi, float seed, float glow){
       .replace('#include <color_fragment>', /* glsl */`
 {
   vec3 N = normalize(vWN), T = vec3(N.z, 0., -N.x);
-  vec2 p = vWM; float L = vWall.x, H = vWall.y, nb = floor(vWall.z + .5), nf = max(1., floor(vWall.w + .5));
+  vec2 p = vWM; float L = vWall.x, H = vWall.y, nb = floor(vWall.z + .1), nf = max(1., floor(vWall.w + .5));
   float bw = L / max(nb, 1.), fh = H / nf;
   vec3 V = normalize(cameraPosition - vWP); vec3 Vt = vec3(dot(V, T), V.y, max(dot(V, N), .03));
   vec2 fwp = abs(dFdx(p)) + abs(dFdy(p)); float px = max(max(fwp.x, fwp.y), 1e-4);
@@ -155,6 +155,7 @@ vec3 room(vec2 q, vec3 rd, vec2 lo, vec2 hi, float seed, float glow){
   vec3 trim = vec3(.80,.78,.72), stoneBase = vec3(.60,.545,.44); float lintel = 1., shut = 0.;
 #if KIND == 0 || KIND == 1
   if (nf > 2.5 && top > .5) { wh = 1.55; grid.y = 4.; }
+  if (fh > 6.5) { hw = .95; wh = min(6.4, fh - 3.2); sill = 1.6; grid = vec2(4., 10.); casing = .34; D = .30; } // assembly halls: one tall stone-framed window per bay
   #if KIND == 1
     if (ground > .5) { arch = 1.; hw = .72; wh = min(2.95, fh - .75); sill = .42; ringW = .24; lintel = 0.; grid = vec2(3., 5.); D = .24; }
   #endif
@@ -191,7 +192,7 @@ vec3 room(vec2 q, vec3 rd, vec2 lo, vec2 hi, float seed, float glow){
   else { wc = brickWall(p, px, vec3(1.0,.97,.95), n, rr); float b1 = abs(p.y - fh - .16) - .2; float bb = cov(b1, px); vec3 n2; float r2; if (bb > 0.) { vec3 s = stoneCol(p, vec3(.74,.70,.61), n2, r2); wc = mix(wc, s, bb); n = mix(n, n2, bb);} }
 #endif
 #if KIND == 0 || KIND == 1
-  if (L > 4.4 && H > 4.4 && p.y < H) { // limestone quoins, long and short alternately
+  if (L > 4.4 && H > 4.4 && p.y < H && fract(vWall.z + .01) < .1) { // limestone quoins, long and short alternately
     float ex = min(p.x, L - p.x), qh = .52, r0 = floor(p.y / qh), qy = mod(p.y, qh), ql = mod(r0, 2.) < .5 ? .62 : .36;
     float dq = max(ex - ql, abs(qy - qh * .5) - qh * .5 + .012); float cq = cov(dq, px);
     if (cq > 0.) { vec3 n2; float r2; vec3 s = stoneCol(p + r0 * 3.1, stoneBase * (.98 + .14 * h21(vec2(r0, wallSeed))), n2, r2);
@@ -360,7 +361,7 @@ varying vec3 vPP; uniform sampler2D tD, tN; ${NOISE} vec3 pN = vec3(0., 1., 0.);
         : `{
         vec2 q = vPP.xz; float d = vUv.y * 9., slab = floor(d / 1.5), px = max(fwidth(q.x) + fwidth(q.y), 1e-3);
         vec3 s = texture2D(tD, q / 3.).rgb, s2 = texture2D(tD, q.yx / 5.3 + .4).rgb; float l = dot(mix(s, s2, .5), vec3(.33)) / .30;
-        vec3 c = vec3(.575, .505, .405) * mix(1., l, .75) * (.86 + .28 * fbm2(q * .55)) * (.93 + .14 * h21(vec2(slab, floor(q.x * .02))));
+        vec3 c = vec3(.73, .575, .395) * mix(1., l, .75) * (.86 + .28 * fbm2(q * .55)) * (.93 + .14 * h21(vec2(slab, floor(q.x * .02))));
         float j = (1. - smoothstep(.007, .007 + px * 1.1, abs(mod(d + .75, 1.5) - .75))) * clamp(.02 / px, 0., 1.);
         float grime = smoothstep(.62, .5, .5 - abs(vUv.x - .5) + .5) ; float e = min(vUv.x, 1. - vUv.x);
         c *= 1. - .55 * j; c *= 1. - .22 * smoothstep(.10, 0., e) * (.4 + vnoise(q * 2.7)); // soil creeps in from the lawn

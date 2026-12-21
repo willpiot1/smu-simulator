@@ -12,13 +12,13 @@ export const treeUniforms = { uWind: { value: 0 }, uCam: { value: new V3() }, uN
 
 /** Shapes, with the size each is grown at: crown radius r, height h (metres). */
 const SHAPES = [
-  { r: 2.6, h: 6.2, clumps: 17, cards: 9, size: 1.05, base: 0.34, limbs: 4, seed: 11 },
-  { r: 4.6, h: 9.0, clumps: 34, cards: 11, size: 1.35, base: 0.27, limbs: 5, seed: 23 },
-  { r: 4.6, h: 10.5, clumps: 36, cards: 11, size: 1.35, base: 0.3, limbs: 5, seed: 37 },
-  { r: 7.6, h: 11.5, clumps: 62, cards: 13, size: 1.6, base: 0.22, limbs: 6, seed: 5 },
-  { r: 7.6, h: 13.5, clumps: 66, cards: 13, size: 1.6, base: 0.24, limbs: 7, seed: 71 },
+  { r: 2.6, h: 6.2, clumps: 30, cards: 34, size: 0.56, base: 0.34, limbs: 4, seed: 11 },
+  { r: 4.6, h: 9.0, clumps: 40, cards: 38, size: 0.70, base: 0.27, limbs: 5, seed: 23 },
+  { r: 4.6, h: 10.5, clumps: 42, cards: 38, size: 0.70, base: 0.3, limbs: 5, seed: 37 },
+  { r: 7.6, h: 11.5, clumps: 76, cards: 46, size: 0.86, base: 0.22, limbs: 6, seed: 5 },
+  { r: 7.6, h: 13.5, clumps: 80, cards: 46, size: 0.86, base: 0.24, limbs: 7, seed: 71 },
   // crape myrtle: a vase of bare, muscular stems under a cloud of bloom
-  { r: 2.3, h: 5.2, clumps: 26, cards: 9, size: 0.72, base: 0.05, limbs: 6, seed: 19, myrtle: true },
+  { r: 2.3, h: 5.2, clumps: 26, cards: 20, size: 0.46, base: 0.05, limbs: 6, seed: 19, myrtle: true },
 ];
 
 function tube(path, radii, sides, uvV0 = 0) {
@@ -102,7 +102,7 @@ function grow(S) {
     const outward = tmp.copy(c.c).setY((c.c.y - cy) * 1.1 + 0.4).normalize().clone();
     for (let q = 0; q < S.cards; q++) {
       d.set(j(1), j(1) * 0.8 + 0.18, j(1)).normalize();
-      const at = c.c.clone().addScaledVector(d, c.k * (0.18 + 0.72 * Math.cbrt(R())) * 0.8);
+      const at = c.c.clone().addScaledVector(d, c.k * (0.18 + 0.72 * Math.cbrt(R())) * 0.92);
       up.copy(d).multiplyScalar(0.8).addScaledVector(outward, 0.7).add(new V3(j(0.5), j(0.35) - 0.05, j(0.5))).normalize();
       f.set(j(1), 0.35 + R() * 0.9, j(1)); side.crossVectors(up, f).normalize(); f.crossVectors(side, up).normalize();
       const s = S.size * (0.8 + R() * 0.45), cell = Math.floor(R() * 4), flip = R() < 0.5 ? 1 : 0;
@@ -111,20 +111,20 @@ function grow(S) {
       // position of this spray inside the crown -> how much sky it sees
       const rel = Math.hypot(at.x / r, (at.y - cy) / ry, at.z / r), inC = at.clone().sub(c.c).length() / c.k;
       const sky = THREE.MathUtils.clamp((at.y - (cy - ry)) / (2 * ry), 0, 1);
-      const ao = (0.34 + 0.66 * THREE.MathUtils.smoothstep(rel, 0.25, 0.95)) * (0.62 + 0.38 * sky) * (0.72 + 0.28 * Math.min(1, inC)) * (0.92 + R() * 0.16);
-      for (let row = 0; row < 3; row++) for (let col = 0; col < 2; col++) {
-        const t = row / 2, w = col - 0.5;
+      const ao = (0.34 + 0.66 * THREE.MathUtils.smoothstep(rel, 0.25, 0.95)) * (0.62 + 0.38 * sky) * (0.72 + 0.28 * Math.min(1, inC)) * (0.95 + R() * 0.10);
+      for (let row = 0; row < 2; row++) for (let col = 0; col < 2; col++) {
+        const t = row, w = col - 0.5;
         const o = new V3().addScaledVector(side, w * s).addScaledVector(up, (t - 0.18) * s).addScaledVector(f, -droop * s * t * t);
         const p = at.clone().add(o);
-        n.copy(p).sub(c.c).normalize().multiplyScalar(0.75).addScaledVector(tmp.set(p.x / r, (p.y - cy) / ry, p.z / r).normalize(), 0.8).addScaledVector(f, 0.35).normalize();
+        n.copy(p).sub(c.c).normalize().multiplyScalar(0.55).addScaledVector(tmp.set(p.x / r, (p.y - cy) / ry, p.z / r).normalize(), 1.0).addScaledVector(f, 0.18).normalize();
         C.push(at.x / r, at.y / h, at.z / r); O.push(o.x, o.y, o.z); N.push(n.x, n.y, n.z);
         U.push(uu + 0.5 * (flip ? 1 - col : col), vv + 0.5 * t); K.push(ao, ao, ao);
       }
-      I.push(b0, b0 + 1, b0 + 2, b0 + 1, b0 + 3, b0 + 2, b0 + 2, b0 + 3, b0 + 4, b0 + 3, b0 + 5, b0 + 4);
+      I.push(b0, b0 + 1, b0 + 2, b0 + 1, b0 + 3, b0 + 2);
     }
-    if (My) for (let q = 0; q < 24; q++) { // panicles crowd the outside of each clump; blue < 0 marks a bloom card
+    if (My) for (let q = 0; q < 40; q++) { // panicles crowd the outside of each clump; blue < 0 marks a bloom card
       d.set(j(1), j(0.7) + 0.35, j(1)).addScaledVector(outward, 0.9).normalize(); if (d.y < -0.35) continue;
-      const at = c.c.clone().addScaledVector(d, c.k * (0.62 + R() * 0.62)), s = 0.25 + R() * 0.15, cell = R() < 0.5 ? 0 : 0.5, sky = THREE.MathUtils.clamp((at.y - (cy - ry)) / (2 * ry), 0, 1), ao = (0.45 + 0.55 * sky) * (0.60 + R() * 0.6);
+      const at = c.c.clone().addScaledVector(d, c.k * (0.62 + R() * 0.62)), s = 0.19 + R() * 0.12, cell = R() < 0.5 ? 0 : 0.5, sky = THREE.MathUtils.clamp((at.y - (cy - ry)) / (2 * ry), 0, 1), ao = (0.45 + 0.55 * sky) * (0.60 + R() * 0.6);
       up.copy(d).add(new V3(j(0.3), 0.45, j(0.3))).normalize();
       for (let w = 0; w < 2; w++) { // two crossed cards read as a solid cone from any side
         f.set(j(1), j(0.3), j(1)); if (w) f.copy(side); side.crossVectors(up, f).normalize(); const b0 = C.length / 3;
@@ -144,12 +144,11 @@ function grow(S) {
   return { wood, leaf, S };
 }
 
-const BLOOM = 'vec3(.66, .165, .29)';
+const BLOOM = 'vec3(.60, .20, .30)';
 const uBloom = { value: 1 }; // crape myrtles: 1 in flower, 0 in leaf
-const IGN = 'float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }\n';
 const FADE_V = 'uniform vec3 uCam; uniform float uNear, uFade; varying float vFade;\n';
 
-function patchLeafVertex(sh) {
+function patchLeafVertex(sh, shadow = false) {
   Object.assign(sh.uniforms, treeUniforms);
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aC; uniform float uWind;\n' + FADE_V)
     .replace('#include <begin_vertex>', `
@@ -160,36 +159,36 @@ function patchLeafVertex(sh) {
       off += vec3(sin(ph + aC.y * 7. + aC.x * 3.), .5 * sin(ph * 1.7 + aC.x * 9.), cos(ph * .83 + aC.z * 5.)) * .035 * gust;
       off += vec3(sin(uWind * 4.1 + position.x * 5. + aC.z * 40.), sin(uWind * 5.3 + position.z * 5. + aC.x * 40.), 0.) * .008 * gust * length(position);
       vec3 transformed = aC + off / iS;
-      vFade = 1. - smoothstep(uNear, uNear + uFade, distance(iP.xz, uCam.xz));`);
+      vFade = 1. - smoothstep(uNear, uNear + uFade, distance(iP.xz, uCam.xz));
+      ${shadow ? '' : 'transformed = mix(aC, transformed, clamp((vFade - fract(sin(dot(aC, vec3(127.1, 311.7, 74.7))) * 43758.5) * .75) / .25, 0., 1.));'}`);
 }
 
 function leafMaterials() {
   const map = scan('leafD');
-  const m = new THREE.MeshStandardMaterial({ map, vertexColors: true, alphaTest: 0.34, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.62, metalness: 0 });
+  const m = new THREE.MeshStandardMaterial({ map, vertexColors: true, alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.75, metalness: 0 });
   m.userData.noAO = true;
   m.onBeforeCompile = (sh) => {
     patchLeafVertex(sh);
     sh.uniforms.tLN = { value: scan('leafN') }; sh.uniforms.tBl = { value: scan('bloomD') }; sh.uniforms.uBloom = uBloom;
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vFade; uniform sampler2D tLN, tBl; uniform float uBloom; bool isBloom;\n' + IGN)
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vFade; uniform sampler2D tLN, tBl; uniform float uBloom; bool isBloom;\n')
       .replace('float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;', 'float faceDirection = 1.0;')
-      .replace('#include <map_fragment>', `#include <map_fragment>
-        if (vFade < .999 && ign(gl_FragCoord.xy) > vFade) discard;
+      .replace('#include <map_fragment>', `diffuseColor *= texture2D(map, vMapUv, -1.1 + .9 * smoothstep(14., 48., length(vViewPosition))); // keep the gaps between leaves instead of blurring them shut
         isBloom = vColor.b < 0. && uBloom > .5; if (isBloom) { vec4 b = texture2D(tBl, vMapUv); diffuseColor = vec4(${BLOOM} * (.25 + .95 * b.r), b.a); }
         vec2 lt = vMapUv * vec2(textureSize(map, 0));
-        diffuseColor.a *= 1. + .20 * max(0., .5 * log2(max(dot(dFdx(lt), dFdx(lt)), dot(dFdy(lt), dFdy(lt)))));
+        diffuseColor.a *= 1. + (isBloom ? .20 : .06) * max(0., .5 * log2(max(dot(dFdx(lt), dFdx(lt)), dot(dFdy(lt), dFdy(lt)))));
         vec3 fcN = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
         diffuseColor.a *= smoothstep(.16, .46, abs(dot(fcN, normalize(vViewPosition)))); // edge-on sprays melt away`)
-      .replace('#include <color_fragment>', 'diffuseColor.rgb *= isBloom ? vec3(vColor.r) : vColor.b < 0. ? vec3(vColor.r) * vec3(.85, 1., .7) : vColor;')
-      .replace('#include <normal_fragment_maps>', `if (!isBloom) { vec3 lnT = texture2D(tLN, vMapUv).xyz * 2. - 1.; normal = normalize(normal + vec3(lnT.xy, 0.) * .85); }`)
+      .replace('#include <color_fragment>', 'if (!isBloom) { float lg = dot(diffuseColor.rgb, vec3(.33)); diffuseColor.rgb = mix(vec3(lg), diffuseColor.rgb, .74) * vec3(.92, .95, .76); } diffuseColor.rgb *= isBloom ? vec3(vColor.r) : vColor.b < 0. ? vec3(vColor.r) * vec3(.9, 1., .75) : vColor;')
+      .replace('#include <normal_fragment_maps>', `if (!isBloom) { vec3 lnT = texture2D(tLN, vMapUv).xyz * 2. - 1.; normal = normalize(normal + vec3(lnT.xy, 0.) * .5); }`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         #if NUM_DIR_LIGHTS > 0
           float through = pow(max(dot(normalize(vViewPosition), -directionalLights[0].direction), 0.), 3.);
-          reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * vec3(1.15, 1.2, .35) * (.05 + .30 * through);
+          reflectedLight.indirectSpecular *= .25; reflectedLight.directSpecular *= .35; reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * vec3(1.1, 1.0, .42) * (.03 + .24 * through);
         #endif`);
   };
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map, alphaTest: 0.42, side: THREE.DoubleSide });
   depth.onBeforeCompile = (sh) => {
-    patchLeafVertex(sh);
+    patchLeafVertex(sh, true);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vFade;').replace('#include <map_fragment>', '#include <map_fragment>\nif (vFade < .5) discard;');
   };
   return { m, depth };
@@ -211,8 +210,8 @@ function woodMaterial(tan = false) {
     Object.assign(sh.uniforms, treeUniforms);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + FADE_V)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFade = 1. - smoothstep(uNear, uNear + uFade, distance(instanceMatrix[3].xz, uCam.xz));');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vFade;\n' + IGN)
-      .replace('#include <map_fragment>', '#include <map_fragment>\nif (vFade < .999 && ign(gl_FragCoord.xy) > vFade) discard; ' + (tan ? 'diffuseColor.rgb = mix(vec3(.36, .26, .185), vec3(.50, .42, .33), smoothstep(.25, .7, dot(diffuseColor.rgb, vec3(1.2))));' : 'diffuseColor.rgb *= .62;'));
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vFade;\n')
+      .replace('#include <map_fragment>', '#include <map_fragment>\nif (vFade < .25) discard; ' + (tan ? 'diffuseColor.rgb = mix(vec3(.36, .26, .185), vec3(.50, .42, .33), smoothstep(.25, .7, dot(diffuseColor.rgb, vec3(1.2))));' : 'diffuseColor.rgb *= .62;'));
   };
   if (tan) { m.normalScale.set(0.25, 0.25); m.roughness = 0.7; m.customProgramCacheKey = () => 'tanwood'; }
   return m;
@@ -234,7 +233,7 @@ function bakeImpostors(renderer, shapes, bare = false) {
       vec3 p = ${leaf ? 'aC * S + position' : 'position * S'}; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }`;
   const mat = (leaf, pass) => new THREE.ShaderMaterial({ side: THREE.DoubleSide, vertexColors: leaf, uniforms: { S: { value: new V3() }, t: { value: scan(leaf ? 'leafD' : 'barkD') }, tB: { value: scan('bloomD') }, uBloom }, vertexShader: vs(leaf),
     fragmentShader: `uniform float uBloom; uniform sampler2D t, tB; varying vec2 u; varying vec3 n; varying float k, bl; void main(){ vec4 c = texture2D(t, u); if (bl > .5 && uBloom > .5) { vec4 b = texture2D(tB, u); c = vec4(${BLOOM} * (.25 + .95 * b.r), b.a); } ${leaf ? 'if (c.a < .4) discard;' : 'c.rgb *= .5;'}
-      gl_FragColor = vec4(${pass ? 'normalize(n) * .5 + .5' : 'sqrt(c.rgb * k)'}, 1.); }` });
+      gl_FragColor = vec4(${pass ? 'normalize(n) * .5 + .5' : leaf ? 'sqrt((bl > .5 && uBloom > .5 ? c.rgb : mix(vec3(dot(c.rgb, vec3(.33))), c.rgb, .74) * vec3(.92, .95, .76)) * k)' : 'sqrt(c.rgb * k)'}, 1.); }` });
   rts.forEach((rt, pass) => {
     renderer.setRenderTarget(rt); renderer.setClearColor(pass ? '#8080ff' : '#4a5a30', 0); renderer.clear();
     shapes.forEach((sh, si) => {
@@ -278,7 +277,6 @@ attribute vec3 iP; attribute vec4 iQ; attribute vec3 iC; ${FADE_V} varying vec2 
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0., 1., 0.);');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
 varying float vFade; varying vec2 vQ; varying vec4 vFr; varying vec3 vIC; varying float vEl; varying vec2 vYaw; uniform sampler2D tA, tB; vec3 iN;
-${IGN}
 vec4 imp(sampler2D t, float fr, float e){ return texture2D(t, (vec2(fr, vFr.w * ${EL.length}. + e) + vQ) / vec2(${AZ}., ${nShapes * EL.length}.)); }
 vec4 impMix(sampler2D t){ float w = smoothstep(.25, .75, vFr.z); return mix(mix(imp(t, vFr.x, 0.), imp(t, vFr.y, 0.), w), mix(imp(t, vFr.x, 1.), imp(t, vFr.y, 1.), w), vEl); }`);
   };
@@ -287,14 +285,14 @@ vec4 impMix(sampler2D t){ float w = smoothstep(.25, .75, vFr.z); return mix(mix(
   m.userData.noAO = true;
   m.onBeforeCompile = (sh) => {
     vert(sh);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `if (vFade < .999 && 1. - ign(gl_FragCoord.xy) > vFade) discard;
-        ${plane} vec3 ac = ia.rgb / max(ia.a, .25); ac = min(ac, vec3(1.)); diffuseColor.rgb *= ac * ac * vIC;
+    sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `if (vFade <= .001) discard;
+        ${plane} vec3 ac = ia.rgb / max(ia.a, .25); ac = min(ac, vec3(1.)); diffuseColor.rgb *= ac * ac * vIC * vec3(.74, .84, .86); // a flat card cannot shade itself leaf by leaf
         vec4 nb = impMix(tB); vec3 nl = normalize(nb.rgb / max(nb.a, .25) * 2. - 1.); iN = vec3(nl.x * vYaw.x + nl.z * vYaw.y, nl.y, -nl.x * vYaw.y + nl.z * vYaw.x);`)
       .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(iN, 0.)).xyz);')
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         #if NUM_DIR_LIGHTS > 0
           float through = pow(max(dot(normalize(vViewPosition), -directionalLights[0].direction), 0.), 3.);
-          reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * vec3(1.15, 1.2, .35) * (.05 + .30 * through);
+          reflectedLight.indirectSpecular *= .25; reflectedLight.directSpecular *= .35; reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * vec3(1.1, 1.0, .42) * (.03 + .24 * through);
         #endif`);
   };
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, alphaTest: 0.4 });

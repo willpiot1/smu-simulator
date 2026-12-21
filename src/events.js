@@ -419,7 +419,7 @@ export class CelebrationOfLights {
       for (let a = 0; a < Math.PI * 2; a += 0.05) push(dome.x + Math.cos(a) * dome.r * 1.02, dome.y + 0.05, dome.z + Math.sin(a) * dome.r * 1.02, white);
       for (let k = 0; k < 16; k++) {
         const a = (k / 16) * Math.PI * 2;
-        for (let e = 0; e < Math.PI / 2; e += 0.05) push(dome.x + Math.cos(a) * Math.cos(e) * dome.r * 1.02, dome.y + Math.sin(e) * dome.r * 0.72 * 1.03, dome.z + Math.sin(a) * Math.cos(e) * dome.r * 1.02, white);
+        for (let e = 0; e < Math.PI / 2; e += 0.05) push(dome.x + Math.cos(a) * Math.cos(e) * dome.r * 1.02, dome.y + Math.sin(e) * dome.rise * 1.03, dome.z + Math.sin(a) * Math.cos(e) * dome.r * 1.02, white);
       }
     }
     // 3. the big tree on the lawn in front of Dallas Hall

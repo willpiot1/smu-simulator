@@ -775,7 +775,7 @@ export function buildBuildingMeshes(world, root, { displayName, STONE }) {
 
     const campus = b.k === 'campus' || (b.n && world.inCampus(cx, cz) && b.k !== 'house') || (world.inCampus(cx, cz) && b.k === 'other' && area > 600);
     const style = /^(Armstrong|Kathy Crow|Crum|Loyd|Ware) Commons$/.test(b.n || '') ? 'commons' : b.n === 'George W. Bush Presidential Center' ? 'bush' : b.n === 'Meadows Museum' ? 'meadows' : b.n === 'Highland Park United Methodist Church' ? 'gothic' : STONE[b.n] ? 'stone' : campus ? 'campus' : b.k === 'house' ? 'house' : 'other';
-    const { bay, floor } = STYLE[style];
+    const bay = b.bay ?? STYLE[style].bay, floor = b.storey ?? STYLE[style].floor, plain = b.bay || b.n === 'Dallas Hall' ? 0.25 : 0; // plain: brick corners, no stone quoins
     let tint;
     if (style === 'campus') { const v = 0.92 + R() * 0.12; tint = new THREE.Color(v, v * (0.97 + R() * 0.05), v * (0.97 + R() * 0.05)); }
     else if (style === 'stone' || style === 'bush' || style === 'meadows' || style === 'gothic' || style === 'commons') tint = C('#ffffff');
@@ -811,7 +811,7 @@ export function buildBuildingMeshes(world, root, { displayName, STONE }) {
         const H = wallTop - F, clear = L < 3 ? 0 : 1;
         const yt = georgian ? h - 0.3 : wallTop; // the frieze and dentils are part of the panel
         W.wallQuad([ax, base, az], [bx, base, bz], [bx, yt, bz], [ax, yt, az], tint, L, 0, yt - F,
-          [L, H, L < 1.7 ? 0 : Math.max(clear, Math.round((L - (georgian ? 0.8 : 0)) / bay)), Math.max(1, Math.round(H / floor))]);
+          [L, H, L < 1.7 ? 0 : Math.max(clear, Math.round((L - (georgian ? 0.8 : 0)) / bay)) + plain, Math.max(1, Math.round(H / floor))]);
       }
       const pa = u / 2.4, pb = (u + L) / 2.4;
       T.plinth.quad([ax, bottom, az], [bx, bottom, bz], [bx, base, bz], [ax, base, az], plinthC, [pa, bottom / 1.2, pb, bottom / 1.2, pb, base / 1.2, pa, base / 1.2]);
@@ -849,7 +849,7 @@ export function buildBuildingMeshes(world, root, { displayName, STONE }) {
       // 2014 Residential Commons: Evergreen "royal purple" slate with copper dormer roofs
       const resCommons = /^(Armstrong|Kathy Crow|Crum|Loyd|Ware) Commons$/.test(b.n || '');
       if (resCommons) slate = C('#4a4846');
-      done = skeletonRoof(T.slate, T.roof, roofs[bi], h, pitch, maxRise, slate, ((georgian && h >= 9) || resCommons) && b.n !== 'Dallas Hall', resCommons ? C('#7fae98') : slate);
+      done = roofs[bi] && skeletonRoof(T.slate, T.roof, roofs[bi], h, pitch, maxRise, slate, ((georgian && h >= 9) || resCommons) && b.n !== 'Dallas Hall', resCommons ? C('#7fae98') : slate);
       if (done) {
         stats.skeleton++;
         ridgeH = h + maxRise * 0.72;
@@ -860,6 +860,15 @@ export function buildBuildingMeshes(world, root, { displayName, STONE }) {
           orientedBox(T.roof, [cx, cz], [1, 0], [0, 1], -0.78, 0.78, -0.62, 0.62, chY + 2.15, chY + 2.4, WHITE, WHITE);
         }
       } else stats.fail++;
+    }
+    if (!done && b.gable && pts.length === 4) { // a plain gabled hall: brick gables over the two longest walls, slate between
+      const len = pts.map(([x, z], i) => Math.hypot(pts[(i + 1) % 4][0] - x, pts[(i + 1) % 4][1] - z)), k0 = len[0] + len[2] > len[1] + len[3] ? 0 : 1, top = b.lt, P = (i) => pts[(k0 + i) % 4], mid = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+      const g0 = mid(P(0), P(1)), g1 = mid(P(2), P(3)), v = ([x, z], y) => [x, y, z], slate = roofC.clone().multiplyScalar(0.88), run = Math.hypot(len[k0] / 2, top - h), dp = len[k0 + 1];
+      T.slate.quad(v(P(1), h), v(P(2), h), v(g1, top), v(g0, top), slate, [0, 0, dp, 0, dp, run, 0, run]); T.slate.quad(v(P(3), h), v(P(0), h), v(g0, top), v(g1, top), slate, [0, 0, dp, 0, dp, run, 0, run]);
+      for (const [p, q, g] of [[P(0), P(1), g0], [P(2), P(3), g1]]) { const L = len[k0], n = [-(q[1] - p[1]) / L, (q[0] - p[0]) / L], o = (c, y, d) => [c[0] + n[0] * d, y, c[1] + n[1] * d];
+        W.wallQuad(v(p, h), v(q, h), v(g, top), v(g, top), tint, L, 0, top - h, [L, top - h, 0.25, 1]);
+        for (const [s, e] of [[p, g], [g, q]]) { const ys = s === g ? top : h, ye = e === g ? top : h; T.roof.quad(o(s, ys - 0.5, 0.25), o(e, ye - 0.5, 0.25), o(e, ye + 0.15, 0.25), o(s, ys + 0.15, 0.25), WHITE); T.roof.quad(o(s, ys + 0.15, 0.25), o(e, ye + 0.15, 0.25), o(e, ye + 0.15, -0.3), o(s, ys + 0.15, -0.3), WHITE); } } // raking cornice
+      ridgeH = top; done = true;
     }
     if (!done && /^(Armstrong|Kathy Crow|Crum|Loyd|Ware) Commons$/.test(b.n || '')) {
       // the photo sees their flat membrane tops; the halls are really slate mansards ringed with copper dormers
@@ -940,11 +949,11 @@ export function buildAerialGround(root, manifest, onTile, lawn) {
           vec3 gt = mix(texture2D(uGrass, vWXZ / 1.6).rgb, texture2D(uGrass, gq / 2.1 + 0.31).rgb, gw);
           float gl = dot(gt, vec3(0.33)) / 0.073;
           green = max(green, lawnM); // the photo's walks are a metre off the mapped ones, so mapped lawn is all lawn
-          green = max(green, lawnM + campusU); // nobody mapped a surface here, so it is planted: photo-derived paving only ever read as stains
+          green = max(green, max(lawnM + campusU, smoothstep(0.004, 0.02, max(lawnRG.b, lawnRG.g)))); // nobody mapped a surface here, so it is planted: photo-derived paving only ever read as stains
           float broad = fbm2(vWXZ * 0.047), mid = texture2D(uNoise, vWXZ * 0.31).r, fine = texture2D(uNoise, vWXZ * 1.7).r;
           float gd = length(vWXZ - cameraPosition.xz);
           float dry = smoothstep(0.52, 0.80, fbm2(vWXZ * 0.16 + 11.0));
-          vec3 turf = gt * vec3(1.02, 1.12, 1.0) * mix(vec3(0.80, 0.90, 0.82), vec3(1.16, 1.10, 1.04), broad) * mix(vec3(1.0), vec3(1.30, 1.06, 0.95), dry * 0.55);
+          vec3 turf = gt * vec3(1.16, 1.07, 1.05) * mix(vec3(0.80, 0.90, 0.82), vec3(1.16, 1.10, 1.04), broad) * mix(vec3(1.0), vec3(1.30, 1.06, 0.95), dry * 0.55);
           turf *= 0.965 + 0.07 * smoothstep(-0.25, 0.25, sin(vWXZ.x * 1.75 + vWXZ.y * 0.02)) * (1.0 - smoothstep(60.0, 220.0, gd)); // mower passes
           turf *= mix(0.86 + 0.30 * l, 1.0, lawnM);
           // unmapped campus paving: the photo's tone over a real surface
@@ -980,7 +989,7 @@ export function buildAerialGround(root, manifest, onTile, lawn) {
             pav = mix(pav, stone * 1.08, kerb);
             // keep the photo's light (tree / building shade) but softened; real shadows fall on top
             pav *= mix(1.0, clamp(l / 0.5, 0.6, 1.1), 0.55);
-            c = mix(c, pav, smoothstep(0.02, 0.22, plaza));
+            float pf = max(fwidth(plaza), 0.01); c = mix(c, pav, smoothstep(0.22 - pf, 0.22 + pf, plaza));
           }
           // asphalt lots with a poured concrete kerb
           float lot = lawnRG.b;
@@ -990,7 +999,7 @@ export function buildAerialGround(root, manifest, onTile, lawn) {
             ap *= 1.0 - 0.22 * smoothstep(0.55, 0.95, vnoise(vWXZ * 0.9 + 5.0) * 0.6 + vnoise(vWXZ * 3.7) * 0.4) ; // oil and patching
             vec3 kb = vec3(0.40, 0.375, 0.33) * mix(1.0, cl, 0.6);
             ap = mix(kb, ap, smoothstep(0.66, 0.70, lot));
-            float lm = smoothstep(0.47, 0.51, lot); c = mix(c, ap, lm); gN *= 1.0 - lm;
+            float lf = max(fwidth(lot), 0.004); float lm = smoothstep(0.49 - lf, 0.49 + lf, lot); ap *= 1.0 - 0.45 * smoothstep(0.545, 0.50, lot); c = mix(c, ap, lm); gN *= 1.0 - lm;
           }
           diffuseColor.rgb = c;`)
         .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + (viewMatrix * vec4(gN, 0.0)).xyz);');
@@ -1029,7 +1038,7 @@ export function buildAerialGround(root, manifest, onTile, lawn) {
     fp.setY(i, lo - 2);
   }
   fg.computeVertexNormals();
-  const far = new THREE.Mesh(fg, new THREE.MeshStandardMaterial({ color: '#6f7a5c', roughness: 1 }));
+  const far = new THREE.Mesh(fg, new THREE.MeshStandardMaterial({ color: '#737670', roughness: 1 }));
   far.receiveShadow = true;
   root.add(far);
 }

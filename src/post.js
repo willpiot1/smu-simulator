@@ -17,7 +17,7 @@ class LeafSafeGTAO extends GTAOPass {
 // Low quality draws straight to the screen, so the same print is applied as each surface is shaded (TONE_MAPPING is only defined there).
 THREE.ShaderChunk.colorspace_fragment += `
 #ifdef TONE_MAPPING
-  { vec3 gc = clamp(gl_FragColor.rgb, 0.0, 1.0); gc = mix(gc, gc * gc * (3.0 - 2.0 * gc), 0.62); gl_FragColor.rgb = mix(vec3(dot(gc, vec3(0.2126, 0.7152, 0.0722))), gc, 1.16); }
+  { vec3 gc = clamp(gl_FragColor.rgb, 0.0, 1.0); gc = mix(gc, gc * gc * (3.0 - 2.0 * gc), 0.48); gl_FragColor.rgb = mix(vec3(dot(gc, vec3(0.2126, 0.7152, 0.0722))), gc, 1.10); }
 #endif`;
 
 /** Final print: a filmic contrast curve, a little colour, a soft vignette, and dither so skies don't band. */
@@ -27,8 +27,8 @@ const GradeShader = {
   fragmentShader: `uniform sampler2D tDiffuse; varying vec2 vUv;
     void main(){
       vec3 c = texture2D(tDiffuse, vUv).rgb;
-      c = mix(c, c * c * (3.0 - 2.0 * c), 0.62);
-      c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 1.16);
+      c = mix(c, c * c * (3.0 - 2.0 * c), 0.48);
+      c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 1.10);
       vec2 q = vUv - 0.5;
       c *= 1.0 - 0.34 * dot(q, q);
       c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;

@@ -59,7 +59,7 @@ export class Grass {
           transformed *= step(0.02, grow);
           transformed += vec3(root.x, hAt(root) - 0.004, root.y);
           float dry = fract(aInst.w * 17.31);
-          vTurf = mix(vec3(0.075, 0.105, 0.020), vec3(0.150, 0.205, 0.052), aTip) * (0.7 + 0.6 * fract(aInst.w * 7.7));
+          vTurf = mix(vec3(0.088, 0.104, 0.024), vec3(0.168, 0.192, 0.058), aTip) * (0.7 + 0.6 * fract(aInst.w * 7.7));
           if (dry > 0.94) vTurf = mix(vTurf, vec3(0.30, 0.25, 0.11), 0.5 * aTip);`);
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTurf;')
         .replace('#include <map_fragment>', 'diffuseColor.rgb = vTurf;')

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { disposePerson } from './people.js';
 import { makePerson, animatePerson, randomLook, cheer } from './characters.js';
 import { rng } from './world.js';
 
@@ -38,7 +39,7 @@ export const REPLIES = ['Totally.', 'Pony up!', 'Ha, same.', 'Wait, are you in m
   'Ok but have you tried the Fondren basement?', 'See you on the Boulevard!', 'Bless your heart.', 'Y’all are wild.', 'Big if true.', 'Mood.', 'Go Mustangs!'];
 
 export class NPCs {
-  constructor(scene, world, count = 70) {
+  constructor(scene, world, count = 70, benches = []) {
     this.scene = scene;
     this.world = world;
     this.list = [];
@@ -47,7 +48,7 @@ export class NPCs {
     for (let i = 0; i < count; i++) {
       const look = randomLook(R);
       const model = makePerson(look);
-      scene.add(model);
+      model.userData.look = look; scene.add(model);
       // most students hang around the heart of campus (Dallas Hall to the stadium)
       const node = R() < 0.65 ? world.randomNode(R, [40, 380], [0, 420]) : world.randomNode(R);
       const [x, z] = world.graph.nodes[node];
@@ -60,7 +61,37 @@ export class NPCs {
       this.pickNext(npc, R);
       this.list.push(npc);
     }
+    this.settle(R, benches);
     this.R = R;
+  }
+
+  /** Not everyone is on the move: friends stop to talk beside the walks, share benches, or sit out on the lawn. */
+  settle(R, benches) {
+    const W = this.world, free = this.list.slice(0, Math.round(this.list.length * 0.46)), core = benches.filter(([x, z]) => x > -90 && x < 60 && z > 30 && z < 330);
+    const ring = (kind, x, z, k, rad) => {
+      const a0 = R() * 6.28;
+      for (let i = 0; i < k && free.length; i++) { const a = a0 + (i / k) * 6.283 + (R() - 0.5) * 0.45, r = rad * (0.9 + R() * 0.25), px = x + Math.sin(a) * r, pz = z + Math.cos(a) * r; this.place(free.pop(), kind, px, pz, a + Math.PI + (R() - 0.5) * 0.5); }
+    };
+    let turn = 0;
+    for (let tries = 0; tries < 160 && free.length; tries++) {
+      const what = turn % 5;
+      if (what === 1 || what === 3) {
+        if (!core.length) { turn++; continue; }
+        const [x, z, a] = core.splice(Math.floor(R() * core.length), 1)[0], two = R() < 0.6;
+        for (const u of two ? [-0.40, 0.44] : [(R() - 0.5) * 0.9]) if (free.length) this.place(free.pop(), 'sit', x + Math.sin(a) * u, z + Math.cos(a) * u, a + Math.PI / 2 - (two ? Math.sign(u) * 0.22 : 0));
+        turn++; continue;
+      }
+      const [nx, nz] = W.graph.nodes[W.randomNode(R, [40, 330], [0, 420])], a = R() * 6.28, off = what === 4 ? 7 + R() * 5 : 2.2 + R() * 1.6, x = nx + Math.sin(a) * off, z = nz + Math.cos(a) * off;
+      const y = W.groundHeight(x, z); if (W.solidAt(x, y + 0.6, z) || W.solidAt(x + 1.2, y + 0.6, z) || W.solidAt(x - 1.2, y + 0.6, z) || Math.abs(W.groundHeight(x + 1, z) - y) > 0.12) continue;
+      if (what === 4) ring('lawn', x, z, 2 + Math.floor(R() * 2.4), 0.95); else ring('talk', x, z, R() < 0.55 ? 2 : 3, 0.56);
+      turn++;
+    }
+  }
+  place(n, pose, x, z, yaw) {
+    n.mode = n.homeMode = 'idle'; n.pose = pose; n.yaw = yaw; n.pos.set(x, this.world.groundHeight(x, z), z); n.home = n.pos.clone();
+    const look = n.model.userData.look;
+    if (pose !== 'talk' && look.backpack) { this.scene.remove(n.model); disposePerson(n.model); n.model = makePerson({ ...look, backpack: false }); this.scene.add(n.model); } // nobody leans back on a rucksack
+    n.model.position.copy(n.pos); n.model.rotation.y = yaw;
   }
 
   pickNext(n, R = Math.random) {
@@ -109,6 +140,10 @@ export class NPCs {
       } else if (n.mode === 'idle' || n.mode === 'scripted') {
         // event extras: tailgaters / carolers stand around, the band is moved by its event
         if (n.mode === 'idle') n.curSpeed = 0;
+        if (n.home && n.pos.distanceToSquared(n.home) > 1) { // ran off during a game of tag: rejoin the walkers
+          let b = 0, bd = 1e9; this.world.graph.nodes.forEach(([x, z], i) => { const d = (x - n.pos.x) ** 2 + (z - n.pos.z) ** 2; if (d < bd && this.world.graph.ok[i]) { bd = d; b = i; } });
+          n.mode = n.homeMode = 'walk'; n.home = n.pose = null; n.from = n.to = b;
+        }
       } else if (n.mode === 'walk') {
         if (n.pause > 0) { n.pause -= dt; n.curSpeed = 0; }
         else {
@@ -126,6 +161,7 @@ export class NPCs {
       if (far) continue;
       n.model.position.copy(n.pos);
       n.model.rotation.y = n.yaw;
+      const u = n.model.userData; if (n.pose !== undefined) { const still = n.mode === 'idle' && n.pose; u.pose = still && still !== 'talk' ? still : 'walk'; u.talk = still === 'talk'; }
       if (n.cheer > 0) { n.cheer -= dt; animatePerson(n.model, 0, dt); cheer(n.model, t); }
       else animatePerson(n.model, n.curSpeed, dt);
 

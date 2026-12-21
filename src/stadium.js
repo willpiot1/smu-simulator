@@ -91,7 +91,7 @@ export function fieldMaterial() {
         vec3 g = mix(texture2D(tG, q / 1.4).rgb, texture2D(tG, r / 1.9 + .3).rgb, smoothstep(.35, .65, vnoise(q * .4))); float gl = dot(g, vec3(.33)) / .073;
         float band = floor((f.x - 14.2) / 4.58), lay = mod(band, 2.) * 2. - 1.; // mown every five yards, each pass leaning the other way
         vec3 V = normalize(cameraPosition - vFP); float lean = lay * (.10 + .10 * abs(V.x + V.z) * .7);
-        g *= vec3(.80, 1.16, .84) * (1. + lean) * (.88 + .24 * fbm2(q * .09));
+        g *= vec3(.62, .84, .60) * (1. + lean) * (.88 + .24 * fbm2(q * .09));
         float wear = smoothstep(.45, .75, fbm2(q * .35)) * (1. - smoothstep(5., 15., abs(f.y - 29.5))) * .28; g = mix(g, vec3(.105, .098, .05) * gl, wear);
         vec4 p = texture2D(map, vMapUv); float a = p.a * mix(1., smoothstep(.25, .75, gl * .62), .30); // paint thins between the blades
         diffuseColor.rgb = mix(g, p.rgb / max(p.a, .01) * .74 * mix(1., gl, .28), a * .93);
