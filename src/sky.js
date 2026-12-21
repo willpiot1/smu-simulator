@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { waterUniforms } from './water.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { rng } from './world.js';
 
@@ -8,11 +9,11 @@ const smooth = (e0, e1, x) => { const t = Math.max(0, Math.min(1, (x - e0) / (e1
 // Sky palettes keyed by sun elevation (degrees)
 const KEYS = [
   { el: -18, top: '#050817', hor: '#0b1430', sun: '#000000' },
-  { el: -6, top: '#0c1638', hor: '#2a2f5a', sun: '#2a2050' },
-  { el: 0, top: '#26408f', hor: '#e3845e', sun: '#ff9a5a' },
-  { el: 8, top: '#2556a8', hor: '#efb47e', sun: '#ffc078' },
-  { el: 25, top: '#1d58b8', hor: '#9fc1e3', sun: '#fff1d6' },
-  { el: 70, top: '#1a52b3', hor: '#93b9e0', sun: '#ffffff' },
+  { el: -6, top: '#141f3d', hor: '#3b3f5c', sun: '#2a2050' },
+  { el: 0, top: '#3d557f', hor: '#d99873', sun: '#ff9a5a' },
+  { el: 8, top: '#4a6f9f', hor: '#e2c5a2', sun: '#ffc78a' },
+  { el: 25, top: '#3c70ad', hor: '#bacfdf', sun: '#fff0d9' },
+  { el: 70, top: '#3468a8', hor: '#b4cbdd', sun: '#fffaf0' },
 ];
 function palette(el) {
   let a = KEYS[0], b = KEYS[KEYS.length - 1];
@@ -61,15 +62,20 @@ export class Sky {
     // dome
     this.uniforms = {
       top: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, sunCol: { value: new THREE.Color() },
-      sunDir: { value: new THREE.Vector3(0, 1, 0) }, cloudy: { value: 0 }, starAmt: { value: 0 },
+      sunDir: { value: new THREE.Vector3(0, 1, 0) }, cloudy: { value: 0 }, starAmt: { value: 0 }, uTime: { value: 0 }, day: { value: 1 },
     };
     const dome = new THREE.Mesh(
-      new THREE.SphereGeometry(4000, 32, 16),
+      new THREE.SphereGeometry(4000, 64, 32),
       new THREE.ShaderMaterial({
         side: THREE.BackSide, depthWrite: false, fog: false, uniforms: this.uniforms,
         vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); vec4 p = modelViewMatrix * vec4(position,1.0); gl_Position = projectionMatrix * p; gl_Position.z = gl_Position.w; }`,
-        fragmentShader: `uniform vec3 top; uniform vec3 hor; uniform vec3 sunCol; uniform vec3 sunDir; uniform float cloudy; uniform float starAmt; varying vec3 vDir;
+        fragmentShader: `uniform vec3 top; uniform vec3 hor; uniform vec3 sunCol; uniform vec3 sunDir; uniform float cloudy; uniform float starAmt, uTime, day; varying vec3 vDir;
           float h(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,45.164))) * 43758.5453); }
+          float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*f*(f*(f*6.0-15.0)+10.0);
+            float a = h(vec3(i, 1.0)), b = h(vec3(i + vec2(1,0), 1.0)), c = h(vec3(i + vec2(0,1), 1.0)), d = h(vec3(i + vec2(1,1), 1.0));
+            return mix(mix(a,b,f.x), mix(c,d,f.x), f.y); }
+          float fbm(vec2 p){ float s = 0.0, a = 0.5; for (int i = 0; i < 6; i++) { s += a * n2(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p + 7.3; a *= 0.5; } return s; }
+          float cloudAt(vec2 p){ return fbm(p + 0.45 * vec2(fbm(p * 1.9 + 3.1), fbm(p * 1.9 + 9.7))); }
           void main(){
             float y = max(vDir.y, -0.05);
             vec3 c = mix(hor, top, pow(smoothstep(-0.02, 0.6, y), 0.7));
@@ -77,7 +83,24 @@ export class Sky {
             c += sunCol * (pow(s, 600.0) * 2.0 + pow(s, 12.0) * 0.35) * (1.0 - cloudy * 0.8);
             vec3 grey = vec3(dot(c, vec3(0.3,0.5,0.2)));
             c = mix(c, grey * 0.95 + 0.03, cloudy * 0.75);
-            if (starAmt > 0.0 && y > 0.05) { vec3 q = floor(normalize(vDir) * 300.0); float st = step(0.997, h(q)); c += vec3(st) * starAmt * smoothstep(0.05, 0.3, y); }
+            if (vDir.y > 0.015) {
+              // one flat deck of cumulus, lit by stepping toward the sun through its thickness
+              vec3 rd = normalize(vDir), sd = normalize(sunDir);
+              vec2 cp = rd.xz / (rd.y + 0.09) * 1.15 + uTime * 0.0016;
+              float cover = mix(0.56, 0.2, cloudy);
+              float d = smoothstep(cover, cover + 0.26, cloudAt(cp));
+              float toSun = smoothstep(cover - 0.04, cover + 0.34, cloudAt(cp + sd.xz * 0.11));
+              float lit = exp(-toSun * 1.5) * (1.0 - 0.35 * d);
+              vec3 amb = mix(hor, top, 0.35) * 0.95 + 0.05 * day;
+              vec3 cc = amb * (0.72 - 0.2 * d) + sunCol * day * lit * (1.05 + 0.9 * pow(s, 8.0)) * (1.0 - cloudy * 0.75);
+              cc = mix(cc, vec3(dot(cc, vec3(0.33))) * 0.92, cloudy * 0.8);
+              c = mix(c, cc, d * smoothstep(0.015, 0.16, rd.y) * 0.94);
+            }
+            if (starAmt > 0.0) { // faint city stars, steady and round, over the glow of Dallas on the horizon
+              vec3 sp = normalize(vDir) * 95.0, cl = floor(sp); float r0 = h(cl), w = max(0.035, length(fwidth(vDir / length(vDir))) * 95.0 * 0.42);
+              if (r0 > 0.955 && y > 0.04) { vec3 st = normalize(cl + 0.3 + 0.4 * vec3(h(cl + 1.7), h(cl + 5.3), h(cl + 9.1))) * 95.0, in3 = abs(st - cl - 0.5); if (max(in3.x, max(in3.y, in3.z)) < 0.36) { float dd = length(sp - st); c += mix(vec3(1.0, 0.86, 0.72), vec3(0.78, 0.88, 1.0), h(cl + 3.3)) * (0.05 + 0.55 * pow(h(cl + 7.7), 9.0)) * exp(-dd * dd / (w * w)) * starAmt * smoothstep(0.04, 0.35, y); } }
+              c = mix(c, vec3(dot(c, vec3(0.3, 0.5, 0.2))) * vec3(0.92, 0.98, 1.12), 0.45 * starAmt); c += vec3(0.034, 0.024, 0.016) * exp(-max(y, 0.0) * 5.0) * starAmt;
+            }
             gl_FragColor = vec4(c, 1.0);
             #include <tonemapping_fragment>
             #include <colorspace_fragment>
@@ -94,7 +117,7 @@ export class Sky {
     this.sun = new THREE.DirectionalLight('#fff4e2', 2.3);
     this.sun.castShadow = true;
     const coarse = matchMedia('(pointer: coarse)').matches;
-    this.sun.shadow.mapSize.set(coarse ? 2048 : 3072, coarse ? 2048 : 3072);
+    this.sun.shadow.mapSize.set(coarse ? 2048 : 4096, coarse ? 2048 : 4096);
     const sc = this.sun.shadow.camera;
     sc.left = sc.bottom = -62; sc.right = sc.top = 62; sc.near = 1; sc.far = 400;
     this.sun.shadow.bias = -0.00035;
@@ -107,7 +130,6 @@ export class Sky {
     this.envScene.add(new THREE.Mesh(dome.geometry, dome.material));
     this.envT = 0;
 
-    this.buildClouds();
     this.buildSkyline();
     this.buildRain();
     this.fetchWeather();
@@ -122,24 +144,6 @@ export class Sky {
       const [label, kind] = WX[code] || ['Clear', 'clear'];
       this.live = { label, kind, tempF: Math.round(j.current.temperature_2m) };
     } catch { /* offline: keep defaults */ }
-  }
-
-  buildClouds() {
-    const R = rng(77);
-    const parts = [];
-    for (let i = 0; i < 46; i++) {
-      const cx = (R() - 0.5) * 3600, cz = (R() - 0.5) * 3600, cy = 260 + R() * 160;
-      const n = 4 + Math.floor(R() * 5);
-      for (let k = 0; k < n; k++) {
-        const g = new THREE.IcosahedronGeometry(28 + R() * 40, 1);
-        g.scale(1.4, 0.55, 1);
-        g.translate(cx + (R() - 0.5) * 140, cy + R() * 14, cz + (R() - 0.5) * 70);
-        parts.push(g);
-      }
-    }
-    this.cloudMat = new THREE.MeshLambertMaterial({ color: '#ffffff', emissive: '#8899aa', emissiveIntensity: 0.25, flatShading: true, transparent: true, opacity: 0.92, fog: false });
-    this.clouds = new THREE.Mesh(mergeGeometries(parts), this.cloudMat);
-    this.scene.add(this.clouds);
   }
 
   buildSkyline() {
@@ -216,7 +220,7 @@ export class Sky {
     return w.tempF != null && this.wxMode === 'real' ? `${label} · ${w.tempF}°F` : label;
   }
 
-  update(dt, focus, elapsed) {
+  update(dt, focus, elapsed, cam = null) {
     const hrs = this.dallasHours();
     // Rough solar path for Dallas (lat 32.8°): sunrise ~7, sunset ~18 in winter, wider in summer.
     const doy = (Date.now() / 86400000) % 365.25;
@@ -248,30 +252,41 @@ export class Sky {
 
     const day = smooth(-4, 18, elDeg);
     this.sun.color.copy(elDeg > 4 ? p.sun : new THREE.Color('#9fb4ff'));
-    this.sun.intensity = elDeg > 4 ? lerp(0.8, 3.6, day) * (1 - this.cloudyAmt * 0.6) : 0.3;
-    this.hemi.intensity = lerp(0.2, 0.5, day) * (1 - this.cloudyAmt * 0.15) + this.cloudyAmt * 0.25 * day;
-    this.hemi.color.copy(p.hor).lerp(new THREE.Color('#ffffff'), 0.35);
-    this.hemi.groundColor.set(this.night > 0.5 ? '#1d2233' : '#5d6b3a');
+    this.sun.intensity = elDeg > 4 ? lerp(1.7, 4.0, day) * (1 - this.cloudyAmt * 0.6) : 0.3;
+    this.hemi.intensity = lerp(0.2, 0.62, day) * (1 - this.cloudyAmt * 0.15) + this.cloudyAmt * 0.25 * day;
+    this.hemi.color.copy(p.hor).lerp(new THREE.Color('#fff6ea'), 0.6);
+    this.hemi.groundColor.set(this.night > 0.5 ? '#1d2233' : '#6d6a52');
 
     const fogC = p.hor.clone();
     fogC.lerp(new THREE.Color('#9aa3ad').multiplyScalar(day + 0.15), this.cloudyAmt * 0.6);
+    { // same city glow the sky dome shows at the horizon
+      const n = this.uniforms.starAmt.value, l = fogC.r * 0.3 + fogC.g * 0.5 + fogC.b * 0.2, k = 0.45 * n;
+      fogC.setRGB(fogC.r + (l * 0.92 - fogC.r) * k + 0.034 * n, fogC.g + (l * 0.98 - fogC.g) * k + 0.024 * n, fogC.b + (l * 1.12 - fogC.b) * k + 0.016 * n);
+    }
     this.scene.fog.color.copy(fogC);
     this.scene.fog.near = w.kind === 'rain' ? 60 : 250;
     this.scene.fog.far = w.kind === 'rain' ? 900 : 2400;
 
-    this.sun.position.copy(focus).addScaledVector(lightDir, 200);
+    // the shadow box grows as the camera climbs, so aerial views keep their tree and building shadows
+    const up = cam ? Math.max(0, cam.position.y - focus.y) : 0;
+    const half = up < 14 ? 70 : up < 32 ? 130 : 230;
+    const sc = this.sun.shadow.camera;
+    if (sc.right !== half) {
+      sc.left = sc.bottom = -half; sc.right = sc.top = half; sc.far = 400 + half * 3;
+      this.sun.shadow.normalBias = 0.035 * (half / 70);
+      sc.updateProjectionMatrix();
+    }
+    this.sun.position.copy(focus).addScaledVector(lightDir, 200 + half);
     this.sun.target.position.copy(focus);
-    this.sun.shadow.camera.updateProjectionMatrix();
 
-    this.cloudMat.color.setScalar(lerp(0.18, 1, day));
-    this.cloudMat.color.lerp(p.sun, 0.25 * (1 - smooth(0, 20, Math.abs(elDeg))) * day);
-    this.cloudMat.opacity = lerp(0.75, 0.97, this.cloudyAmt);
-    this.clouds.position.x = ((elapsed * 3) % 3600) - 1800 * 0;
-    this.skylineMat.color.set(this.night > 0.5 ? '#141c2c' : '#8a9bb2').lerp(fogC, 0.35);
-    this.skylineMat.emissive.set('#ffd28a');
-    this.skylineMat.emissiveIntensity = this.night * 0.15;
+    this.uniforms.uTime.value = elapsed;
+    this.uniforms.day.value = day;
+    this.renderer.toneMappingExposure = lerp(1.42 + 0.55 * (1 - smooth(6, 22, elDeg)), 3.0, this.night); // eyes adapt after dark
+    const sk = this.skylineMat; // seven kilometres of haze: the towers are little more than a darker patch of horizon
+    sk.color.set('#1c2536').multiplyScalar(this.night > 0.5 ? 0.6 : 1);
+    sk.emissive.copy(fogC).multiplyScalar(0.62).lerp(new THREE.Color('#ffd28a').multiplyScalar(0.13), this.night); sk.emissiveIntensity = 1;
     this.argon.opacity = this.night;
-    this.ballMat.emissiveIntensity = this.night * 0.8;
+    this.ballMat.color.copy(sk.color); this.ballMat.emissive.copy(sk.emissive).lerp(new THREE.Color('#ffffff').multiplyScalar(0.8), this.night); this.ballMat.emissiveIntensity = 1;
 
     this.rain.visible = w.kind === 'rain';
     if (this.rain.visible) {
@@ -283,6 +298,7 @@ export class Sky {
       this.rain.geometry.attributes.position.needsUpdate = true;
       this.rain.position.set(focus.x, focus.y - 5, focus.z);
     }
+    waterUniforms.uTime.value = elapsed; waterUniforms.uSun.value.copy(this.sun.color).multiplyScalar(this.sun.intensity / 4); waterUniforms.uSunDir.value.copy(lightDir);
     this.elevation = elDeg;
     this.envT -= dt;
     if (this.envT <= 0) {
@@ -291,7 +307,7 @@ export class Sky {
       this.envRT?.dispose();
       this.envRT = rt;
       this.scene.environment = rt.texture;
-      this.scene.environmentIntensity = 0.42;
+      this.scene.environmentIntensity = 0.72;
     }
   }
 }

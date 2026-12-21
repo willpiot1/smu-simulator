@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import roofs from './data/roofs.json';
+import { wallMaterial, surfaceMaterial, scan, NOISE } from './pbr.js';
 import { terrainHeight, terrainUnder, TERRAIN_BOUNDS } from './terrain.js';
 
 // ---------------------------------------------------------------------------
@@ -523,36 +524,34 @@ export function ashlarMaterial() {
   return new THREE.MeshStandardMaterial({ vertexColors: true, map, normalMap: tex(heightToNormal(hc, 2.0), false), normalScale: new THREE.Vector2(0.5, 0.5), roughness: 0.92, metalness: 0 });
 }
 
-/** Procedural slate/shingle roof texture + normal map so hip & flat roofs have crisp architectural grain. */
+/** Scanned slate laid up the slope; flat roofs get weathered membrane with ponding stains and seams. */
 function roofMaterial() {
-  const S = 512;
-  const col = document.createElement('canvas'); col.width = col.height = S;
-  const hgt = document.createElement('canvas'); hgt.width = hgt.height = S;
-  const g = col.getContext('2d'), h = hgt.getContext('2d');
-  const R = rnd(404);
-  g.fillStyle = '#d4d4d4'; g.fillRect(0, 0, S, S);
-  h.fillStyle = '#505050'; h.fillRect(0, 0, S, S);
-  const rows = 24, cols = 16, rh = S / rows, cw = S / cols;
-  for (let r = 0; r < rows; r++) {
-    const off = (r % 2) * (cw * 0.5);
-    for (let c = -1; c <= cols; c++) {
-      const x = c * cw + off, y = r * rh;
-      const v = 224 + (R() - 0.5) * 34;
-      g.fillStyle = `rgb(${v | 0},${v | 0},${v | 0})`;
-      g.fillRect(x + 1, y + 1, cw - 2, rh - 2);
-      g.fillStyle = 'rgba(0,0,0,0.16)';
-      g.fillRect(x, y + rh - 2, cw, 2);
-      const hv = 140 + (R() - 0.5) * 40;
-      h.fillStyle = `rgb(${hv | 0},${hv | 0},${hv | 0})`;
-      h.fillRect(x + 1, y + 1, cw - 2, rh - 2);
-    }
-  }
-  const map = tex(col, true);
-  const nmap = tex(heightToNormal(hgt, 2.0), false);
-  const mat = new THREE.MeshStandardMaterial({
-    vertexColors: true, map, normalMap: nmap, normalScale: new THREE.Vector2(0.45, 0.45),
-    roughness: 0.78, metalness: 0.04, side: THREE.DoubleSide,
-  });
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0, side: THREE.DoubleSide });
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, { tD: { value: scan('slateD') }, tN: { value: scan('slateN') }, tC: { value: scan('concreteD') } });
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRP, vRN;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRP = (modelMatrix * vec4(position, 1.)).xyz; vRN = mat3(modelMatrix) * normal;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+varying vec3 vRP, vRN; uniform sampler2D tD, tN, tC; ${NOISE} vec3 rNb = vec3(0); float rR = .8;`)
+      .replace('#include <color_fragment>', `{
+        vec3 N = normalize(vRN); if (N.y < 0.) N = -N;
+        if (N.y < .995) {
+          vec3 T = normalize(vec3(N.z, 0., -N.x)), B = cross(N, T); // T along the eave, B up the slope
+          vec2 q = vec2(dot(vRP, T), dot(vRP, B)) / 3.; q.y = fract(q.y) * .925; // skip the scan's ridge strip
+          vec2 g = vec2(dot(vRP, T), dot(vRP, B)) / 3.; vec2 dx = dFdx(g), dy = dFdy(g);
+          vec3 c = textureGrad(tD, q, dx, dy).rgb, nr = textureGrad(tN, q, dx, dy).rgb;
+          float l = dot(c, vec3(.33)) / .115;
+          diffuseColor.rgb = vColor * mix(vec3(l), c / .115, .5) * (.80 + .4 * fbm2(g * .9)) * .92;
+          vec2 t = (nr.rg * 2. - 1.) * 1.5; rNb = T * t.x + B * t.y; rR = .62;
+        } else {
+          vec2 q = vRP.xz; float pond = smoothstep(.42, .72, fbm2(q * .13)); float d = dot(texture2D(tC, q * .21).rgb, vec3(.33)) / .30;
+          float fw = fwidth(q.x) + fwidth(q.y); float seam = (1. - smoothstep(.02, .02 + fw, abs(mod(q.x, 3.) - 1.5))) * clamp(.05 / fw, 0., 1.);
+          diffuseColor.rgb = vColor * mix(1., d, .5) * (.95 - .30 * pond) * (1. - .22 * seam); rR = .9;
+        }
+      }`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = rR;')
+      .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + (viewMatrix * vec4(rNb, 0.)).xyz);');
+  };
   return mat;
 }
 
@@ -570,7 +569,7 @@ export function isFlatRoof(b, pts) {
 }
 
 export class Buf {
-  constructor(uv, worldUVScale = 0) { this.pos = []; this.col = []; this.uv = uv ? [] : null; this.worldUVScale = worldUVScale; }
+  constructor(uv, worldUVScale = 0) { this.pos = []; this.col = []; this.uv = uv ? [] : null; this.worldUVScale = worldUVScale; this.wall = null; }
   tri(a, b, c, col, uvs) {
     this.pos.push(...a, ...b, ...c);
     for (let i = 0; i < 3; i++) this.col.push(col.r, col.g, col.b);
@@ -582,6 +581,12 @@ export class Buf {
       } else this.uv.push(0, 0, 0, 0, 0, 0);
     }
   }
+  /** Wall panel: uv in metres (0..L, y0..y1 above the first floor); wall = [length, height, bays, storeys]. */
+  wallQuad(a, b, c, d, col, L, y0, y1, wall) {
+    this.quad(a, b, c, d, col, [0, y0, L, y0, L, y1, 0, y1]);
+    this.wall ||= [];
+    for (let i = 0; i < 6; i++) this.wall.push(...wall);
+  }
   quad(a, b, c, d, col, uvs) { // a-b-c-d counter-clockwise seen from the front
     this.tri(a, b, c, col, uvs && [uvs[0], uvs[1], uvs[2], uvs[3], uvs[4], uvs[5]]);
     this.tri(a, c, d, col, uvs && [uvs[0], uvs[1], uvs[4], uvs[5], uvs[6], uvs[7]]);
@@ -591,6 +596,7 @@ export class Buf {
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
     if (this.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
+    if (this.wall) g.setAttribute('aWall', new THREE.Float32BufferAttribute(this.wall, 4));
     g.computeVertexNormals();
     g.computeBoundingSphere();
     const m = new THREE.Mesh(g, mat);
@@ -679,7 +685,7 @@ function skeletonRoof(slateBuf, trimBuf, baked, h, pitch, maxRise, col, dormers,
   return true;
 }
 
-const WHITE = C('#f2efe6'), GLASS = C('#2c3644');
+const WHITE = C('#ddd6c6'), GLASS = C('#2c3644');
 function dormer(buf, cx, cz, y0, dx, dz, ox, oz, slate) {
   // front face at (cx, cz) facing outward (ox, oz); width 1.5, wall 1.5 tall, depth 1.9
   const w = 0.75, H = 1.5, D = 1.9, peak = 0.75;
@@ -735,9 +741,10 @@ function mansard(slateBuf, trimBuf, pts, h, rise, inset, slateCol, dormerCol, to
 export function buildBuildingMeshes(world, root, { displayName, STONE }) {
   const R = rnd(1915);
   const pick = (a) => a[Math.floor(R() * a.length)];
-  const mats = { campus: facadeMaterial('campus'), campusArch: facadeMaterial('campusArch'), stone: facadeMaterial('stone'), bush: facadeMaterial('bush'), meadows: facadeMaterial('meadows'), gothic: facadeMaterial('gothic'), commons: facadeMaterial('commons'), house: facadeMaterial('house'), other: facadeMaterial('other') };
+  const mats = { bush: facadeMaterial('bush'), meadows: facadeMaterial('meadows'), gothic: facadeMaterial('gothic') }; // one-off elevations stay painted
   world.wallMats.push(...Object.values(mats));
-  const roofMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.02, side: THREE.DoubleSide });
+  for (const s of ['campus', 'campusArch', 'stone', 'commons', 'house', 'other']) mats[s] = wallMaterial(s);
+  const roofMat = surfaceMaterial('stone', { vertexColors: true, side: THREE.DoubleSide, scale: 0.5, roof: true });
   const slateMat = roofMaterial(), plinthMat = ashlarMaterial();
   const brickChimney = C('#8b4434');
   const houseWalls = ['#f1e8da', '#c98c74', '#ece4d6', '#b07a62', '#e3ddd2', '#d2b8a0', '#f4efe6', '#c9a98d', '#a5695a'];
@@ -746,7 +753,7 @@ export function buildBuildingMeshes(world, root, { displayName, STONE }) {
   const tileFor = (x, z) => {
     const k = Math.floor(x / 300) + ',' + Math.floor(z / 300);
     let t = tiles.get(k);
-    if (!t) tiles.set(k, (t = { walls: { campus: new Buf(true), campusArch: new Buf(true), stone: new Buf(true), bush: new Buf(true), meadows: new Buf(true), gothic: new Buf(true), commons: new Buf(true), house: new Buf(true), other: new Buf(true) }, roof: new Buf(false), slate: new Buf(true, 0.22), plinth: new Buf(true) }));
+    if (!t) tiles.set(k, (t = { walls: { campus: new Buf(true), campusArch: new Buf(true), stone: new Buf(true), bush: new Buf(true), meadows: new Buf(true), gothic: new Buf(true), commons: new Buf(true), house: new Buf(true), other: new Buf(true) }, roof: new Buf(false), slate: new Buf(false), plinth: new Buf(true) }));
     return t;
   };
   const stats = { skeleton: 0, flat: 0, fail: 0 };
@@ -768,7 +775,7 @@ export function buildBuildingMeshes(world, root, { displayName, STONE }) {
 
     const campus = b.k === 'campus' || (b.n && world.inCampus(cx, cz) && b.k !== 'house') || (world.inCampus(cx, cz) && b.k === 'other' && area > 600);
     const style = /^(Armstrong|Kathy Crow|Crum|Loyd|Ware) Commons$/.test(b.n || '') ? 'commons' : b.n === 'George W. Bush Presidential Center' ? 'bush' : b.n === 'Meadows Museum' ? 'meadows' : b.n === 'Highland Park United Methodist Church' ? 'gothic' : STONE[b.n] ? 'stone' : campus ? 'campus' : b.k === 'house' ? 'house' : 'other';
-    const { bay, floor } = STYLE[style];
+    const bay = b.bay ?? STYLE[style].bay, floor = b.storey ?? STYLE[style].floor, plain = b.bay || b.n === 'Dallas Hall' ? 0.25 : 0; // plain: brick corners, no stone quoins
     let tint;
     if (style === 'campus') { const v = 0.92 + R() * 0.12; tint = new THREE.Color(v, v * (0.97 + R() * 0.05), v * (0.97 + R() * 0.05)); }
     else if (style === 'stone' || style === 'bush' || style === 'meadows' || style === 'gothic' || style === 'commons') tint = C('#ffffff');
@@ -786,45 +793,38 @@ export function buildBuildingMeshes(world, root, { displayName, STONE }) {
     const base = F; // limestone plinth below the first floor
     const corniceH = georgian ? 0.9 : 0;
     const wallTop = h - corniceH;
-    const plinthC = georgian ? C('#f4efe4') : tint.clone().multiplyScalar(0.86);
+    const plinthC = georgian ? C('#dcd3c0') : tint.clone().multiplyScalar(0.86);
     // a share of the larger halls (and Hughes-Trigg) carry round-arched ground-floor windows
     let nh = 0; for (const ch of b.n || '') nh = (nh * 31 + ch.charCodeAt(0)) >>> 0;
-    const arcade = style === 'campus' && (b.n === 'Hughes-Trigg Student Center' || (b.n && area > 900 && nh % 10 < 4 && !/Parking|Garage|Coliseum|Service|Dallas Hall/.test(b.n)));
+    const arcade = style === 'campus' && (b.n === 'Hughes-Trigg Student Center' || b.n === 'Dallas Hall' || (b.n && area > 900 && nh % 10 < 4 && !/Parking|Garage|Coliseum|Service|Dallas Hall/.test(b.n)));
     const W = T.walls[arcade ? 'campusArch' : style];
     let u = 0;
     for (let i = 0; i < pts.length; i++) {
       const [ax, az] = pts[i], [bx, bz] = pts[(i + 1) % pts.length];
       const L = Math.hypot(bx - ax, bz - az);
       if (L < 0.05) continue;
-      const su = bay * 4, sv = floor * 4;
-      const ua = u / su, ub = (u + L) / su, va = 0, vb = (wallTop - F) / sv; // floors counted from the first floor
-      W.quad([ax, base, az], [bx, base, bz], [bx, wallTop, bz], [ax, wallTop, az], tint, [ua, va, ub, va, ub, vb, ua, vb]);
+      if (mats[style].map) {
+        const su = bay * 4, sv = floor * 4;
+        const ua = u / su, ub = (u + L) / su, va = 0, vb = (wallTop - F) / sv; // floors counted from the first floor
+        W.quad([ax, base, az], [bx, base, bz], [bx, wallTop, bz], [ax, wallTop, az], tint, [ua, va, ub, va, ub, vb, ua, vb]);
+      } else { // whole bays fitted to this wall, clear of the corner stones; whole storeys fitted to its height
+        const H = wallTop - F, clear = L < 3 ? 0 : 1;
+        const yt = georgian ? h - 0.3 : wallTop; // the frieze and dentils are part of the panel
+        W.wallQuad([ax, base, az], [bx, base, bz], [bx, yt, bz], [ax, yt, az], tint, L, 0, yt - F,
+          [L, H, L < 1.7 ? 0 : Math.max(clear, Math.round((L - (georgian ? 0.8 : 0)) / bay)) + plain, Math.max(1, Math.round(H / floor))]);
+      }
       const pa = u / 2.4, pb = (u + L) / 2.4;
       T.plinth.quad([ax, bottom, az], [bx, bottom, bz], [bx, base, bz], [ax, base, az], plinthC, [pa, bottom / 1.2, pb, bottom / 1.2, pb, base / 1.2, pa, base / 1.2]);
       if (georgian) { // water-table moulding at the top of the plinth
         const mx = (-(bz - az) / L) * 0.12, mz = ((bx - ax) / L) * 0.12;
-        T.roof.quad([ax + mx, base - 0.25, az + mz], [bx + mx, base - 0.25, bz + mz], [bx + mx, base, bz + mz], [ax + mx, base, az + mz], C('#e6dfcf'));
-        T.roof.quad([ax + mx, base, az + mz], [bx + mx, base, bz + mz], [bx, base, bz], [ax, base, az], C('#e6dfcf'));
-      }
-      // Classic SMU Collegiate Georgian limestone corner quoins on prominent brick halls
-      if (style === 'campus' && L >= 4.5 && wallTop - base >= 4.5) {
-        const dx = (bx - ax) / L, dz = (bz - az) / L;
-        const ox = -dz * 0.09, oz = dx * 0.09; // proud of the brick face
-        const quoinC = C('#e8e1d2');
-        const qH = 0.56, stepY = 1.05;
-        for (let qy = base + 0.25; qy + qH < wallTop - 0.2; qy += stepY) {
-          const qW = Math.floor((qy - base) / stepY) % 2 === 0 ? 0.58 : 0.36;
-          // start corner quoin
-          T.roof.quad([ax + ox, qy, az + oz], [ax + dx * qW + ox, qy, az + dz * qW + oz], [ax + dx * qW + ox, qy + qH, az + dz * qW + oz], [ax + ox, qy + qH, az + oz], quoinC);
-          // end corner quoin
-          T.roof.quad([bx - dx * qW + ox, qy, bz - dz * qW + oz], [bx + ox, qy, bz + oz], [bx + ox, qy + qH, bz + oz], [bx - dx * qW + ox, qy + qH, bz - dz * qW + oz], quoinC);
-        }
+        T.roof.quad([ax + mx, base - 0.25, az + mz], [bx + mx, base - 0.25, bz + mz], [bx + mx, base, bz + mz], [ax + mx, base, az + mz], C('#cfc5b0'));
+        T.roof.quad([ax + mx, base, az + mz], [bx + mx, base, bz + mz], [bx, base, bz], [ax, base, az], C('#cfc5b0'));
       }
       if (corniceH) {
         // frieze + projecting corona (white wood/stone cornice)
         const nx = (-(bz - az) / L) * 0.38, nz = ((bx - ax) / L) * 0.38;
         const CW = style === 'gothic' ? C('#e2d6ba') : WHITE; // Gothic: a plain stone corbel course, not a white Georgian cornice
-        T.roof.quad([ax, wallTop, az], [bx, wallTop, bz], [bx, h - 0.3, bz], [ax, h - 0.3, az], CW);
+        if (mats[style].map) T.roof.quad([ax, wallTop, az], [bx, wallTop, bz], [bx, h - 0.3, bz], [ax, h - 0.3, az], CW);
         T.roof.quad([ax, h - 0.3, az], [bx, h - 0.3, bz], [bx + nx, h - 0.3, bz + nz], [ax + nx, h - 0.3, az + nz], C('#dcd8ce'));
         T.roof.quad([ax + nx, h - 0.3, az + nz], [bx + nx, h - 0.3, bz + nz], [bx + nx, h, bz + nz], [ax + nx, h, az + nz], CW);
         T.roof.quad([ax + nx, h, az + nz], [bx + nx, h, bz + nz], [bx, h, bz], [ax, h, az], CW);
@@ -848,8 +848,8 @@ export function buildBuildingMeshes(world, root, { displayName, STONE }) {
       slate.multiplyScalar(0.88);
       // 2014 Residential Commons: Evergreen "royal purple" slate with copper dormer roofs
       const resCommons = /^(Armstrong|Kathy Crow|Crum|Loyd|Ware) Commons$/.test(b.n || '');
-      if (resCommons) slate = C('#4e4656');
-      done = skeletonRoof(T.slate, T.roof, roofs[bi], h, pitch, maxRise, slate, ((georgian && h >= 9) || resCommons) && b.n !== 'Dallas Hall', resCommons ? C('#7fae98') : slate);
+      if (resCommons) slate = C('#4a4846');
+      done = roofs[bi] && skeletonRoof(T.slate, T.roof, roofs[bi], h, pitch, maxRise, slate, ((georgian && h >= 9) || resCommons) && b.n !== 'Dallas Hall', resCommons ? C('#7fae98') : slate);
       if (done) {
         stats.skeleton++;
         ridgeH = h + maxRise * 0.72;
@@ -861,9 +861,18 @@ export function buildBuildingMeshes(world, root, { displayName, STONE }) {
         }
       } else stats.fail++;
     }
+    if (!done && b.gable && pts.length === 4) { // a plain gabled hall: brick gables over the two longest walls, slate between
+      const len = pts.map(([x, z], i) => Math.hypot(pts[(i + 1) % 4][0] - x, pts[(i + 1) % 4][1] - z)), k0 = len[0] + len[2] > len[1] + len[3] ? 0 : 1, top = b.lt, P = (i) => pts[(k0 + i) % 4], mid = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+      const g0 = mid(P(0), P(1)), g1 = mid(P(2), P(3)), v = ([x, z], y) => [x, y, z], slate = roofC.clone().multiplyScalar(0.88), run = Math.hypot(len[k0] / 2, top - h), dp = len[k0 + 1];
+      T.slate.quad(v(P(1), h), v(P(2), h), v(g1, top), v(g0, top), slate, [0, 0, dp, 0, dp, run, 0, run]); T.slate.quad(v(P(3), h), v(P(0), h), v(g0, top), v(g1, top), slate, [0, 0, dp, 0, dp, run, 0, run]);
+      for (const [p, q, g] of [[P(0), P(1), g0], [P(2), P(3), g1]]) { const L = len[k0], n = [-(q[1] - p[1]) / L, (q[0] - p[0]) / L], o = (c, y, d) => [c[0] + n[0] * d, y, c[1] + n[1] * d];
+        W.wallQuad(v(p, h), v(q, h), v(g, top), v(g, top), tint, L, 0, top - h, [L, top - h, 0.25, 1]);
+        for (const [s, e] of [[p, g], [g, q]]) { const ys = s === g ? top : h, ye = e === g ? top : h; T.roof.quad(o(s, ys - 0.5, 0.25), o(e, ye - 0.5, 0.25), o(e, ye + 0.15, 0.25), o(s, ys + 0.15, 0.25), WHITE); T.roof.quad(o(s, ys + 0.15, 0.25), o(e, ye + 0.15, 0.25), o(e, ye + 0.15, -0.3), o(s, ys + 0.15, -0.3), WHITE); } } // raking cornice
+      ridgeH = top; done = true;
+    }
     if (!done && /^(Armstrong|Kathy Crow|Crum|Loyd|Ware) Commons$/.test(b.n || '')) {
       // the photo sees their flat membrane tops; the halls are really slate mansards ringed with copper dormers
-      mansard(T.slate, T.roof, pts, h, 3.4, 3.0, C('#4e4656'), C('#7fae98'), roofC);
+      mansard(T.slate, T.roof, pts, h, 3.4, 3.0, C('#4a4846'), C('#7fae98'), roofC);
       ridgeH = h + 3.4;
       done = true;
       stats.skeleton++;
@@ -910,73 +919,50 @@ function detailNoise() {
   return t;
 }
 
-/** Tileable close-up turf (one tile = 2 m): thousands of short blades, used to sharpen lawns at eye level. */
-function grassDetail() {
-  const S = 512, c = document.createElement('canvas'); c.width = c.height = S;
-  const g = c.getContext('2d'), R = rnd(2024);
-  g.fillStyle = 'rgb(118,128,104)'; g.fillRect(0, 0, S, S);
-  // soil/thatch flecks under the blades
-  for (let i = 0; i < 2500; i++) {
-    const v = 70 + R() * 50;
-    g.fillStyle = `rgba(${v + 20 | 0},${v + 12 | 0},${v - 10 | 0},0.5)`;
-    g.fillRect(R() * S, R() * S, 2, 2);
-  }
-  g.lineCap = 'round';
-  for (let i = 0; i < 26000; i++) {
-    const x = R() * S, y = R() * S, a = R() * Math.PI * 2, len = 3 + R() * 9;
-    const v = R();
-    const L = 95 + v * 120, hue = (R() - 0.5) * 22;
-    g.strokeStyle = `rgba(${(L * 0.78 + hue) | 0},${L | 0},${(L * 0.6 - hue) | 0},${0.55 + R() * 0.45})`;
-    g.lineWidth = 0.8 + R() * 1.3;
-    for (const ox of [0, x + len > S ? -S : 0]) for (const oy of [0, y + len > S ? -S : 0]) {
-      g.beginPath(); g.moveTo(x + ox, y + oy); g.lineTo(x + ox + Math.cos(a) * len, y + oy + Math.sin(a) * len); g.stroke();
-    }
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.anisotropy = 8;
-  return t; // linear: used as a luminance/hue modulator around ~0.5
-}
-
 export function buildAerialGround(root, manifest, onTile, lawn) {
-  const noise = detailNoise(), grass = grassDetail();
+  const noise = detailNoise();
   const loader = new THREE.TextureLoader();
   const patch = (m) => {
     m.onBeforeCompile = (sh) => {
       sh.uniforms.uNoise = { value: noise };
-      sh.uniforms.uGrass = { value: grass };
+      sh.uniforms.uGrass = { value: scan('turfD') }; sh.uniforms.uGrassN = { value: scan('turfN') }; sh.uniforms.uConc = { value: scan('concreteD') }; sh.uniforms.uAsph = { value: scan('asphaltD') };
       sh.uniforms.uLawn = { value: lawn?.tex ?? null };
       sh.uniforms.uLawnRect = { value: lawn?.rect ?? new THREE.Vector4(0, 0, 0, 0) };
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vWXZ;')
         .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWXZ = (modelMatrix * vec4(transformed,1.0)).xz;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vWXZ; uniform sampler2D uNoise, uGrass, uLawn; uniform vec4 uLawnRect;')
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vWXZ; uniform sampler2D uNoise, uGrass, uGrassN, uConc, uAsph, uLawn; uniform vec4 uLawnRect; vec3 gN = vec3(0.);\n' + NOISE)
         .replace('#include <map_fragment>', `#include <map_fragment>
           vec3 c = diffuseColor.rgb;
           // lift the baked-in tree shadows so they don't read as mud at street level
           c = pow(c, vec3(0.82));
           float l = dot(c, vec3(0.3, 0.59, 0.11));
-          float green = smoothstep(0.005, 0.05, c.g - max(c.r, c.b) * 0.96);
+          vec3 cS = pow(texture2D(map, vMapUv, 3.2).rgb * diffuse, vec3(0.82)); float lS = dot(cS, vec3(0.3, 0.59, 0.11)), lW = dot(pow(texture2D(map, vMapUv, 5.6).rgb * diffuse, vec3(0.82)), vec3(0.3, 0.59, 0.11)); // softened photo: smooth outlines for unmapped paving
+          float green = smoothstep(0.018, 0.034, c.g - max(c.r, c.b) * 0.96 + (vnoise(vWXZ * 7.0) - 0.5) * 0.02);
           // mapped lawns are mown turf whatever the photo shows (dry patches, baked shadows, blur): only bright
           // unmapped paving inside them survives
-          vec2 lawnRG = texture2D(uLawn, (vWXZ - uLawnRect.xy) * uLawnRect.zw).rg;
+          vec3 lawnRG = texture2D(uLawn, (vWXZ - uLawnRect.xy) * uLawnRect.zw).rgb;
           float lawnRaw = lawnRG.r;
-          float lawnM = smoothstep(0.7, 0.9, lawnRaw);                       // mapped lawn
+          float eN = (vnoise(vWXZ * 9.0) - 0.5) * 0.10 + (vnoise(vWXZ * 31.0) - 0.5) * 0.06; float lawnM = smoothstep(0.765, 0.835, lawnRaw + eN);                       // mapped lawn
           float campusU = smoothstep(0.3, 0.45, lawnRaw) * (1.0 - lawnM);    // campus ground nobody mapped
-          green = max(green, lawnM * (1.0 - smoothstep(0.5, 0.66, l)));
-          green = max(green, campusU * (1.0 - smoothstep(0.17, 0.27, l)));   // deep baked shadows there are shaded turf
-          float fine = texture2D(uNoise, vWXZ * 1.7).r, mid = texture2D(uNoise, vWXZ * 0.31).r, broad = texture2D(uNoise, vWXZ * 0.045).r;
-          // lawns: richer, manicured Texas Bermuda turf with subtle mowing stripes; everything else: subtle grain
-          float stripe = 0.96 + 0.04 * sin(vWXZ.x * 0.72);
-          // blade-level detail at two scales, faded out with distance (the mip average is ~neutral anyway)
-          vec3 gA = texture2D(uGrass, vWXZ * 0.5).rgb, gB = texture2D(uGrass, vWXZ * 0.137 + 0.31).rgb;
-          vec3 blades = (gA * 0.6 + gB * 0.4) / vec3(0.40, 0.46, 0.33);
-          float near = 1.0 - smoothstep(25.0, 140.0, length(vWXZ - cameraPosition.xz));
-          // flatten the photo's baked tree shadows on lawns; real-time shadows replace them
-          float lawnL = mix(mix(0.82 + 0.56 * l, 0.9 + 0.3 * l, 0.6), 0.97 + 0.1 * l, lawnM * 0.85);
-          vec3 turf = mix(vec3(0.15, 0.33, 0.07), vec3(0.25, 0.44, 0.11), broad) * (0.86 + 0.24 * fine) * lawnL * stripe;
-          turf *= mix(vec3(1.0), blades, 0.75 * near);
-          c = mix(mix(vec3(l), c, 1.24), turf, green * mix(0.8, 0.97, lawnM));
+          // two rotated layers of scanned bermuda, swapped by noise so no tile shows
+          vec2 gq = mat2(0.809, 0.588, -0.588, 0.809) * vWXZ; float gw = smoothstep(0.35, 0.65, vnoise(vWXZ * 0.37));
+          vec3 gt = mix(texture2D(uGrass, vWXZ / 1.6).rgb, texture2D(uGrass, gq / 2.1 + 0.31).rgb, gw);
+          float gl = dot(gt, vec3(0.33)) / 0.073;
+          green = max(green, lawnM); // the photo's walks are a metre off the mapped ones, so mapped lawn is all lawn
+          green = max(green, max(lawnM + campusU, smoothstep(0.004, 0.02, max(lawnRG.b, lawnRG.g)))); // nobody mapped a surface here, so it is planted: photo-derived paving only ever read as stains
+          float broad = fbm2(vWXZ * 0.047), mid = texture2D(uNoise, vWXZ * 0.31).r, fine = texture2D(uNoise, vWXZ * 1.7).r;
+          float gd = length(vWXZ - cameraPosition.xz);
+          float dry = smoothstep(0.52, 0.80, fbm2(vWXZ * 0.16 + 11.0));
+          vec3 turf = gt * vec3(0.93, 0.97, 0.80) * mix(vec3(0.80, 0.90, 0.82), vec3(1.16, 1.10, 1.04), broad) * mix(vec3(1.0), vec3(1.30, 1.06, 0.95), dry * 0.55);
+          turf *= 0.965 + 0.07 * smoothstep(-0.25, 0.25, sin(vWXZ.x * 1.75 + vWXZ.y * 0.02)) * (1.0 - smoothstep(60.0, 220.0, gd)); // mower passes
+          turf *= mix(0.86 + 0.30 * l, 1.0, lawnM);
+          // unmapped campus paving: the photo's tone over a real surface
+          vec3 cc = texture2D(uConc, vWXZ / 3.0).rgb; float cl = dot(cc, vec3(0.33)) / 0.30;
+          vec3 pave = vec3(0.50, 0.44, 0.355) * mix(1.0, cl, 0.8) * clamp(0.45 + l * 1.15, 0.5, 1.15) * (0.88 + 0.24 * fbm2(vWXZ * 0.6));
+          c = mix(c, pave, campusU);
+          c = mix(mix(vec3(l), c, 1.04), turf, green * mix(0.92, 1.0, lawnM));
           c *= mix(0.9 + 0.12 * mid, 1.0, green);
+          vec3 gnA = texture2D(uGrassN, vWXZ / 1.6).rgb * 2.0 - 1.0; gN = vec3(gnA.x, 0.0, -gnA.y) * green * (1.0 - smoothstep(8.0, 60.0, gd)) * 0.7;
           // red brick-paver plazas: running bond with cast-stone bands every 6 m and a limestone kerb at the edge
           float plaza = lawnRG.g;
           if (plaza > 0.02) {
@@ -986,26 +972,38 @@ export function buildAerialGround(root, manifest, onTile, lawn) {
             bp.x += mod(row, 2.0) * 0.5;
             vec2 cell = floor(bp), f = fract(bp), fw = max(fwidth(bp), vec2(1e-4));
             float hsh = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
-            vec3 brick = hsh < 0.45 ? vec3(0.27, 0.052, 0.028) : hsh < 0.75 ? vec3(0.36, 0.08, 0.042) : hsh < 0.9 ? vec3(0.17, 0.032, 0.02) : vec3(0.44, 0.12, 0.06);
-            brick *= 0.88 + 0.24 * fine;
+            vec3 brick = hsh < 0.45 ? vec3(0.205, 0.078, 0.050) : hsh < 0.75 ? vec3(0.255, 0.105, 0.068) : hsh < 0.9 ? vec3(0.150, 0.062, 0.046) : vec3(0.300, 0.140, 0.092);
+            brick *= (0.88 + 0.24 * fine) * mix(1.0, cl, 0.7) * (0.80 + 0.40 * fbm2(vWXZ * 0.33));
             vec2 edge = min(f, 1.0 - f) / fw;
             float joint = 1.0 - smoothstep(0.6, 1.6, min(edge.x * 0.55, edge.y));
             vec3 sand = vec3(0.36, 0.31, 0.24);
             joint *= 1.0 - smoothstep(0.12, 0.35, max(fw.x, fw.y)); // joints thinner than a pixel: let the brick colour win
             vec3 pav = mix(brick, sand, joint * 0.85);
             // distant: the pattern averages out to an even warm red
-            pav = mix(pav, vec3(0.29, 0.068, 0.038), smoothstep(45.0, 160.0, dist));
+            pav = mix(pav, vec3(0.222, 0.090, 0.060) * (0.80 + 0.40 * fbm2(vWXZ * 0.33)), smoothstep(45.0, 160.0, dist));
             vec2 band = abs(fract(vWXZ / 6.0 + 0.5) - 0.5) * 6.0;
             float bandM = 1.0 - smoothstep(0.17, 0.17 + fwidth(vWXZ.x) * 1.5, min(band.x, band.y));
-            vec3 stone = vec3(0.62, 0.56, 0.43) * (0.92 + 0.12 * fine);
+            vec3 stone = vec3(0.52, 0.46, 0.365) * (0.92 + 0.12 * fine) * mix(1.0, cl, 0.6);
             pav = mix(pav, stone, bandM);
             float kerb = 1.0 - smoothstep(0.52, 0.62, plaza);
             pav = mix(pav, stone * 1.08, kerb);
             // keep the photo's light (tree / building shade) but softened; real shadows fall on top
             pav *= mix(1.0, clamp(l / 0.5, 0.6, 1.1), 0.55);
-            c = mix(c, pav, smoothstep(0.02, 0.22, plaza));
+            float pf = max(fwidth(plaza), 0.01); c = mix(c, pav, smoothstep(0.22 - pf, 0.22 + pf, plaza));
           }
-          diffuseColor.rgb = c;`);
+          // asphalt lots with a poured concrete kerb
+          float lot = lawnRG.b;
+          if (lot > 0.02) {
+            vec3 as = mix(texture2D(uAsph, vWXZ / 2.6).rgb, texture2D(uAsph, gq / 3.3 + 0.17).rgb, gw); float al = dot(as, vec3(0.33));
+            vec3 ap = vec3(0.066, 0.065, 0.064) * mix(1.0, al / 0.13, 0.7) * (0.82 + 0.36 * broad) * (0.92 + 0.16 * fine);
+            ap *= 1.0 - 0.22 * smoothstep(0.55, 0.95, vnoise(vWXZ * 0.9 + 5.0) * 0.6 + vnoise(vWXZ * 3.7) * 0.4) ; // oil and patching
+            vec3 kb = vec3(0.40, 0.375, 0.33) * mix(1.0, cl, 0.6);
+            ap = mix(kb, ap, smoothstep(0.66, 0.70, lot));
+            float lf = max(fwidth(lot), 0.004); float lm = smoothstep(0.49 - lf, 0.49 + lf, lot); ap *= 1.0 - 0.45 * smoothstep(0.545, 0.50, lot); c = mix(c, ap, lm); gN *= 1.0 - lm;
+          }
+          diffuseColor.rgb = c;`)
+        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular *= .15; reflectedLight.indirectSpecular *= .3;')
+        .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + (viewMatrix * vec4(gN, 0.0)).xyz);');
     };
   };
   for (const t of manifest.tiles) {
@@ -1041,7 +1039,7 @@ export function buildAerialGround(root, manifest, onTile, lawn) {
     fp.setY(i, lo - 2);
   }
   fg.computeVertexNormals();
-  const far = new THREE.Mesh(fg, new THREE.MeshStandardMaterial({ color: '#6f7a5c', roughness: 1 }));
+  const far = new THREE.Mesh(fg, new THREE.MeshStandardMaterial({ color: '#737670', roughness: 1 }));
   far.receiveShadow = true;
   root.add(far);
 }

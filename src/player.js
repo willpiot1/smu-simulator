@@ -519,21 +519,18 @@ export class Player {
       const sc = this.currentScooterMesh();
       sc.position.copy(this.pos);
       sc.rotation.set(0, this.yaw, -this.steerLean * 0.22);
-      for (const w of sc.userData.wheels) w.rotation.x += (this.speed * dt) / 0.14;
-      this.model.position.y += 0.2;
-      this.model.position.addScaledVector(new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw)), -0.05);
+      for (const w of sc.userData.wheels) w.rotation.x += (this.speed * dt) / 0.118;
     } else if (this.vehicle === 'bike') {
       this.model.userData.pose = 'bike';
       this.bike.position.copy(this.pos);
       this.bike.rotation.set(0, this.yaw, 0);
-      for (const w of this.bike.userData.wheels) w.rotation.x += (this.speed * dt) / 0.34;
-      this.model.position.y += 0.1;
-      this.model.position.addScaledVector(new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw)), -0.18);
+      for (const w of this.bike.userData.wheels) w.rotation.x += (this.speed * dt) / 0.352;
     } else {
       this.model.userData.pose = 'walk';
     }
 
     animatePerson(this.model, this.speed, dt, !this.grounded);
+    if (this.vehicle === 'bike') this.bike.userData.pedal(this.model.userData.phase);
     this.web.updateVisuals(this.pos, this.yaw, camera);
 
     // auto-follow camera when moving and not dragging

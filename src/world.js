@@ -2,6 +2,10 @@ import * as THREE from 'three';
 import { buildBuildingMeshes, buildAerialGround, buildEntrances, buildStepWays } from './buildings.js';
 import { terrainHeight, terrainUnder, flattenTerrain } from './terrain.js';
 import { flattenWashburne } from './washburne.js';
+import { pavingMaterial, surfaceMaterial } from './pbr.js';
+import { waterMaterial } from './water.js';
+import { loadPeople } from './people.js';
+import { loadHorses } from './horse.js';
 import imagery from './data/imagery.json';
 
 // ---------- small geometry helpers ----------
@@ -350,6 +354,10 @@ export class World {
       g.lineWidth = r.w + 1;
       g.beginPath(); p.forEach(([x, z], i) => (i ? g.lineTo(x - x0, z - z0) : g.moveTo(x - x0, z - z0))); g.stroke();
     }
+    // B: striped asphalt lots
+    g.globalCompositeOperation = 'lighter'; g.fillStyle = '#0000ff';
+    for (const a of this.data.areas) if (a.t === 'parking') poly(toPts(a.p));
+    g.globalCompositeOperation = 'source-over';
     this.lawnData = { px: g.getImageData(0, 0, w, h).data, x0, z0, w, h };
     const tex = new THREE.CanvasTexture(c);
     tex.flipY = false;
@@ -363,6 +371,7 @@ export class World {
       const pts = toPts(a.p);
       if (a.t === 'stadium') { this.stadiumArea = { pts, name: a.n }; continue; }
       if (groups[a.t]) groups[a.t].push(pts);
+      if (a.t === 'water') pts.swim = a.s === 'swimming' || /Aquatic/.test(a.n || '');
       if (a.n && a.t !== 'water') {
         let minx = Infinity, maxx = -Infinity, minz = Infinity, maxz = -Infinity;
         for (const [x, z] of pts) { minx = Math.min(minx, x); maxx = Math.max(maxx, x); minz = Math.min(minz, z); maxz = Math.max(maxz, z); }
@@ -374,11 +383,28 @@ export class World {
 
   buildWater() {
     if (!this.waterPolys?.length) return;
-    // pools sit level, just above the highest ground around them
-    const geo = this.flatPolyGeo(this.waterPolys, 0, C('#3d8fc4'), null, (pts) => terrainUnder(pts).max + 0.12);
-    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: '#3f86b0', roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.9 }));
-    mesh.receiveShadow = true;
-    this.root.add(mesh);
+    // pools sit level behind a stone coping, just above the highest ground around them
+    const area = (p) => Math.abs(p.reduce((t, q, i) => { const o = p[(i + p.length - 1) % p.length]; return t + q[0] * o[1] - o[0] * q[1]; }, 0)) / 2;
+    const level = (p) => terrainUnder(p).max + 0.12;
+    const swim = this.waterPolys.filter((p) => p.swim), other = this.waterPolys.filter((p) => !p.swim);
+    for (const [set, opt] of [[swim, { swim: true, deep: 1.3 }], [other, { deep: 0.6 }]]) {
+      if (!set.length) continue;
+      const mesh = new THREE.Mesh(this.flatPolyGeo(set, 0, C('#ffffff'), null, level), waterMaterial(opt)); mesh.receiveShadow = true; this.root.add(mesh);
+    }
+    const pos = [], tri = (a, b, c) => pos.push(...a, ...b, ...c), quad = (a, b, c, d) => { tri(a, b, c); tri(a, c, d); };
+    for (const raw of this.waterPolys) {
+      if (area(raw) > 1500) continue;
+      const p = raw.filter((q, i) => { const o = raw[(i + 1) % raw.length]; return Math.hypot(q[0] - o[0], q[1] - o[1]) > 0.05; }), n = p.length;
+      const sgn = p.reduce((t, q, i) => { const o = p[(i + 1) % n]; return t + q[0] * o[1] - o[0] * q[1]; }, 0) > 0 ? 1 : -1, y = level(raw), lo = terrainUnder(raw).min - 0.2, w = 0.40;
+      const off = p.map((q, i) => { // mitred outward offset
+        const a = p[(i + n - 1) % n], b = p[(i + 1) % n], n1 = [(q[1] - a[1]) * sgn, -(q[0] - a[0]) * sgn], n2 = [(b[1] - q[1]) * sgn, -(b[0] - q[0]) * sgn], l1 = Math.hypot(...n1), l2 = Math.hypot(...n2);
+        const m = [n1[0] / l1 + n2[0] / l2, n1[1] / l1 + n2[1] / l2], k = w / Math.max(0.35, (m[0] * n1[0] + m[1] * n1[1]) / l1); return [q[0] + m[0] * k, q[1] + m[1] * k];
+      });
+      const T = y + 0.10, I = p.map((q) => [q[0], T, q[1]]), O = off.map((q) => [q[0], T, q[1]]), IB = p.map((q) => [q[0], y - 0.05, q[1]]), OB = off.map((q) => [q[0], lo, q[1]]);
+      for (let i = 0; i < n; i++) { const j = (i + 1) % n, f = sgn > 0; if (f) { quad(I[i], O[i], O[j], I[j]); quad(IB[i], I[i], I[j], IB[j]); quad(O[i], OB[i], OB[j], O[j]); } else { quad(I[j], O[j], O[i], I[i]); quad(IB[j], I[j], I[i], IB[i]); quad(O[j], OB[j], OB[i], O[i]); } }
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+    const cope = new THREE.Mesh(g, surfaceMaterial('stone', { color: '#cfc4ab', scale: 0.5, side: THREE.DoubleSide })); cope.castShadow = cope.receiveShadow = true; this.root.add(cope);
   }
 
   buildRoads() {
@@ -422,69 +448,6 @@ export class World {
       if (repeat) t.repeat.set(...repeat);
       return t;
     };
-    // Weathered asphalt: one tile = 8 m x 8 m (world-space UVs)
-    const asphaltTex = (() => {
-      const S = 512, c = document.createElement('canvas'); c.width = c.height = S;
-      const g = c.getContext('2d'), R = rng(551);
-      g.fillStyle = '#6c6d6f'; g.fillRect(0, 0, S, S);
-      // broad tonal blotches: oil drips, sealer, sun bleaching
-      for (let i = 0; i < 70; i++) {
-        const x = R() * S, y = R() * S, r = 20 + R() * 70, v = R();
-        const grd = g.createRadialGradient(x, y, 0, x, y, r);
-        const col = v < 0.5 ? 'rgba(40,40,44,0.16)' : 'rgba(150,150,148,0.13)';
-        grd.addColorStop(0, col); grd.addColorStop(1, 'rgba(0,0,0,0)');
-        g.fillStyle = grd;
-        for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) { g.save(); g.translate(ox, oy); g.fillRect(x - r, y - r, r * 2, r * 2); g.restore(); }
-      }
-      // aggregate
-      for (let i = 0; i < 26000; i++) {
-        const v = 70 + R() * 90;
-        g.fillStyle = `rgba(${v | 0},${v | 0},${(v + 3) | 0},${0.35 + R() * 0.5})`;
-        g.fillRect(R() * S, R() * S, 1 + R() * 1.6, 1 + R() * 1.6);
-      }
-      // hairline cracks with tar sealant
-      g.lineCap = 'round';
-      for (let i = 0; i < 4; i++) {
-        let x = R() * S, y = R() * S, a = R() * Math.PI * 2;
-        g.strokeStyle = `rgba(36,36,38,${0.22 + R() * 0.18})`; g.lineWidth = 0.8 + R() * 1.2;
-        g.beginPath(); g.moveTo(x, y);
-        for (let s = 0; s < 14; s++) { a += (R() - 0.5) * 0.9; x += Math.cos(a) * 9; y += Math.sin(a) * 9; g.lineTo(x, y); }
-        g.stroke();
-      }
-      return canvasTex(c);
-    })();
-    // Broom-finished concrete walk: u = across the path (0..1), v = along (one tile = 9 m, six 1.5 m slabs)
-    const concreteTex = (() => {
-      const W = 128, H = 768, c = document.createElement('canvas'); c.width = W; c.height = H;
-      const g = c.getContext('2d'), R = rng(881);
-      const slab = H / 6;
-      for (let s = 0; s < 6; s++) {
-        const v = 214 + (R() - 0.5) * 14;
-        g.fillStyle = `rgb(${v | 0},${(v - 6) | 0},${(v - 17) | 0})`;
-        g.fillRect(0, s * slab, W, slab);
-      }
-      for (let i = 0; i < 9000; i++) {
-        const v = 150 + R() * 90;
-        g.fillStyle = `rgba(${v | 0},${(v - 4) | 0},${(v - 10) | 0},${0.18 + R() * 0.25})`;
-        g.fillRect(R() * W, R() * H, 1, 1);
-      }
-      // broom lines across the walk
-      for (let y = 0; y < H; y += 2) { g.fillStyle = `rgba(0,0,0,${0.015 + R() * 0.03})`; g.fillRect(0, y, W, 1); }
-      // weathering + scattered dark spots (gum, leaf stains)
-      for (let i = 0; i < 40; i++) {
-        const x = R() * W, y = R() * H, r = 1 + R() * 2.5;
-        g.fillStyle = `rgba(70,64,56,${0.2 + R() * 0.3})`; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
-      }
-      // tooled edges and scored control joints
-      g.fillStyle = 'rgba(255,255,250,0.35)'; g.fillRect(0, 0, 4, H); g.fillRect(W - 4, 0, 4, H);
-      g.fillStyle = 'rgba(60,56,50,0.55)'; g.fillRect(0, 0, 1.5, H); g.fillRect(W - 1.5, 0, 1.5, H);
-      for (let s = 0; s < 6; s++) {
-        g.fillStyle = 'rgba(48,44,40,0.75)'; g.fillRect(0, s * slab, W, 2);
-        g.fillStyle = 'rgba(255,255,250,0.3)'; g.fillRect(0, s * slab + 2, W, 2);
-      }
-      return canvasTex(c);
-    })();
-
     // ---- ribbons with along-the-path UVs ----
     const ribbon = (filter, y, mat, worldUV, uvScale = 0.125, along = 9) => {
       const pos = [], uvs = [];
@@ -528,14 +491,10 @@ export class World {
       this.root.add(mesh);
       return mesh;
     };
-    const surf = (map, rough, off) => new THREE.MeshStandardMaterial({
-      color: '#ffffff', map, roughness: rough, side: THREE.DoubleSide,
-      polygonOffset: true, polygonOffsetFactor: off, polygonOffsetUnits: off,
-    });
-    const roadMat = surf(asphaltTex, 0.86, -1);
+    const roadMat = pavingMaterial('road', -1);
     ribbon((r) => r.t === 'road' && r.w >= 10, 0.11, roadMat, true);
     ribbon((r) => r.t === 'road' && r.w < 10, 0.12, roadMat, true);
-    ribbon((r) => r.t === 'foot' && !r.s, 0.16, surf(concreteTex, 0.9, -1.5), false);
+    ribbon((r) => r.t === 'foot' && !r.s, 0.16, pavingMaterial('walk', -1.5), false);
 
     // ---- curbs and paint ----
     const curbPos = [], curbCol = [], paint = [];
@@ -621,6 +580,12 @@ export class World {
     };
     colored(curbPos, curbCol, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide }));
     colored(paint.pos, paint.col, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
+  }
+
+  /** Is this spot on a carriageway or within pad metres of one? */
+  onRoad(x, z, pad = 0.8) {
+    this.streets ||= this.data.roads.filter((r) => r.t === 'road').map((r) => ({ p: toPts(r.p), d: r.w / 2 }));
+    return this.streets.some(({ p, d }) => { for (let i = 1; i < p.length; i++) { const [ax, az] = p[i - 1], [bx, bz] = p[i], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(ax + dx * t - x, az + dz * t - z) < d + pad) return true; } return false; });
   }
 
   /** Walkable graph from footways/pedestrian paths on campus, for NPCs. */
@@ -711,7 +676,7 @@ export class World {
 
 // The map is bundled into the JS so the game also works from a plain file:// double-click.
 export async function loadWorldData(onProgress) {
-  const { default: data } = await import('./data/world.json');
+  const [{ default: data }] = await Promise.all([import('./data/world.json'), loadPeople(), loadHorses()]);
   onProgress?.(1);
   return data;
 }
