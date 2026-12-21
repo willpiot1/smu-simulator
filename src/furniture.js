@@ -85,6 +85,12 @@ export function lampGeometry() {
   return [merge(iron), merge(glass)];
 }
 
+/** Plain outlines of the lamp post and bench for the distance. */
+export function lampFar() { return merge([new THREE.CylinderGeometry(0.066, 0.10, 3.4, 6, 1, true).translate(0, 2.1, 0), new THREE.CylinderGeometry(0.14, 0.22, 0.62, 7, 1, true).translate(0, 0.28, 0), new THREE.CylinderGeometry(0.15, 0.06, 0.24, 6, 1, true).translate(0, 3.93, 0), new THREE.CylinderGeometry(0.05, 0.26, 0.26, 8, 1, true).translate(0, 4.66, 0), new THREE.BoxGeometry(0.92, 0.028, 0.028).translate(0.16, 3.60, 0)]); }
+export function benchFar() {
+  return [merge([new THREE.BoxGeometry(1.78, 0.03, 0.46).translate(0, 0.44, 0), new THREE.BoxGeometry(1.78, 0.36, 0.03).rotateX(-0.26).translate(0, 0.74, -0.31)]), merge([-0.78, 0, 0.78].flatMap((x) => [new THREE.BoxGeometry(0.035, 0.46, 0.04).translate(x, 0.22, 0.2), new THREE.BoxGeometry(0.035, 0.92, 0.04).rotateX(-0.14).translate(x, 0.46, -0.31), new THREE.BoxGeometry(0.035, 0.035, 0.52).translate(x, x ? 0.66 : 0.41, -0.06)]))];
+}
+
 /** Banner cloth hung between two rods, bellied a little by the wind. uv kept. */
 export function bannerGeometry() {
   const g = new THREE.PlaneGeometry(0.50, 1.13, 8, 14), p = g.attributes.position;

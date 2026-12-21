@@ -10,7 +10,8 @@ import { fountain } from './water.js';
 import * as F from './furniture.js';
 import { bronzeHorse, makeHorse, poseHorse, freeze } from './horse.js';
 import { makePerson, disposePerson } from './people.js';
-import { hedgeRow, hedge, boxwoodBall, flowers, mulchMaterial, updatePlanting, hedgeMaterial } from './planting.js';
+import { NearInstances, hedgeRow, hedge, boxwoodBall, flowers, mulchMaterial, updatePlanting, hedgeMaterial } from './planting.js';
+import { bakeLamps, nightUniforms } from './nightlight.js';
 import { buildParking } from './parking.js';
 import { surfaceMaterial, wallMaterial } from './pbr.js';
 import { buildWashburne, washburneClearings } from './washburne.js';
@@ -2002,10 +2003,11 @@ export class Landmarks {
         acc = (acc + L) % 34;
       }
     }
+    bakeLamps(spots, terrainHeight);
     // SMU's standard campus lamp: verdigris-green post, banner arm, hexagonal frosted lantern with a finial
     const [poleGeo, headGeo] = F.lampGeometry();
     const ironMat = F.metal('#24382f', { rough: 0.5, metalness: 0.35 });
-    const poles = new THREE.InstancedMesh(poleGeo, ironMat, spots.length);
+    const poleItems = [];
     this.lampMat = new THREE.MeshStandardMaterial({ color: '#f4f2ea', roughness: 0.55, emissive: '#ffcf78', emissiveIntensity: 0 }); // frosted panels
     const heads = new THREE.InstancedMesh(headGeo, this.lampMat, spots.length);
     // SMU crimson & royal blue banners on every 2nd campus lamp post
@@ -2022,7 +2024,7 @@ export class Landmarks {
       const ly = terrainHeight(x, z);
       eu.set(0, ang, 0); q.setFromEuler(eu); pos.set(x, ly, z);
       m4.compose(pos, q, sc);
-      poles.setMatrixAt(i, m4); heads.setMatrixAt(i, m4);
+      poleItems.push({ m: m4.clone() }); heads.setMatrixAt(i, m4);
       w.addCircleCollider(x, z, 0.18, ly + 4.6);
     });
     const red = new THREE.Color(0, 0, 0), blue = new THREE.Color(1, 1, 1);
@@ -2033,9 +2035,9 @@ export class Landmarks {
       banners.setMatrixAt(i, m4);
       banners.setColorAt(i, i % 2 === 0 ? red : blue);
     });
-    poles.computeBoundingSphere(); heads.computeBoundingSphere(); banners.computeBoundingSphere();
-    poles.castShadow = true; banners.castShadow = true;
-    this.group.add(poles, heads, banners);
+    heads.computeBoundingSphere(); banners.computeBoundingSphere(); banners.castShadow = true;
+    this.group.add(heads, banners);
+    new NearInstances(this.group, poleGeo, ironMat, poleItems, { near: 38, far: F.lampFar(), shadow: true, limit: 520 });
   }
 
   /** Classic SMU wood-slat & black-iron campus benches along Main Quad & Bishop Blvd walks. */
@@ -2061,19 +2063,17 @@ export class Landmarks {
     }
     if (!spots.length) return;
     const [woodGeo, ironGeo] = F.benchGeometry();
-    const wood = new THREE.InstancedMesh(woodGeo, F.wood('#8a5836'), spots.length);
-    const iron = new THREE.InstancedMesh(ironGeo, F.metal('#1b1d20', { rough: 0.45, metalness: 0.5 }), spots.length);
+    const items = [], [woodFar, ironFar] = F.benchFar();
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), eu = new THREE.Euler(), sc = new THREE.Vector3(1, 1, 1), pos = new THREE.Vector3();
     spots.forEach(([x, z, ang], i) => {
       const y = terrainHeight(x, z);
       eu.set(0, ang + Math.PI / 2, 0); q.setFromEuler(eu); pos.set(x, y, z);
       m4.compose(pos, q, sc);
-      wood.setMatrixAt(i, m4); iron.setMatrixAt(i, m4);
+      items.push({ m: m4.clone() });
       w.addCircleCollider(x, z, 0.6, y + 0.9);
     });
-    wood.computeBoundingSphere(); iron.computeBoundingSphere();
-    wood.castShadow = wood.receiveShadow = true; iron.castShadow = true;
-    this.group.add(wood, iron);
+    new NearInstances(this.group, woodGeo, F.wood('#8a5836'), items, { near: 34, far: woodFar, shadow: true, limit: 240 });
+    new NearInstances(this.group, ironGeo, F.metal('#1b1d20', { rough: 0.45, metalness: 0.5 }), items, { near: 34, far: ironFar, shadow: true, limit: 240 });
   }
 
   zones() {
@@ -2117,6 +2117,7 @@ export class Landmarks {
     windTime.value = t;
     for (const f of this.anim) f(t);
     this.wb?.update(night);
+    nightUniforms.uLampK.value = Math.max(0, (night - 0.15) / 0.85);
     if (this.lampMat) {
       this.lampMat.color.set(night > 0.35 ? '#ffe4a8' : '#f3efe4');
       this.lampMat.emissiveIntensity = night * 2.2;

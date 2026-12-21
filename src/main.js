@@ -1,3 +1,6 @@
+import { mergeStill } from './batch.js';
+import { applyLamplight } from './nightlight.js';
+import { terrainHeight } from './terrain.js';
 import * as THREE from 'three';
 import { World, loadWorldData } from './world.js';
 import { Landmarks } from './landmarks.js';
@@ -98,6 +101,8 @@ async function boot() {
   const passport = new Passport(world, landmarks, ui);
   const places = new Places(world);
   const bigmap = new BigMap(world, places);
+  mergeStill(landmarks.group, (t) => landmarks.update(t, 0));
+  applyLamplight(scene, terrainHeight(-14, 34));
   start({ world, landmarks, grass, scooters, sky, npcs, player, input, games, gameDay, lights, passport, traffic, places, bigmap });
 }
 const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
@@ -332,7 +337,21 @@ function start(S) {
   // Embedded in a page and scrolled away: stop simulating and drawing until it is back in view.
   let onScreen = true;
   new IntersectionObserver((es) => { onScreen = es[es.length - 1].isIntersecting; }).observe(canvas);
+  // If the machine cannot hold a smooth frame rate, trade sharpness for speed: first resolution, then post effects.
+  const pace = { t: 0, n: 0, last: performance.now(), min: 1, warm: 0 };
+  const keepPace = () => {
+    const now = performance.now(), ms = now - pace.last; pace.last = now;
+    if (ms > 400 || document.hidden || mode === 'paused' || bigmap.open) { pace.t = pace.n = 0; return; } // tab switch or stall, not load
+    if ((pace.warm += ms) < 4000) return;
+    pace.t += ms; pace.n++;
+    if (pace.t < 2500) return;
+    const avg = pace.t / pace.n, pr = renderer.getPixelRatio(); pace.t = pace.n = 0;
+    if (avg < 24) return;
+    if (pr > pace.min + 0.01) { renderer.setPixelRatio(Math.max(pace.min, pr * (avg > 40 ? 0.65 : 0.8))); renderer.setSize(innerWidth, innerHeight); post.setSize(innerWidth, innerHeight); pace.warm = 2500; }
+    else if (post.quality === 'high' && avg > 30) { post.setQuality('medium'); pace.warm = 2500; }
+  };
   const loop = () => {
+    keepPace();
     if (!onScreen) { clock.getDelta(); requestAnimationFrame(loop); return; }
     const dt = Math.min(clock.getDelta(), 0.05);
     t += dt;

@@ -927,7 +927,7 @@ export function buildAerialGround(root, manifest, onTile, lawn) {
           // lift the baked-in tree shadows so they don't read as mud at street level
           c = pow(c, vec3(0.82));
           float l = dot(c, vec3(0.3, 0.59, 0.11));
-          vec3 cS = pow(texture2D(map, vMapUv, 3.2).rgb * diffuse, vec3(0.82)); float lS = dot(cS, vec3(0.3, 0.59, 0.11)); // softened photo: smooth outlines for unmapped paving
+          vec3 cS = pow(texture2D(map, vMapUv, 3.2).rgb * diffuse, vec3(0.82)); float lS = dot(cS, vec3(0.3, 0.59, 0.11)), lW = dot(pow(texture2D(map, vMapUv, 5.6).rgb * diffuse, vec3(0.82)), vec3(0.3, 0.59, 0.11)); // softened photo: smooth outlines for unmapped paving
           float green = smoothstep(0.018, 0.034, c.g - max(c.r, c.b) * 0.96 + (vnoise(vWXZ * 7.0) - 0.5) * 0.02);
           // mapped lawns are mown turf whatever the photo shows (dry patches, baked shadows, blur): only bright
           // unmapped paving inside them survives
@@ -940,7 +940,7 @@ export function buildAerialGround(root, manifest, onTile, lawn) {
           vec3 gt = mix(texture2D(uGrass, vWXZ / 1.6).rgb, texture2D(uGrass, gq / 2.1 + 0.31).rgb, gw);
           float gl = dot(gt, vec3(0.33)) / 0.073;
           green = max(green, lawnM); // the photo's walks are a metre off the mapped ones, so mapped lawn is all lawn
-          green = max(green, campusU * (1.0 - smoothstep(0.445, 0.465, lS + eN * 0.22)));
+          green = max(green, campusU * (1.0 - smoothstep(0.445, 0.465, lS + eN * 0.22) * smoothstep(0.50, 0.505, lW)));
           float broad = fbm2(vWXZ * 0.047), mid = texture2D(uNoise, vWXZ * 0.31).r, fine = texture2D(uNoise, vWXZ * 1.7).r;
           float gd = length(vWXZ - cameraPosition.xz);
           float dry = smoothstep(0.52, 0.80, fbm2(vWXZ * 0.16 + 11.0));

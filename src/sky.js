@@ -96,7 +96,11 @@ export class Sky {
               cc = mix(cc, vec3(dot(cc, vec3(0.33))) * 0.92, cloudy * 0.8);
               c = mix(c, cc, d * smoothstep(0.015, 0.16, rd.y) * 0.94);
             }
-            if (starAmt > 0.0 && y > 0.05) { vec3 q = floor(normalize(vDir) * 300.0); float st = step(0.997, h(q)); c += vec3(st) * starAmt * smoothstep(0.05, 0.3, y); }
+            if (starAmt > 0.0) { // faint city stars, steady and round, over the glow of Dallas on the horizon
+              vec3 sp = normalize(vDir) * 95.0, cl = floor(sp); float r0 = h(cl);
+              if (r0 > 0.955 && y > 0.04) { vec3 o = vec3(h(cl + 1.7), h(cl + 5.3), h(cl + 9.1)) * 0.6 + 0.2; float dd = length(sp - cl - o), w = max(0.035, fwidth(dd) * 0.75); c += mix(vec3(1.0, 0.86, 0.72), vec3(0.78, 0.88, 1.0), h(cl + 3.3)) * (0.05 + 0.55 * pow(h(cl + 7.7), 9.0)) * exp(-dd * dd / (w * w)) * starAmt * smoothstep(0.04, 0.35, y); }
+              c = mix(c, vec3(dot(c, vec3(0.3, 0.5, 0.2))) * vec3(0.92, 0.98, 1.12), 0.45 * starAmt); c += vec3(0.034, 0.024, 0.016) * exp(-max(y, 0.0) * 5.0) * starAmt;
+            }
             gl_FragColor = vec4(c, 1.0);
             #include <tonemapping_fragment>
             #include <colorspace_fragment>
@@ -255,6 +259,10 @@ export class Sky {
 
     const fogC = p.hor.clone();
     fogC.lerp(new THREE.Color('#9aa3ad').multiplyScalar(day + 0.15), this.cloudyAmt * 0.6);
+    { // same city glow the sky dome shows at the horizon
+      const n = this.uniforms.starAmt.value, l = fogC.r * 0.3 + fogC.g * 0.5 + fogC.b * 0.2, k = 0.45 * n;
+      fogC.setRGB(fogC.r + (l * 0.92 - fogC.r) * k + 0.034 * n, fogC.g + (l * 0.98 - fogC.g) * k + 0.024 * n, fogC.b + (l * 1.12 - fogC.b) * k + 0.016 * n);
+    }
     this.scene.fog.color.copy(fogC);
     this.scene.fog.near = w.kind === 'rain' ? 60 : 250;
     this.scene.fog.far = w.kind === 'rain' ? 900 : 2400;

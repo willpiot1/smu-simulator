@@ -122,13 +122,13 @@ function grow(S) {
       }
       I.push(b0, b0 + 1, b0 + 2, b0 + 1, b0 + 3, b0 + 2, b0 + 2, b0 + 3, b0 + 4, b0 + 3, b0 + 5, b0 + 4);
     }
-    if (My) for (let q = 0; q < 9; q++) { // panicles crowd the outside of each clump; blue < 0 marks a bloom card
+    if (My) for (let q = 0; q < 24; q++) { // panicles crowd the outside of each clump; blue < 0 marks a bloom card
       d.set(j(1), j(0.7) + 0.35, j(1)).addScaledVector(outward, 0.9).normalize(); if (d.y < -0.35) continue;
-      const at = c.c.clone().addScaledVector(d, c.k * (0.80 + R() * 0.32)), s = 0.50 + R() * 0.22, cell = R() < 0.5 ? 0 : 0.5, sky = THREE.MathUtils.clamp((at.y - (cy - ry)) / (2 * ry), 0, 1), ao = (0.55 + 0.45 * sky) * (0.85 + R() * 0.3);
+      const at = c.c.clone().addScaledVector(d, c.k * (0.62 + R() * 0.62)), s = 0.25 + R() * 0.15, cell = R() < 0.5 ? 0 : 0.5, sky = THREE.MathUtils.clamp((at.y - (cy - ry)) / (2 * ry), 0, 1), ao = (0.45 + 0.55 * sky) * (0.60 + R() * 0.6);
       up.copy(d).add(new V3(j(0.3), 0.45, j(0.3))).normalize();
       for (let w = 0; w < 2; w++) { // two crossed cards read as a solid cone from any side
         f.set(j(1), j(0.3), j(1)); if (w) f.copy(side); side.crossVectors(up, f).normalize(); const b0 = C.length / 3;
-        for (const [a, t] of [[-0.5, 0], [0.5, 0], [-0.5, 1], [0.5, 1]]) { const o = new V3().addScaledVector(side, a * s).addScaledVector(up, (t - 0.25) * s); C.push(at.x / r, at.y / h, at.z / r); O.push(o.x, o.y, o.z); n.copy(d).addScaledVector(side, a * 0.8).normalize(); N.push(n.x, n.y, n.z); U.push(cell + (a + 0.5) * 0.5, t); K.push(ao, ao, -1); }
+        for (const [a, t] of [[-0.5, 0], [0.5, 0], [-0.5, 1], [0.5, 1]]) { const o = new V3().addScaledVector(side, a * s).addScaledVector(up, (t - 0.25) * s); C.push(at.x / r, at.y / h, at.z / r); O.push(o.x, o.y, o.z); n.copy(d).addScaledVector(side, a * 1.6).addScaledVector(up, t * 0.8).normalize(); N.push(n.x, n.y, n.z); U.push(cell + (a + 0.5) * 0.5, t); K.push(ao, ao, -1); }
         I.push(b0, b0 + 1, b0 + 2, b0 + 1, b0 + 3, b0 + 2);
       }
     }

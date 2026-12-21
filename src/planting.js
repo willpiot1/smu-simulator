@@ -87,9 +87,8 @@ const nLeaf = (w, h, l, R, k) => { const out = []; for (let i = 0; i < k; i++) {
 
 /** Rows of hedge: items [{m: Matrix4, c: Color}], one per section of length l. */
 export function hedgeRow(group, items, w, h, l) {
-  const R = rng(77), m = new THREE.InstancedMesh(hedgeBlock(w, h, l), hedgeMaterial(), items.length);
-  items.forEach((t, i) => { m.setMatrixAt(i, t.m); if (t.c) m.setColorAt(i, t.c); });
-  m.castShadow = m.receiveShadow = true; m.computeBoundingSphere(); group.add(m);
+  const R = rng(77), far = new THREE.BoxGeometry(w - 0.05, h - 0.03, l).translate(0, (h - 0.03) / 2, 0);
+  const m = new NearInstances(group, hedgeBlock(w, h, l), hedgeMaterial(), items, { near: 42, far, shadow: true, limit: 380 });
   new NearInstances(group, sprigs(nLeaf(w, h, l, R, 46), 0.15, R), sprigMaterial(), items, { near: 34 });
   return m;
 }

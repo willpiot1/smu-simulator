@@ -61,6 +61,7 @@ export class Post {
     this.ao.setSize((w * pr) / 2, (h * pr) / 2);
   }
   render(night) {
+    const sh = this.renderer.shadowMap; sh.autoUpdate = false; sh.needsUpdate = true; // once a frame: the ambient-occlusion pass must not redraw it
     if (this.quality === 'low') { this.renderer.render(this.scene, this.camera); return; }
     this.bloom.strength = 0.22 + night * 0.3;
     this.bloom.threshold = night > 0.5 ? 0.55 : 0.92;
