@@ -129,6 +129,11 @@ function build(sx, eth, outfit, hair, hat, bag, phone) {
   else {
     for (const n of ['head', 'eyes', 'brow', 'lash']) add(`${sx}_${n}${eth}`);
     add(`${sx}_${outfit}`); add(`${sx}_${outfit}_skin`); add(`${sx}_shoes`);
+    if (outfit !== 'shorts') { // keep socks inside the trouser hem
+      const q = list[list.length - 1], pos = q.pos.slice(), J = pack.joints[sx];
+      for (let i = 0; i < pos.length; i += 3) { const y = pos[i + 1] / 16384, f = Math.min(1, Math.max(0, (y - 0.095) / 0.03)) * 0.42, a = pos[i] > 0 === J.footL[0] > 0 ? J.footL : J.footR; if (f) { pos[i] += (a[0] * 16384 - pos[i]) * f; pos[i + 2] += (a[2] * 16384 - pos[i + 2]) * f; } }
+      q.pos = pos;
+    }
     if (hat !== 'none') hatInfo = hatParts(hat, sx);
     if (hair !== 'buzz') {
       const h = P[hair];
@@ -191,27 +196,32 @@ vec3 suitCol(vec3 p, vec3 n, out float rgh){
   if (!head && !arm && p.z > .05) { vec2 e = vec2(ax, p.y - chest + .115); float b = length(e / vec2(.011, .021)); float legs = 1e3; for (int i = 0; i < 4; i++) { float k = float(i); vec2 a0 = vec2(.0, .004 - k * .005), a1 = vec2(.036 - abs(k - 1.5) * .004, .034 - k * .021), a2 = a1 + vec2(.004, (k < 2. ? .022 : -.024)); vec2 pa = e - a0, ba = a1 - a0; legs = min(legs, length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0., 1.))); pa = e - a1; ba = a2 - a1; legs = min(legs, length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0., 1.))); } if (b < 1. || legs < .0019) c = uTrim2; }
   return c; }`;
 
+/** 1 in winter: sleeves run to the wrist and shorts become long trousers. */
+export const coldWear = { value: 0 };
+
 function material(sx, eth, L) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0, side: THREE.DoubleSide });
   const C = (h, k = 1) => { const c = new THREE.Color(h), g = c.r * 0.21 + c.g * 0.72 + c.b * 0.07; return { value: c.lerp(new THREE.Color(g, g, g), 0.24).multiplyScalar(k) }; }, J = pack.joints[sx];
   const u = { tSkin: { value: tex(skinUrls[`./assets/people/skin_${sx}${eth}.webp`], true) }, tCloth: { value: tex(clothDUrl) }, tClothN: { value: tex(clothNUrl) }, tHair: { value: tex(hairUrl) },
     uSkinT: { value: new THREE.Vector3(...L.tint) }, uShirt: C(L.shirt, 0.80), uPants: C(L.pants, 0.95), uHair: C(L.hair), uPrint: C(L.print), uPrintOn: { value: L.printOn }, tPrint: { value: printTexture() }, uPB: { value: new THREE.Vector4(...L.printBox) }, uPT: { value: sx === 'f' ? 1 : 0 }, uHat: C(L.hatC || '#888'), uHat2: C(L.hat2 || '#444'), uDenim: { value: L.denim }, uTrim: C(L.trim || '#000'), uTrim2: C(L.trim2 || '#111'),
-    uJ: { value: new THREE.Vector4(J.handL[1], J.armL[1], J.head[1] - 0.035, J.shinL[1]) } };
+    uCold: coldWear, uArm: { value: new THREE.Vector2(...['armL', 'handR'].map((n) => pack.bones.indexOf(n))) }, uWear: { value: L.wear }, uJ: { value: new THREE.Vector4(J.handL[1], J.armL[1], J.head[1] - 0.035, J.shinL[1]) } };
   m.userData.u = u;
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aPart; varying vec2 vPU; varying vec3 vRest; varying float vPart; varying vec3 vRN;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPU = uv; vRest = position; vPart = aPart.x; vRN = normal;');
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aPart; varying vec2 vPU; varying vec3 vRest; varying float vPart, vCov; varying vec3 vRN; uniform float uCold, uWear; uniform vec4 uJ; uniform vec2 uArm;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPU = uv; vRest = position; vPart = aPart.x; vRN = normal; vCov = 0.;\n      if (uCold * uWear > .5 && aPart.x < .5 && position.y < uJ.y + .04) { // sleeve and trouser leg stand off the skin\n        bool arm = skinIndex.x > uArm.x - .5 && skinIndex.x < uArm.y + .5 || position.y > uJ.x + .16 && abs(position.x) > .115; float e = arm ? smoothstep(uJ.x - .012, uJ.x + .012, position.y) : step(position.y, uJ.x + .12) * step(1.5, uWear);\n        vCov = arm ? e : -e; float f = sin(position.y * 61. + position.z * 40.) * sin(position.y * 27. - position.x * 55.);\n        transformed += normal * e * (arm ? mix(.007, .015 + .0045 * f, smoothstep(uJ.x + .03, uJ.x + .09, position.y)) : .022 + .006 * f);\n      }');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-varying vec2 vPU; varying vec3 vRest; varying float vPart; varying vec3 vRN; uniform sampler2D tSkin, tCloth, tClothN, tHair; uniform vec3 uSkinT, uShirt, uPants, uHair, uPrint, uHat, uHat2, uTrim, uTrim2; uniform float uPrintOn, uDenim, uPT; uniform vec4 uPB; uniform sampler2D tPrint; uniform vec4 uJ; float pRough; vec2 pN; float pSkin = 0.; float pHair = 0.;
+varying vec2 vPU; varying vec3 vRest; varying float vPart, vCov; varying vec3 vRN; uniform sampler2D tSkin, tCloth, tClothN, tHair; uniform vec3 uSkinT, uShirt, uPants, uHair, uPrint, uHat, uHat2, uTrim, uTrim2; uniform float uPrintOn, uDenim, uPT; uniform vec4 uPB; uniform sampler2D tPrint; uniform vec4 uJ; float pRough; vec2 pN; float pSkin = 0.; float pHair = 0.;
 ${SUIT}`)
       .replace('#include <map_fragment>', `{
         float P = floor(vPart + .5); vec2 dx = dFdx(vPU), dy = dFdy(vPU); vec3 c; pN = vec2(0.);
         if (P < .5 || (P > 3.5 && P < 4.5)) { c = textureGrad(tSkin, vPU, dx, dy).rgb; if (P < .5) { c *= uSkinT; pSkin = 1.; pRough = .52; } else pRough = .12; }
-        else if (P < 3.5) { vec4 t = textureGrad(tCloth, vPU, dx, dy); float d = t.r * 2.; pN = (textureGrad(tClothN, vPU, dx, dy).xy * 2. - 1.) * (P < 1.5 ? .9 : P < 2.5 ? 1. : 0.);
+        if (P < .5 && abs(vCov) > .5) { bool arm = vCov > 0.; float cuff = arm ? 1. - smoothstep(uJ.x + .045, uJ.x + .049, vRest.y) : 0.; pSkin = 0.; pRough = .88;
+          c = (arm ? uShirt : uPants) * (.84 + .10 * sin(vRest.y * 61. + vRest.z * 40.) * sin(vRest.y * 27. - vRest.x * 55.)) * (1. - cuff * (.14 + .10 * sin(atan(vRest.z, abs(vRest.x) - .3) * 60.))); }
+        if (P > .5 && P < 3.5) { vec4 t = textureGrad(tCloth, vPU, dx, dy); float d = t.r * 2.; pN = (textureGrad(tClothN, vPU, dx, dy).xy * 2. - 1.) * (P < 1.5 ? .9 : P < 2.5 ? 1. : 0.);
           if (P < 1.5) { c = uShirt * mix(1., d, .8); if (uPrintOn > .5 && vRN.z > .15) { vec2 q = vec2(vRest.x, uPB.x - vRest.y) / uPB.yz + .5; if (all(greaterThan(q, vec2(0.))) && all(lessThan(q, vec2(1.)))) c = mix(c, uPrint * mix(1., d, .8), textureGrad(tPrint, q, vec2(dFdx(vRest.x), dFdx(-vRest.y)) / uPB.yz, vec2(dFdy(vRest.x), dFdy(-vRest.y)) / uPB.yz).r); } pRough = .88; }
           else if (P < 2.5) { c = uPants * mix(1., d, uDenim); c += (d - 1.) * uDenim * .045; pRough = .84; } else { c = vec3(t.r * t.r) * 1.05 + .015; pRough = .62; } }
-        else if (P < 6.5 || (P > 7.5 && P < 8.5)) { vec4 t = textureGrad(tHair, vPU, dx, dy); if (t.a < (P < 6.5 ? .30 : .42)) discard; float l = t.r; c = P > 5.5 && P < 6.5 ? vec3(.012) : uHair * (.30 + 1.05 * l * l); pRough = .46; pHair = 1.; }
+        else if (P < 4.5) {} else if (P < 6.5 || (P > 7.5 && P < 8.5)) { vec4 t = textureGrad(tHair, vPU, dx, dy); if (t.a < (P < 6.5 ? .30 : .42)) discard; float l = t.r; c = P > 5.5 && P < 6.5 ? vec3(.012) : uHair * (.30 + 1.05 * l * l); pRough = .46; pHair = 1.; }
         else if (P < 7.5) c = suitCol(vRest, vRN, pRough);
         else { c = mix(uHat, uHat2, vPU.x); c *= .96 + .04 * sin(vRest.y * 2400.) * sin(vRest.x * 2400.) * clamp(1. - length(fwidth(vRest)) * 500., 0., 1.); pRough = .86; }
         diffuseColor.rgb = max(c, 0.); }`)
@@ -223,7 +233,7 @@ ${SUIT}`)
         { float w = dot(normal, directionalLights[0].direction); reflectedLight.directDiffuse += pSkin * diffuseColor.rgb * directionalLights[0].color * vec3(.20, .055, .03) * smoothstep(-.35, .05, w) * (1. - smoothstep(.05, .45, w)) * .16; }
 #endif`);
   };
-  m.customProgramCacheKey = () => 'person1';
+  m.customProgramCacheKey = () => 'person2';
   mats.push(m);
   return m;
 }
@@ -244,9 +254,9 @@ export function makePerson(look) {
   const hair = sx === 'f' ? (look.hairStyle === 'bun' ? 'ponytail01' : r('h') < 0.62 ? 'long01' : 'bob02') : look.hairStyle === 'buzz' ? (eth === 2 ? 'buzz' : 'short04') : (r('h') < 0.55 ? 'short01' : 'short02');
   const hat = look.hat || 'none', bag = !hero && !!look.backpack;
   const printBox = sx === 'm' ? [1.295, 0.215, 0.1075, 0] : [1.160, 0.175, 0.0875, 0]; // height, width and depth of the chest print
-  const L = { tint, printBox, shirt: look.shirt, pants: look.pants, hair: look.hair, denim: look.pants === '#2b3a5c' ? 0.95 : 0.42,
+  const L = { wear: hero ? 0 : outfit === 'shorts' ? 2 : 1, tint, printBox, shirt: look.shirt, pants: look.pants, hair: look.hair, denim: look.pants === '#2b3a5c' ? 0.95 : 0.42,
     print: look.shirt === '#f4f4f0' || look.shirt === '#9aa1a8' ? '#c8102e' : '#f2f0ea', printOn: REDS.has(look.shirt) && r('p') < 0.62 ? 1 : 0,
-    hatC: hat === 'cowboy' ? '#bda27a' : hat === 'cap' ? (r('c') < 0.45 ? '#a01525' : r('c') < 0.7 ? '#27365f' : '#d8d2c4') : hat === 'beanie' ? '#2c3b66' : look.shirt === '#1d1f24' ? '#33477f' : '#23252b', hat2: hat === 'cowboy' ? '#4a3020' : hat === 'beanie' ? '#8f1a26' : '#15161a' };
+    hatC: hat === 'cowboy' ? '#bda27a' : hat === 'cap' ? (r('c') < 0.45 ? '#a01525' : r('c') < 0.7 ? '#27365f' : '#d8d2c4') : hat === 'beanie' ? ['#2c3b66', '#8f1a26', '#3c3f45', '#d5cdbd', '#2f4a38'][Math.floor(r('b') * 5)] : look.shirt === '#1d1f24' ? '#33477f' : '#23252b', hat2: hat === 'cowboy' ? '#4a3020' : hat === 'beanie' ? ['#8f1a26', '#e0d9ca', '#55585f', '#a5876a', '#24382c'][Math.floor(r('b') * 5)] : '#15161a' };
   if (suit === 'spidey') Object.assign(L, { shirt: '#b5101f', pants: '#17398c', trim: '#0b0a0d', trim2: '#08080a' });
   if (suit === 'stealth') Object.assign(L, { shirt: '#16181e', pants: '#23262e', trim: '#4a4f5c', trim2: '#e6e9ee' });
 

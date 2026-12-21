@@ -940,7 +940,7 @@ export function buildAerialGround(root, manifest, onTile, lawn) {
           vec3 gt = mix(texture2D(uGrass, vWXZ / 1.6).rgb, texture2D(uGrass, gq / 2.1 + 0.31).rgb, gw);
           float gl = dot(gt, vec3(0.33)) / 0.073;
           green = max(green, lawnM); // the photo's walks are a metre off the mapped ones, so mapped lawn is all lawn
-          green = max(green, campusU * (1.0 - smoothstep(0.445, 0.465, lS + eN * 0.22) * smoothstep(0.50, 0.505, lW)));
+          green = max(green, lawnM + campusU); // nobody mapped a surface here, so it is planted: photo-derived paving only ever read as stains
           float broad = fbm2(vWXZ * 0.047), mid = texture2D(uNoise, vWXZ * 0.31).r, fine = texture2D(uNoise, vWXZ * 1.7).r;
           float gd = length(vWXZ - cameraPosition.xz);
           float dry = smoothstep(0.52, 0.80, fbm2(vWXZ * 0.16 + 11.0));

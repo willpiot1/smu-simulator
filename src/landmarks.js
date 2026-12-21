@@ -9,7 +9,8 @@ import * as K from './classical.js';
 import { fountain } from './water.js';
 import * as F from './furniture.js';
 import { bronzeHorse, makeHorse, poseHorse, freeze } from './horse.js';
-import { makePerson, disposePerson } from './people.js';
+import { makePerson, disposePerson, coldWear } from './people.js';
+import * as ST from './stadium.js';
 import { NearInstances, hedgeRow, hedge, boxwoodBall, flowers, mulchMaterial, updatePlanting, hedgeMaterial } from './planting.js';
 import { bakeLamps, nightUniforms } from './nightlight.js';
 import { buildParking } from './parking.js';
@@ -916,7 +917,7 @@ export class Landmarks {
     const rx = -az, rz = ax; // EAST unit vector
     const toWorld = (l, w, y = 0) => [cx + ax * l + rx * w, base + y, cz + az * l + rz * w];
 
-    const INNER = 0.56, TOP = 17.5, ROWS = 18;
+    const INNER = 0.56, TOP = 17.5, ROWS = 36;
     const base = st.level ?? terrainHeight(cx, cz);
     // South end zone (-ax, -az) is closed by the 2024 Garry Weber End Zone Complex
     const isSouthGap = (dx, dz) => {
@@ -924,14 +925,8 @@ export class Landmarks {
       return (dx / l) * (-ax) + (dz / l) * (-az) > 0.76;
     };
 
-    const seat = [], riser = [], aisle = [], backPos = [], backUV = [], wallCap = [], padWall = [], ribbon = [];
+    const rows = [], ext = new ST.Panels('campusArch', 4.4, 4.7), wallCap = [], padWall = [], ribbon = [];
     const quad = (arr, a, b, c, d) => arr.push(...a, ...b, ...c, ...a, ...c, ...d);
-    const quadUV = (arr, uv, a, b, c, d, u0, u1, v0, v1) => {
-      arr.push(...a, ...b, ...c, ...a, ...c, ...d);
-      uv.push(u0, v0, u1, v0, u1, v1, u0, v0, u1, v1, u0, v1);
-    };
-
-    let extU = 0;
     for (let i = 0; i < pts.length; i++) {
       const p0 = pts[i], p1 = pts[(i + 1) % pts.length];
       const mx = (p0[0] + p1[0]) / 2 - cx, mz = (p0[1] + p1[1]) / 2 - cz;
@@ -947,14 +942,8 @@ export class Landmarks {
         const s0 = INNER + ((1 - INNER) * r) / ROWS, s1 = INNER + ((1 - INNER) * (r + 1)) / ROWS;
         const y = base + 1.35 + ((TOP - 1.35) * (r + 1)) / ROWS;
         const yPrev = base + 1.35 + ((TOP - 1.35) * r) / ROWS;
-        quad(seat, P(p0, s0, y), P(p1, s0, y), P(p1, s1, y), P(p0, s1, y));
-        quad(riser, P(p0, s0, yPrev), P(p1, s0, yPrev), P(p1, s0, y), P(p0, s0, y));
-        // Concrete aisle steps dividing sections every second bay
-        if (i % 2 === 0 && segLen > 4) {
-          const ap0 = [p0[0] + (p1[0] - p0[0]) * 0.45, p0[1] + (p1[1] - p0[1]) * 0.45];
-          const ap1 = [p0[0] + (p1[0] - p0[0]) * 0.55, p0[1] + (p1[1] - p0[1]) * 0.55];
-          quad(aisle, P(ap0, s0, y + 0.03), P(ap1, s0, y + 0.03), P(ap1, s1, y + 0.03), P(ap0, s1, y + 0.03));
-        }
+        const q = (p, s) => [cx + (p[0] - cx) * s, cz + (p[1] - cz) * s];
+        rows.push({ a0: q(p0, s0), a1: q(p1, s0), b0: q(p0, s1), b1: q(p1, s1), y, yPrev, aisle: i % 2 === 0 && segLen > 4 ? [0.5 - 0.7 / segLen, 0.5 + 0.7 / segLen] : null, chair: r < 18 && Math.abs(mx * rx + mz * rz) > Math.abs(mx * ax + mz * az) });
       }
       // Mid-bowl glowing SMU crimson LED ribbon fascia
       const sm = INNER + (1 - INNER) * 0.52;
@@ -963,9 +952,8 @@ export class Landmarks {
 
       // Collegiate Georgian arched red-brick & limestone exterior wall
       const top = base + TOP + 2.4;
-      const uNext = extU + segLen / 11;
-      quadUV(backPos, backUV, [p0[0], base - 4, p0[1]], [p1[0], base - 4, p1[1]], [p1[0], top, p1[1]], [p0[0], top, p0[1]], extU, uNext, 0, 1);
-      extU = uNext;
+      ext.add(p0, p1, base - 0.3, top);
+      quad(wallCap, [p0[0], base - 4, p0[1]], [p1[0], base - 4, p1[1]], [p1[0], base - 0.3, p1[1]], [p0[0], base - 0.3, p0[1]]);
       // Limestone parapet coping along the top of the outer bowl wall
       quad(wallCap, [p0[0], top, p0[1]], [p1[0], top, p1[1]], P(p1, 0.978, top), P(p0, 0.978, top));
       quad(wallCap, [p0[0], top - 0.55, p0[1]], [p1[0], top - 0.55, p1[1]], [p1[0], top, p1[1]], [p0[0], top, p0[1]]);
@@ -983,25 +971,17 @@ export class Landmarks {
       this.group.add(m);
       return m;
     };
-    mk(seat, '#b8bec6', 0.48, 0.35); // realistic aluminum stadium bench seating
-    mk(riser, '#9e1b30', 0.8, 0.04); // SMU red bowl risers
-    mk(aisle, '#d2cdc2', 0.92, 0.0); // concrete section stairs
-    mk(padWall, '#b5142b', 0.65, 0.05); // crimson padded field wall
-    mk(wallCap, '#ebe4d4', 0.76, 0.02); // cast limestone cornice & coping
-    const ribbonMat = new THREE.MeshStandardMaterial({ color: '#d81834', roughness: 0.3, emissive: '#ff2442', emissiveIntensity: 0.45, side: THREE.DoubleSide });
+    const [conc, bench, chairs] = ST.seating(rows);
+    for (const [g, mt] of [[conc, surfaceMaterial('stone', { color: '#8f8b82', scale: 0.4, side: THREE.DoubleSide })], [bench, new THREE.MeshStandardMaterial({ color: '#a9aeb3', roughness: 0.42, metalness: 0.75, side: THREE.DoubleSide })], [chairs, new THREE.MeshStandardMaterial({ color: '#6d1220', roughness: 0.6, side: THREE.DoubleSide })]]) { const m = new THREE.Mesh(g, mt); m.castShadow = m.receiveShadow = true; this.group.add(m); }
+    mk(padWall, '#8a1022', 0.6, 0); // crimson padded field wall
+    mk(wallCap, stdMat('#ebe4d4', 0.76, 0.02)); // cast limestone cornice & coping
+    const ribbonMat = new THREE.MeshStandardMaterial({ color: '#5e0c18', roughness: 0.35, emissive: '#ff2442', emissiveIntensity: 0.10, side: THREE.DoubleSide });
     this.nightGlows.push({ mat: ribbonMat, max: 1.4 });
     mk(ribbon, ribbonMat);
 
-    // Textured Collegiate Georgian Arched Brick Exterior Facade
-    const extGeo = new THREE.BufferGeometry();
-    extGeo.setAttribute('position', new THREE.Float32BufferAttribute(backPos, 3));
-    extGeo.setAttribute('uv', new THREE.Float32BufferAttribute(backUV, 2));
-    extGeo.computeVertexNormals();
-    const extMesh = new THREE.Mesh(extGeo, new THREE.MeshStandardMaterial({ map: stadiumFacadeTexture(), roughness: 0.86, metalness: 0.04, side: THREE.DoubleSide }));
-    extMesh.castShadow = extMesh.receiveShadow = true;
-    this.group.add(extMesh);
+    this.group.add(ext.mesh());
 
-    const suiteGlassMat = new THREE.MeshStandardMaterial({ color: '#1b2735', roughness: 0.1, metalness: 0.55, emissive: '#ffdf9e', emissiveIntensity: 0 });
+    const suiteGlassMat = new THREE.MeshStandardMaterial({ color: '#2a3640', roughness: 0.06, metalness: 0.6, envMapIntensity: 1.6, emissive: '#ffdf9e', emissiveIntensity: 0 });
     this.nightGlows.push({ mat: suiteGlassMat, max: 0.95 });
     const brickStd = stdMat('#a44636', 0.88, 0.02);
     const stoneStd = stdMat('#ece5d5', 0.74, 0.02);
@@ -1011,14 +991,15 @@ export class Landmarks {
     // =========================================================================
     // 1. WEST SIDELINE: 3-Level Collegiate Georgian Press Box & Luxury Suites
     // =========================================================================
-    const pbPos = toWorld(0, -56, TOP + 1.2);
+    const rim = rayToPoly(cx, cz, -rx, -rz, pts), pbPos = toWorld(0, -(rim - 2.2), TOP + 1.2);
     const pb = new THREE.Group();
     pb.position.set(pbPos[0], pbPos[1], pbPos[2]);
     pb.rotation.y = -ang; // local +x = NORTH, local +z = EAST (facing field!)
     // Main 3-story brick tower
-    const pbBody = new THREE.Mesh(new THREE.BoxGeometry(72, 13.5, 11.5), brickStd);
-    pbBody.position.set(0, 6.75, 0); pbBody.castShadow = pbBody.receiveShadow = true;
-    pb.add(pbBody);
+    pb.add(new ST.Panels('campus', 3.6, 4.4).box(72, 11.5, 0, 0, 13.5).box(70, 6.4, -2.4, -TOP - 1, 0).mesh());
+    for (let px = -33; px <= 33; px += 11) { const col = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 9, 16), stoneStd); col.position.set(px, -4.3, 4.4); col.castShadow = true; pb.add(col); }
+    const frameMat = F.metal('#c9ccd0', { rough: 0.4, metalness: 0.7 });
+    const glaze = (to, w, h, y, z, back = false) => { const [a, b] = ST.glazing(w, h, 1.55, h > 3.5 ? 3 : 2), q = new THREE.Group(); q.add(new THREE.Mesh(a, suiteGlassMat), new THREE.Mesh(b, frameMat)); q.position.set(0, y, z); if (back) q.rotation.y = Math.PI; to.add(q); };
     // Horizontal limestone belt courses & grand Georgian cornice
     for (const cy of [0.4, 4.7, 9.0, 13.7]) {
       const band = new THREE.Mesh(new THREE.BoxGeometry(73.4, cy > 13 ? 0.85 : 0.45, 12.4), stoneStd);
@@ -1027,11 +1008,7 @@ export class Landmarks {
     }
     // 3 tiers of luxury club & press box glass overlooking the 50-yard line
     for (const gy of [2.6, 6.9, 11.2]) {
-      const gl = new THREE.Mesh(new THREE.BoxGeometry(66, 2.8, 0.35), suiteGlassMat);
-      gl.position.set(0, gy, 5.7); // facing East toward field
-      const glBack = new THREE.Mesh(new THREE.BoxGeometry(62, 2.2, 0.3), suiteGlassMat);
-      glBack.position.set(0, gy, -5.7);
-      pb.add(gl, glBack);
+      glaze(pb, 66, 2.9, gy, 5.86);
     }
     // White classical pilasters dividing suite bays
     for (let px = -33; px <= 33; px += 11) {
@@ -1056,23 +1033,22 @@ export class Landmarks {
     gw.position.set(gwPos[0], gwPos[1], gwPos[2]);
     gw.rotation.y = -ang + Math.PI / 2; // local +z faces NORTH (into the field!)
     // Ground-level field suites & central player tunnel
-    const gwLowerL = new THREE.Mesh(new THREE.BoxGeometry(28, 5.2, 18), brickStd); gwLowerL.position.set(-19, 2.6, 0); gwLowerL.castShadow = true;
-    const gwLowerR = new THREE.Mesh(new THREE.BoxGeometry(28, 5.2, 18), brickStd); gwLowerR.position.set(19, 2.6, 0); gwLowerR.castShadow = true;
-    const tunnelArch = new THREE.Mesh(new THREE.BoxGeometry(10.5, 5.2, 16), darkTrim); tunnelArch.position.set(0, 2.6, -1.5);
-    const fieldSuites = new THREE.Mesh(new THREE.BoxGeometry(58, 3.0, 0.4), suiteGlassMat); fieldSuites.position.set(0, 2.4, 9.05);
-    gw.add(gwLowerL, gwLowerR, tunnelArch, fieldSuites);
+    gw.add(new ST.Panels('campusArch', 4.4, 4.6).box(70, 18, 0, 0, 5.2).box(70, 18, -0.5, 6, 12.4).box(72, 17.5, -0.6, 13.2, 20).mesh());
+    const tunnelArch = new THREE.Mesh(new THREE.BoxGeometry(10.5, 5.2, 16), darkTrim); tunnelArch.position.set(0, 2.6, 1.35);
+    for (const s of [-1, 1]) { const q = new THREE.Group(); q.position.x = s * 19.5; glaze(q, 26, 3.4, 2.3, 9.06); gw.add(q); }
+    gw.add(tunnelArch);
 
     // Mid-level (Level 2) open-air club balcony, loge boxes & Flanagan Training Table glass
     const gwDeck2 = new THREE.Mesh(new THREE.BoxGeometry(74, 0.9, 21), stoneStd); gwDeck2.position.set(0, 5.6, 1.2);
-    const gwMid = new THREE.Mesh(new THREE.BoxGeometry(70, 6.4, 18), brickStd); gwMid.position.set(0, 9.2, -0.5); gwMid.castShadow = true;
-    const gwMidGlass = new THREE.Mesh(new THREE.BoxGeometry(62, 4.4, 0.4), suiteGlassMat); gwMidGlass.position.set(0, 9.3, 8.6);
-    const gwClubRail = new THREE.Mesh(new THREE.BoxGeometry(72, 1.1, 0.25), darkTrim); gwClubRail.position.set(0, 6.6, 11.4);
-    gw.add(gwDeck2, gwMid, gwMidGlass, gwClubRail);
+   
+    glaze(gw, 64, 5.0, 9.0, 8.58);
+    const gwClubRail = new THREE.Mesh(F.merge([new THREE.BoxGeometry(72, 0.05, 0.07).translate(0, 0.55, 0), new THREE.BoxGeometry(72, 0.03, 0.04).translate(0, -0.4, 0), ...Array.from({ length: 121 }, (_, i) => new THREE.BoxGeometry(i % 6 ? 0.018 : 0.05, 1.05, i % 6 ? 0.018 : 0.05).translate(-36 + i * 0.6, 0, 0))]), darkTrim); gwClubRail.position.set(0, 6.55, 11.4);
+    gw.add(gwDeck2, gwClubRail);
 
     // Upper-level (Level 3) Armstrong Football Center + Collegiate Georgian arched colonnade & cornice
     const gwDeck3 = new THREE.Mesh(new THREE.BoxGeometry(74, 0.85, 20), stoneStd); gwDeck3.position.set(0, 12.8, 0.4);
-    const gwTop = new THREE.Mesh(new THREE.BoxGeometry(72, 6.8, 17.5), brickStd); gwTop.position.set(0, 16.6, -0.6); gwTop.castShadow = true;
-    const gwTopGlass = new THREE.Mesh(new THREE.BoxGeometry(60, 3.8, 0.4), suiteGlassMat); gwTopGlass.position.set(0, 16.8, 8.2);
+   
+    glaze(gw, 64, 4.6, 16.6, 8.24);
     const gwCornice = new THREE.Mesh(new THREE.BoxGeometry(75, 1.2, 19.5), stoneStd); gwCornice.position.set(0, 20.5, -0.4);
     const gwRoof = new THREE.Mesh(new THREE.BoxGeometry(72, 1.8, 17.5), slateStd); gwRoof.position.set(0, 22.0, -0.6);
     // Classical limestone pilasters across both field-facing & Mockingbird-facing facades
@@ -1082,11 +1058,11 @@ export class Landmarks {
       gw.add(colF, colB);
     }
     // Glowing SMU crimson ribbon across the Garry Weber facade + engraved building name
-    const gwRibbon = new THREE.Mesh(new THREE.BoxGeometry(72, 1.0, 0.3), ribbonMat); gwRibbon.position.set(0, 12.8, 10.5);
+    const gwRibbon = new THREE.Mesh(new THREE.BoxGeometry(72, 0.7, 0.2), ribbonMat); gwRibbon.position.set(0, 12.8, 10.5);
     const gwPlaque = new THREE.Mesh(new THREE.PlaneGeometry(36, 1.8), new THREE.MeshStandardMaterial({ map: friezeLabelTexture('GARRY WEBER END ZONE COMPLEX'), roughness: 0.7 }));
     gwPlaque.position.set(0, 20.5, 9.45);
     const gwPlaqueBack = gwPlaque.clone(); gwPlaqueBack.position.set(0, 20.5, -10.2); gwPlaqueBack.rotation.y = Math.PI;
-    gw.add(gwDeck3, gwTop, gwTopGlass, gwCornice, gwRoof, gwRibbon, gwPlaque, gwPlaqueBack);
+    gw.add(gwDeck3, gwCornice, gwRoof, gwRibbon, gwPlaque, gwPlaqueBack);
     this.group.add(gw);
     this.extraAnchors.push(new THREE.Vector3(gwPos[0], base + 22, gwPos[2]));
 
@@ -1115,13 +1091,12 @@ export class Landmarks {
     // 4. 2025 NATURAL GRASS FIELD, GOALPOSTS, PYLONS, SIDELINE BENCHES & PLAY CLOCKS
     // =========================================================================
     const fieldLen = 110, fieldW = 49;
-    const tex = fieldTexture();
     const fg = new THREE.PlaneGeometry(fieldLen + 10, fieldW + 10);
     fg.rotateX(-Math.PI / 2);
-    const field = new THREE.Mesh(fg, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.92, metalness: 0 }));
+    const field = new THREE.Mesh(fg, ST.fieldMaterial());
     field.rotation.y = -ang;
     field.position.set(cx, base + 0.13, cz);
-    field.receiveShadow = true;
+    field.receiveShadow = true; field.name = 'field';
     this.group.add(field);
 
     // Goalposts with crimson base pads + 8 bright orange end-zone pylons + play clocks
@@ -1154,8 +1129,6 @@ export class Landmarks {
 
     // Sideline team benches & SMU crimson medical/coach tents on both sidelines
     const benchMat = stdMat('#cfd4da', 0.45, 0.55);
-    const tentRed = stdMat('#c8102e', 0.85, 0.0);
-    const tentBlue = stdMat('#354ca1', 0.85, 0.0);
     for (const side of [-1, 1]) {
       for (const bl of [-18, 0, 18]) {
         const bp = toWorld(bl, side * 27.5, 0.42);
@@ -1165,10 +1138,9 @@ export class Landmarks {
         this.group.add(bench);
       }
       const tp = toWorld(side * -12, side * 29.8, 1.3);
-      const tent = new THREE.Mesh(new THREE.BoxGeometry(4.2, 2.4, 3.2), side < 0 ? tentRed : tentBlue);
-      tent.position.set(tp[0], tp[1], tp[2]);
+      const tent = ST.canopy(side < 0 ? '#8a1022' : '#26407f');
+      tent.position.set(tp[0], base + 0.1, tp[2]);
       tent.rotation.y = -ang;
-      tent.castShadow = true;
       this.group.add(tent);
     }
 
@@ -2108,7 +2080,7 @@ export class Landmarks {
   }
 
   /** Tint the campus tree canopies for the season: 'spring' | 'summer' | 'autumn' | 'winter'. */
-  setSeason(season) {
+  setSeason(season) { coldWear.value = season === 'winter' ? 1 : 0;
     this.season = season;
     this.forest?.setSeason(season);
   }
@@ -2127,51 +2099,7 @@ export class Landmarks {
   }
 }
 
-/** Crisp white SMU Mustang crest / wordmark on pole banners (tinted red/blue by instance color). */
-function bannerTexture() {
-  const c = document.createElement('canvas'); c.width = 128; c.height = 256;
-  const g = c.getContext('2d');
-  g.fillStyle = '#ffffff'; g.fillRect(0, 0, 128, 256);
-  g.strokeStyle = 'rgba(255,255,255,0.65)'; g.lineWidth = 6; g.strokeRect(8, 8, 112, 240);
-  g.fillStyle = 'rgba(255,255,255,0.92)';
-  g.fillRect(18, 28, 92, 6);
-  g.fillRect(18, 222, 92, 6);
-  g.fillStyle = '#ffffff';
-  g.font = '800 38px Inter, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText('SMU', 64, 108);
-  g.font = '600 14px Inter, sans-serif';
-  g.fillText('HILLTOP', 64, 152);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
 
-/** Alpha-cut cluster of leaves, white-ish (tinted per tree by instance colour). */
-function leafClusterTexture() {
-  const S = 512, c = document.createElement('canvas'); c.width = c.height = S;
-  const g = c.getContext('2d'), R = rng(6060);
-  g.strokeStyle = '#57503f';
-  for (let i = 0; i < 26; i++) { // twigs
-    const a = R() * Math.PI * 2, l = 90 + R() * 120;
-    g.lineWidth = 1 + R() * 2; g.beginPath(); g.moveTo(S / 2, S / 2);
-    g.quadraticCurveTo(S / 2 + Math.cos(a + 0.4) * l * 0.5, S / 2 + Math.sin(a + 0.4) * l * 0.5, S / 2 + Math.cos(a) * l, S / 2 + Math.sin(a) * l); g.stroke();
-  }
-  for (let i = 0; i < 2100; i++) {
-    // denser toward the middle, ragged at the rim
-    const a = R() * Math.PI * 2, d = Math.pow(R(), 0.62) * 226 * (0.75 + 0.25 * Math.sin(a * 5 + 1.3));
-    const x = S / 2 + Math.cos(a) * d, y = S / 2 + Math.sin(a) * d * 0.92;
-    const r = 5 + R() * 5.5, rot = R() * Math.PI;
-    const top = 1 - y / S; // lighter on the upper side of the cluster
-    const L = 150 + top * 70 + R() * 35, warm = (R() - 0.5) * 18;
-    g.fillStyle = `rgb(${Math.min(255, L * 0.92 + warm) | 0},${Math.min(255, L) | 0},${Math.min(255, L * 0.8 - warm) | 0})`;
-    g.beginPath(); g.ellipse(x, y, r, r * 0.4, rot, 0, Math.PI * 2); g.fill();
-    g.strokeStyle = 'rgba(40,50,30,0.3)'; g.lineWidth = 0.6; g.stroke();
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
-  return t;
-}
 
 /**
  * Turns an alpha-cut card material into foliage: single quads lit from both sides, thickness-free light glowing
@@ -2203,44 +2131,6 @@ export function foliage(mat) {
   return mat;
 }
 
-/** Leaf-cluster cards scattered over a unit live-oak crown; normals point out from the crown so it shades softly. */
-function leafCardGeo() {
-  const R = rng(4242);
-  const blobs = [[0, 0, 0, 0.74], [0.48, -0.1, 0.18, 0.56], [-0.46, -0.06, -0.14, 0.58], [0.1, 0.16, -0.48, 0.52], [-0.16, 0.1, 0.48, 0.52], [0.05, 0.42, 0.02, 0.45]];
-  const pos = [], nrm = [], uv = [], col = [];
-  const v = new THREE.Vector3(), d = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), rnd = new THREE.Vector3();
-  for (const [bx, by, bz, br] of blobs) {
-    const n = Math.round(118 * br * br) + 8;
-    for (let k = 0; k < n; k++) {
-      // point on the blob surface, a little more often on top
-      d.set(R() * 2 - 1, R() * 2 - 0.75, R() * 2 - 1).normalize();
-      const cx = bx + d.x * br * 0.98, cy = by + d.y * br * 0.98 * 0.78, cz = bz + d.z * br * 0.98;
-      // card faces half outward, half random, so the silhouette never goes edge-on
-      rnd.set(R() * 2 - 1, R() * 2 - 1, R() * 2 - 1).normalize();
-      const face = d.clone().lerp(rnd, 0.55).normalize();
-      a.set(0, 1, 0); if (Math.abs(face.y) > 0.9) a.set(1, 0, 0);
-      a.cross(face).normalize(); b.crossVectors(face, a).normalize();
-      const roll = R() * Math.PI * 2, ca = Math.cos(roll), sa = Math.sin(roll);
-      const A = a.clone().multiplyScalar(ca).addScaledVector(b, sa), B = b.clone().multiplyScalar(ca).addScaledVector(a, -sa);
-      const h = 0.2 + R() * 0.15;
-      const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([s, t]) => [cx + (A.x * s + B.x * t) * h, cy + (A.y * s + B.y * t) * h, cz + (A.z * s + B.z * t) * h, (s + 1) / 2, (t + 1) / 2]);
-      const push = (i) => {
-        const [x, y, z, u, w] = corners[i];
-        pos.push(x, y, z); uv.push(u, w);
-        v.set(x, y / 0.78 - 0.05, z).normalize(); nrm.push(v.x, v.y, v.z);
-        const shade = 0.66 + 0.5 * THREE.MathUtils.clamp((y + 0.6) / 1.2, 0, 1);
-        col.push(shade, shade, shade);
-      };
-      for (const i of [0, 1, 2, 0, 2, 3]) push(i); // drawn double-sided with shared outward normals (foliage())
-    }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  return g;
-}
 
 /** Fluted column shaft (unit-free: radius r, height h, base at y=0), slight entasis. */
 function flutedColumn(r, h) {
@@ -2476,18 +2366,6 @@ function roseWindowTexture(lit = false) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 
-/** Dense small-leaved evergreen (boxwood / holly) foliage for clipped hedges. */
-function hedgeTexture() {
-  const S = 256, c = document.createElement('canvas'); c.width = c.height = S;
-  const g = c.getContext('2d'), R = rng(77);
-  g.fillStyle = '#1f3a18'; g.fillRect(0, 0, S, S);
-  for (let i = 0; i < 2600; i++) {
-    const x = R() * S, y = R() * S, r = 2 + R() * 3.5, v = R();
-    g.fillStyle = v < 0.25 ? '#16300f' : v < 0.6 ? '#2d5222' : v < 0.88 ? '#3d6a2c' : '#5c8a3e';
-    g.beginPath(); g.ellipse(x, y, r, r * 0.6, R() * Math.PI, 0, Math.PI * 2); g.fill();
-  }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t;
-}
 
 function circlePts(x, z, r) {
   const out = [];
@@ -2495,130 +2373,7 @@ function circlePts(x, z, r) {
   return out;
 }
 
-function fieldTexture() {
-  const c = document.createElement('canvas');
-  c.width = 1200; c.height = 590;
-  const g = c.getContext('2d');
-  // Rich 2025 natural grass surround + alternating 5-yard mowed turf stripes
-  g.fillStyle = '#3b732d'; g.fillRect(0, 0, c.width, c.height);
-  g.fillStyle = '#478436'; g.fillRect(36, 36, 1128, 518);
-  for (let i = 0; i < 20; i++) {
-    g.fillStyle = i % 2 ? '#417c32' : '#4e8e3d';
-    g.fillRect(142 + i * 45.8, 50, 45.8, 490);
-  }
-  // White team sideline boxes + coaches' boundary
-  g.fillStyle = '#ffffff';
-  g.fillRect(44, 44, 1112, 8); g.fillRect(44, 538, 1112, 8);
-  g.fillRect(44, 44, 8, 502); g.fillRect(1148, 44, 8, 502);
-  // End zones: SMU Red ("MUSTANGS") & Royal Blue ("SMU")
-  g.fillStyle = '#c8102e'; g.fillRect(52, 52, 90, 486);
-  g.fillStyle = '#354ca1'; g.fillRect(1058, 52, 90, 486);
-  g.fillStyle = '#ffffff'; g.font = '800 58px Inter, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.save(); g.translate(97, 295); g.rotate(-Math.PI / 2); g.fillText('MUSTANGS', 0, 0); g.restore();
-  g.save(); g.translate(1103, 295); g.rotate(Math.PI / 2); g.fillText('S M U', 0, 0); g.restore();
 
-  // Yard lines & NCAA hash marks
-  g.strokeStyle = '#ffffff';
-  for (let y = 0; y <= 100; y++) {
-    const x = 142 + y * 9.16;
-    if (y % 5 === 0) {
-      g.lineWidth = y % 10 === 0 ? 4 : 2.5;
-      g.beginPath(); g.moveTo(x, 52); g.lineTo(x, 538); g.stroke();
-    } else {
-      // College hash marks & sideline ticks
-      g.lineWidth = 2;
-      g.beginPath();
-      g.moveTo(x, 56); g.lineTo(x, 65);
-      g.moveTo(x, 226); g.lineTo(x, 236);
-      g.moveTo(x, 354); g.lineTo(x, 364);
-      g.moveTo(x, 525); g.lineTo(x, 534);
-      g.stroke();
-    }
-    if (y % 10 === 0 && y > 0 && y < 100) {
-      g.font = '800 28px Inter, sans-serif'; g.fillStyle = '#ffffff';
-      const n = y <= 50 ? y : 100 - y;
-      g.fillText(String(n), x, 108);
-      g.fillText(String(n), x, 482);
-    }
-  }
-  // ACC conference logos at both 25-yard lines
-  for (const ax of [142 + 25 * 9.16, 142 + 75 * 9.16]) {
-    g.fillStyle = 'rgba(255,255,255,0.92)';
-    g.font = '900 24px Inter, sans-serif';
-    g.fillText('ACC', ax, 165);
-    g.fillText('ACC', ax, 425);
-  }
-  // Midfield SMU Mustang oval crest
-  g.fillStyle = '#ffffff';
-  g.beginPath(); g.ellipse(600, 295, 70, 48, 0, 0, Math.PI * 2); g.fill();
-  g.fillStyle = '#c8102e';
-  g.beginPath(); g.ellipse(600, 295, 63, 41, 0, 0, Math.PI * 2); g.fill();
-  g.strokeStyle = '#354ca1'; g.lineWidth = 4; g.stroke();
-  // Stylized white & blue Mustang silhouette + SMU emblem at midfield
-  g.fillStyle = '#ffffff';
-  g.font = '900 40px Inter, sans-serif';
-  g.fillText('SMU', 600, 297);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
-  return t;
-}
-
-/** Collegiate Georgian red-brick & cast-limestone arched colonnade texture for Ford Stadium's exterior. */
-function stadiumFacadeTexture() {
-  const c = document.createElement('canvas'); c.width = 512; c.height = 512;
-  const g = c.getContext('2d'), R = rng(1999);
-  // Warm SMU red brick background
-  g.fillStyle = '#a44737'; g.fillRect(0, 0, 512, 512);
-  for (let y = 0; y < 512; y += 8) {
-    const off = ((y / 8) % 2) * 14;
-    for (let x = -off; x < 512; x += 28) {
-      const v = (R() - 0.5) * 24;
-      g.fillStyle = `rgb(${(162 + v) | 0},${(71 + v * 0.6) | 0},${(54 + v * 0.5) | 0})`;
-      g.fillRect(x + 1, y + 1, 26, 6.5);
-    }
-  }
-  // Cast limestone plinth base & horizontal Georgian belt courses
-  g.fillStyle = '#d8cdb5'; g.fillRect(0, 442, 512, 70);
-  g.fillStyle = 'rgba(90,78,60,0.35)'; for (let y = 458; y < 512; y += 18) g.fillRect(0, y, 512, 2);
-  g.fillStyle = '#ede6d6'; g.fillRect(0, 232, 512, 22);
-  g.fillStyle = '#f2ece0'; g.fillRect(0, 0, 512, 34);
-  // Two rhythmic arched concourse openings per tile
-  for (const ax of [128, 384]) {
-    // Limestone arch surround & keystone
-    g.fillStyle = '#ebe4d4';
-    g.beginPath(); g.arc(ax, 326, 66, Math.PI, 0); g.lineTo(ax + 66, 442); g.lineTo(ax - 66, 442); g.closePath(); g.fill();
-    // Recessed concourse seen through black steel picket gates
-    g.fillStyle = '#3a3f47';
-    g.beginPath(); g.arc(ax, 328, 54, Math.PI, 0); g.lineTo(ax + 54, 442); g.lineTo(ax - 54, 442); g.closePath(); g.fill();
-    g.fillStyle = 'rgba(255,236,200,0.10)'; g.fillRect(ax - 54, 380, 108, 62); // lit concourse floor
-    g.save(); g.beginPath(); g.arc(ax, 328, 54, Math.PI, 0); g.lineTo(ax + 54, 442); g.lineTo(ax - 54, 442); g.closePath(); g.clip();
-    g.fillStyle = '#121417';
-    for (let bx = ax - 54; bx <= ax + 54; bx += 9) g.fillRect(bx, 270, 3.2, 172); // pickets
-    g.fillRect(ax - 54, 322, 108, 5); g.fillRect(ax - 54, 432, 108, 5); g.fillRect(ax - 1.5, 270, 4, 172); // rails + meeting stile
-    g.strokeStyle = '#121417'; g.lineWidth = 3; g.beginPath(); g.arc(ax, 328, 40, Math.PI, 0); g.stroke(); // fan bar
-    g.restore();
-    // Upper level Georgian arched window
-    g.fillStyle = '#ebe4d4';
-    g.beginPath(); g.arc(ax, 124, 48, Math.PI, 0); g.lineTo(ax + 48, 212); g.lineTo(ax - 48, 212); g.closePath(); g.fill();
-    g.fillStyle = '#2c3d50';
-    g.beginPath(); g.arc(ax, 126, 38, Math.PI, 0); g.lineTo(ax + 38, 212); g.lineTo(ax - 38, 212); g.closePath(); g.fill();
-    // White window mullions
-    g.fillStyle = '#f5f2ea';
-    g.fillRect(ax - 2, 88, 4, 124);
-    g.fillRect(ax - 38, 154, 76, 4);
-  }
-  // Limestone pilasters between bays
-  g.fillStyle = '#e6dfd0';
-  g.fillRect(0, 34, 18, 408);
-  g.fillRect(247, 34, 18, 408);
-  g.fillRect(494, 34, 18, 408);
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping;
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
-  return t;
-}
 
 function usFlag() {
   const c = document.createElement('canvas'); c.width = 380; c.height = 200;
@@ -2703,21 +2458,6 @@ function scoreboardTexture() {
   return t;
 }
 
-function barkTexture() {
-  const c = document.createElement('canvas'); c.width = 128; c.height = 256;
-  const g = c.getContext('2d'), R = rng(707);
-  g.fillStyle = '#b4a594'; g.fillRect(0, 0, 128, 256);
-  for (let i = 0; i < 180; i++) {
-    const x = R() * 128, y = R() * 256, w = 2 + R() * 5, h = 24 + R() * 64;
-    const v = 90 + R() * 95;
-    g.fillStyle = `rgb(${v | 0},${(v * 0.92) | 0},${(v * 0.84) | 0})`;
-    g.fillRect(x, y, w, h);
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2, 3);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
 
 /** Herringbone red-brick & cast-limestone courtyard plaza texture for the Katy and Kyle Miller Courtyard. */
 function coxPlazaTexture() {

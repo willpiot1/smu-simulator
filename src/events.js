@@ -1,6 +1,8 @@
 import * as THREE from 'three';
+import { buildFir, firRadius, starGeometry, luminaria } from './holiday.js';
 import { makePerson, animatePerson, makePony, animatePony, randomLook, cheer } from './characters.js';
 import { rng, pointInPoly, toPts } from './world.js';
+import { merge } from './furniture.js';
 import { terrainHeight } from './terrain.js';
 
 // Campus events: Game Day on the Boulevard / Ford Stadium, and the Celebration of Lights on the Main Quad.
@@ -192,18 +194,20 @@ export class GameDay {
       for (let r = 0; r < ROWS; r++) {
         const s = INNER + ((1 - INNER) * (r + 0.55)) / ROWS, y = base + 1.35 + ((TOP - 1.35) * (r + 1)) / ROWS;
         const ax = cx + (p0[0] - cx) * s, az = cz + (p0[1] - cz) * s, bx = cx + (p1[0] - cx) * s, bz = cz + (p1[1] - cz) * s;
-        const L = Math.hypot(bx - ax, bz - az), n = Math.floor(L / 0.75);
+        const L = Math.hypot(bx - ax, bz - az), n = Math.floor(L / 0.62);
         for (let k = 0; k < n; k++) {
           const t = (k + 0.5) / n;
           if (i % 2 === 0 && t > 0.43 && t < 0.57) continue; // aisle
-          if (R() > 0.82) continue;
+          if (R() > 0.66) continue;
           const x = ax + (bx - ax) * t, z = az + (bz - az) * t;
           spots.push([x, y, z, Math.atan2(cx - x, cz - z)]);
         }
       }
     }
-    const torso = new THREE.BoxGeometry(0.44, 0.58, 0.26); torso.translate(0, 0.33, 0);
-    const head = new THREE.BoxGeometry(0.24, 0.26, 0.24); head.translate(0, 0.78, 0);
+    // a fan seen from across the bowl: sloped shoulders, bent arms, round head
+    const torso = merge([new THREE.LatheGeometry([[0.17, 0.34], [0.165, 0.62], [0.215, 0.88], [0.17, 0.99], [0.06, 1.03]].map(([x, y]) => new THREE.Vector2(x, y)), 7).scale(1, 1, 0.62),
+      ...[-1, 1].map((k) => new THREE.CylinderGeometry(0.05, 0.045, 0.42, 5, 1, true).rotateX(-0.5).rotateZ(k * 0.16).translate(k * 0.235, 0.74, 0.07))]);
+    const head = new THREE.IcosahedronGeometry(0.115, 1).scale(0.9, 1.15, 1).translate(0, 1.16, 0.02);
     const patch = (m) => {
       m.onBeforeCompile = (sh) => {
         Object.assign(sh.uniforms, this.uniforms);
@@ -424,27 +428,16 @@ export class CelebrationOfLights {
       const [tx, tz] = spot, ty = terrainHeight(tx, tz), H = 12;
       this.treePos = new THREE.Vector3(tx, ty, tz);
       const g = new THREE.Group(); g.position.copy(this.treePos);
-      const green = new THREE.MeshStandardMaterial({ color: '#1f4a2a', emissive: '#2a6a34', emissiveIntensity: 0, roughness: 0.9 });
-      this.treeMat = green;
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.4, 1.4, 8), new THREE.MeshStandardMaterial({ color: '#4a3424', roughness: 1 }));
-      trunk.position.y = 0.7; g.add(trunk);
-      [[4.4, 4.6, 1.2], [3.6, 4.2, 3.6], [2.7, 3.8, 5.9], [1.8, 3.2, 8.0], [0.9, 2.4, 9.9]].forEach(([r, h, y]) => {
-        const c = new THREE.Mesh(new THREE.ConeGeometry(r, h, 18), green); c.position.y = y + h / 2; c.castShadow = true; g.add(c);
-      });
-      const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.55, 0), new THREE.MeshStandardMaterial({ color: '#ffe08a', emissive: '#ffcc44', emissiveIntensity: 2.5, metalness: 0.4 }));
-      star.position.y = H + 0.5; star.scale.set(1, 1.3, 0.35); g.add(star); this.star = star;
-      const ornGeo = new THREE.SphereGeometry(0.16, 10, 8), ornCols = ['#c8102e', '#e8c24a', '#d8dde4', '#354ca1'];
-      const orn = new THREE.InstancedMesh(ornGeo, new THREE.MeshStandardMaterial({ color: '#ffffff', metalness: 0.7, roughness: 0.2 }), 90);
-      const m4 = new THREE.Matrix4(), c = new THREE.Color();
-      for (let i = 0; i < 90; i++) {
-        const hy = 1.4 + R() * (H - 2.2), rr = 4.3 * (1 - (hy - 1.2) / (H - 0.6)) + 0.1, a = R() * Math.PI * 2;
-        m4.makeTranslation(Math.cos(a) * rr, hy, Math.sin(a) * rr); orn.setMatrixAt(i, m4); orn.setColorAt(i, c.set(ornCols[i % 4]));
-      }
-      g.add(orn);
+      const fir = buildFir(H, 3.9); g.add(fir.group); this.treeMat = fir.needles;
+      const star = new THREE.Mesh(starGeometry(0.62), new THREE.MeshStandardMaterial({ color: '#d9a93c', emissive: '#ffcc66', emissiveIntensity: 0.25, metalness: 0.85, roughness: 0.28 }));
+      star.position.y = H + 0.42; g.add(star); this.star = star;
       this.group.add(g);
       for (const off of [0, Math.PI]) for (let k = 0, n = 520; k < n; k++) { // two multicolour spiral garlands
-        const u = k / n, hy = 1.3 + u * (H - 1.6), rr = 4.5 * (1 - (hy - 1.2) / (H - 0.6)) + 0.18, a = off + u * Math.PI * 2 * 8;
+        const u = k / n, hy = 1.1 + u * (H - 1.7) + 0.10 * Math.sin(k * 0.55), rr = firRadius(hy, H, 3.9) * 1.0 + 0.06, a = off + u * Math.PI * 2 * 8;
         push(tx + Math.cos(a) * rr, ty + hy, tz + Math.sin(a) * rr, multi[k % multi.length], 1.9);
+      }
+      for (let k = 0; k < 1500; k++) { // white mini lights tucked through the branches
+        const u = 1 - Math.sqrt(R()), hy = 1.1 + u * (H - 1.7), rr = firRadius(hy, H, 3.9) * (0.72 + R() * 0.3), a = R() * 6.283; push(tx + Math.cos(a) * rr, ty + hy - 0.1, tz + Math.sin(a) * rr, warm, 0.9);
       }
       this.world.addCircleCollider(tx, tz, 3.2, ty + H);
       this.uniforms.uOrigin.value.copy(this.treePos);
@@ -486,10 +479,10 @@ export class CelebrationOfLights {
         }
       }
     }
-    this.lumMat = new THREE.MeshStandardMaterial({ color: '#f1e6cf', emissive: '#ffb347', emissiveIntensity: 0, roughness: 0.9 });
-    const lm = new THREE.InstancedMesh(new THREE.BoxGeometry(0.16, 0.22, 0.16).translate(0, 0.11, 0), this.lumMat, Math.max(1, lum.length));
+    const [bag, bagMat] = luminaria(); this.lumMat = bagMat;
+    const lm = new THREE.InstancedMesh(bag, bagMat, Math.max(1, lum.length));
     const m4 = new THREE.Matrix4();
-    lum.forEach(([x, y, z], i) => { m4.makeTranslation(x, y, z); lm.setMatrixAt(i, m4); });
+    lum.forEach(([x, y, z], i) => { m4.makeRotationY(R() * 6.283).setPosition(x, y, z); lm.setMatrixAt(i, m4); });
     lm.count = lum.length; lm.computeBoundingSphere();
     this.group.add(lm);
     this.extras.forEach((n) => { n.mode = 'hidden'; });
@@ -535,9 +528,9 @@ export class CelebrationOfLights {
     if (!this.active) return;
     this.uniforms.uTime.value = t;
     this.uniforms.uAmt.value = 0.12 + 0.88 * night;
-    this.lumMat.emissiveIntensity = night * 0.75;
-    if (this.treeMat) this.treeMat.emissiveIntensity = night * 0.25;
-    if (this.star) this.star.rotation.y = t * 0.6;
+    this.lumMat.emissiveIntensity = night * 1.1;
+    if (this.treeMat) this.treeMat.emissiveIntensity = night * 0.9;
+    if (this.star) this.star.material.emissiveIntensity = 0.2 + night * 2.2;
     // lighting ceremony: the first time you reach the Quad after dark, the lights cascade on from the big tree
     if (playing && !this.ceremonyDone && night > 0.5 && this.treePos && pointInPoly(player.pos.x, player.pos.z, QUAD)) {
       this.ceremonyDone = true; this.reveal = 0;

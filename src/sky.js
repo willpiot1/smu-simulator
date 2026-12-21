@@ -97,8 +97,8 @@ export class Sky {
               c = mix(c, cc, d * smoothstep(0.015, 0.16, rd.y) * 0.94);
             }
             if (starAmt > 0.0) { // faint city stars, steady and round, over the glow of Dallas on the horizon
-              vec3 sp = normalize(vDir) * 95.0, cl = floor(sp); float r0 = h(cl);
-              if (r0 > 0.955 && y > 0.04) { vec3 o = vec3(h(cl + 1.7), h(cl + 5.3), h(cl + 9.1)) * 0.6 + 0.2; float dd = length(sp - cl - o), w = max(0.035, fwidth(dd) * 0.75); c += mix(vec3(1.0, 0.86, 0.72), vec3(0.78, 0.88, 1.0), h(cl + 3.3)) * (0.05 + 0.55 * pow(h(cl + 7.7), 9.0)) * exp(-dd * dd / (w * w)) * starAmt * smoothstep(0.04, 0.35, y); }
+              vec3 sp = normalize(vDir) * 95.0, cl = floor(sp); float r0 = h(cl), w = max(0.035, length(fwidth(vDir / length(vDir))) * 95.0 * 0.42);
+              if (r0 > 0.90 && y > 0.04) { vec3 st = normalize(cl + 0.3 + 0.4 * vec3(h(cl + 1.7), h(cl + 5.3), h(cl + 9.1))) * 95.0, in3 = abs(st - cl - 0.5); if (max(in3.x, max(in3.y, in3.z)) < 0.36) { float dd = length(sp - st); c += mix(vec3(1.0, 0.86, 0.72), vec3(0.78, 0.88, 1.0), h(cl + 3.3)) * (0.05 + 0.55 * pow(h(cl + 7.7), 9.0)) * exp(-dd * dd / (w * w)) * starAmt * smoothstep(0.04, 0.35, y); } }
               c = mix(c, vec3(dot(c, vec3(0.3, 0.5, 0.2))) * vec3(0.92, 0.98, 1.12), 0.45 * starAmt); c += vec3(0.034, 0.024, 0.016) * exp(-max(y, 0.0) * 5.0) * starAmt;
             }
             gl_FragColor = vec4(c, 1.0);

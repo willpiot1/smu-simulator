@@ -14,6 +14,12 @@ class LeafSafeGTAO extends GTAOPass {
   }
 }
 
+// Low quality draws straight to the screen, so the same print is applied as each surface is shaded (TONE_MAPPING is only defined there).
+THREE.ShaderChunk.colorspace_fragment += `
+#ifdef TONE_MAPPING
+  { vec3 gc = clamp(gl_FragColor.rgb, 0.0, 1.0); gc = mix(gc, gc * gc * (3.0 - 2.0 * gc), 0.62); gl_FragColor.rgb = mix(vec3(dot(gc, vec3(0.2126, 0.7152, 0.0722))), gc, 1.16); }
+#endif`;
+
 /** Final print: a filmic contrast curve, a little colour, a soft vignette, and dither so skies don't band. */
 const GradeShader = {
   uniforms: { tDiffuse: { value: null } },
