@@ -63,7 +63,7 @@ export class Grass {
           if (dry > 0.94) vTurf = mix(vTurf, vec3(0.30, 0.25, 0.11), 0.5 * aTip);`);
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTurf;')
         .replace('#include <map_fragment>', 'diffuseColor.rgb = vTurf;')
-        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular *= .15; reflectedLight.indirectSpecular *= .3;')
+        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular *= .15; reflectedLight.indirectSpecular *= .3; reflectedLight.indirectDiffuse *= .72;')
         .replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;', 'float faceDirection = 1.0;'));
     };
     this.mesh = new THREE.Mesh(geo, mat);

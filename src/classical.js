@@ -97,6 +97,12 @@ function acanthus(w, h, curl) { // one leaf: a tapered strip that rises and curl
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
   const q = g.toNonIndexed(); q.computeVertexNormals(); return q;
 }
+const mirror = (g, x, y, z) => { // reflect and turn the faces back outward
+  g.scale(x, y, z);
+  if (g.index) { const I = g.index.array; for (let i = 0; i < I.length; i += 3) [I[i], I[i + 1]] = [I[i + 1], I[i]]; return g; }
+  for (const A of Object.values(g.attributes)) for (let i = 0; i < A.count; i += 3) for (let k = 0; k < A.itemSize; k++) { const p = i * A.itemSize + k, q = p + A.itemSize, t = A.array[p]; A.array[p] = A.array[q]; A.array[q] = t; }
+  return g;
+};
 function volute(r, d) { // spiral scroll as a tapering tube
   const pts = [], N = 34;
   for (let i = 0; i <= N; i++) { const t = i / N, a = t * Math.PI * 4.6, R = r * (1 - 0.86 * t); pts.push(new THREE.Vector3(Math.cos(a) * R, Math.sin(a) * R, d * 0.35 * t)); }
@@ -120,7 +126,7 @@ export function column(order, r, H) {
     }
     for (let i = 0; i < 4; i++) { // corner volutes springing under the abacus, small helices between
       const a = (i + 0.5) * Math.PI / 2;
-      for (const s of [-1, 1]) { const v = volute(rt * 0.27, 0.1); if (s < 0) v.scale(1, 1, -1); v.rotateY(-a + 0.0); v.translate(Math.cos(a) * rt * 1.42 - Math.sin(a) * s * 0.05, y + h * 0.84, Math.sin(a) * rt * 1.42 + Math.cos(a) * s * 0.05); parts.push(v); }
+      for (const s of [-1, 1]) { const v = volute(rt * 0.27, 0.1); if (s < 0) mirror(v, 1, 1, -1); v.rotateY(-a + 0.0); v.translate(Math.cos(a) * rt * 1.42 - Math.sin(a) * s * 0.05, y + h * 0.84, Math.sin(a) * rt * 1.42 + Math.cos(a) * s * 0.05); parts.push(v); }
       const b = i * Math.PI / 2, f = lathe([[0, 0], [rt * 0.18, 0.02], [rt * 0.2, 0.08], [0, 0.12]], 10); f.rotateZ(-Math.PI / 2); f.rotateY(-b); f.translate(Math.cos(b) * rt * 1.2, y + ch * 0.93, Math.sin(b) * rt * 1.2); parts.push(f);
     }
     parts.push(abacus(rt * 1.62, ch - h, 0.16).translate(0, y + h, 0));
@@ -129,7 +135,7 @@ export function column(order, r, H) {
     parts.push(box(rt * 2.5, r * 0.2, rt * 2.0, 0, y + r * 0.46, 0));
     for (const sx of [-1, 1]) {
       parts.push(new THREE.CylinderGeometry(rt * 0.36, rt * 0.36, rt * 1.9, 18).rotateX(Math.PI / 2).translate(sx * rt * 1.22, y + r * 0.26, 0));
-      for (const sz of [-1, 1]) { const v = volute(rt * 0.44, 0.02); v.rotateZ(Math.PI / 2); if (sx < 0) v.scale(-1, 1, 1); v.translate(sx * rt * 1.22, y + r * 0.26, sz * rt * 0.97); parts.push(v); }
+      for (const sz of [-1, 1]) { const v = volute(rt * 0.44, 0.02); v.rotateZ(Math.PI / 2); if (sx < 0) mirror(v, -1, 1, 1); v.translate(sx * rt * 1.22, y + r * 0.26, sz * rt * 0.97); parts.push(v); }
     }
     parts.push(box(rt * 2.6, r * 0.2, rt * 2.6, 0, y + ch - r * 0.1, 0));
   } else {
@@ -179,7 +185,7 @@ export function templeFront({ n, spacing, colH, colR, depth, order = 'corinthian
   for (let i = 0; i < n; i++) parts.push(box(0.36, 0.22, f, -W / 2 + i * spacing, y0 + entH * 0.45 - 0.14, f / 2));
   // pediment
   const eave = hw + 0.82, top = y1 + 0.94, rise = eave * pitch, len = Math.hypot(eave, rise), a = Math.atan2(rise, eave);
-  const tri = new THREE.Shape(); tri.moveTo(-hw, 0); tri.lineTo(hw, 0); tri.lineTo(0, hw * pitch); tri.closePath();
+  const tri = new THREE.Shape(); const sh = (eave - hw) * pitch + 0.12; tri.moveTo(-hw, 0); tri.lineTo(hw, 0); tri.lineTo(hw, sh); tri.lineTo(0, rise + 0.12); tri.lineTo(-hw, sh); tri.closePath(); // runs up behind the raking cornice
   parts.push(new THREE.ExtrudeGeometry(tri, { depth: f - 0.02, bevelEnabled: false }).translate(0, top - 0.02, 0));
   for (const s of [-1, 1]) { // raking cornice, plumb-cut at the apex
     const prof = [[0, 0], [0.10, 0.0], [0.10, 0.16], [0.18, 0.16], [0.26, 0.24], [0.58, 0.26], [0.60, 0.24], [0.62, 0.42], ...arc(0.64, 0.43, 0.79, 0.62, 0.22, 4), [0.82, 0.66], [0, 0.70]], pos = [];

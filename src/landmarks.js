@@ -77,7 +77,6 @@ export class Landmarks {
     this.blantonClockTower();
     this.coxBusinessSchool();
     this.cupola('Fondren Library', 3.2);
-    /* McFarlin has no cupola */
     this.cupola('Hyer Hall', 2.1);
     this.cupola('Perkins Hall of Administration', 2.2);
     this.cupola('Armstrong Commons', 1.9, 3.4); // the only cupola on the Residential Commons
@@ -131,7 +130,7 @@ export class Landmarks {
     const oct = (ap) => Array.from({ length: 8 }, (_, k) => { const a = -(k + 0.5) * Math.PI / 4, q = ap / Math.cos(Math.PI / 8); return [Math.cos(a) * q, Math.sin(a) * q]; });
     const o1 = oct(12.6), wb = new Buf(true), y0 = 1.5, y1 = 5.7;
     for (let k = 0; k < 8; k++) { const [bx, bz] = o1[k], [ax, az] = o1[(k + 1) % 8], L = Math.hypot(bx - ax, bz - az);
-      wb.wallQuad([ax, y0, az], [bx, y0, bz], [bx, y1, bz], [ax, y1, az], new THREE.Color('#ffffff'), L, 0, y1 - y0, [L, y1 - y0, 3, 1]); }
+      wb.wallQuad([bx, y0, bz], [ax, y0, az], [ax, y1, az], [bx, y1, bz], new THREE.Color('#ffffff'), L, 0, y1 - y0, [L, y1 - y0, 3, 1]); }
     const wm = wb.mesh(wallMaterial('campus')); g.add(wm);
     const o1r = o1.slice().reverse();
     add(K.merge([K.moulding([[0, y0 - 0.05], [0.12, y0 - 0.05], [0.12, y0 + 0.3], [0, y0 + 0.4]], o1r, true), K.moulding(K.corniceProfile(y1 - 0.02, 1.02), o1r, true), K.dentils(o1r, y1 + 0.14, { closed: true }),
@@ -1938,6 +1937,7 @@ export class Landmarks {
       const [x, z, r] = [T[i], T[i + 1], T[i + 2]];
       const mh = stride === 4 ? T[i + 3] : 0; // lidar canopy height (0 = unknown)
       if (w.solidAt(x, terrainHeight(x, z) + 2, z)) continue;
+      if ([[0, 0], [0.9, 0], [-0.9, 0], [0, 0.9], [0, -0.9]].some(([a, b]) => w.groundHeight(x + a, z + b) - terrainHeight(x + a, z + b) > 0.25)) continue; // not through steps or podiums
       if ((this.clearings || []).some(([cx, cz, cr]) => Math.hypot(x - cx, z - cz) < cr + r * 0.6)) continue; // statue plazas
       list.push([x, z, r, mh]);
     }
@@ -1972,11 +1972,12 @@ export class Landmarks {
         const L = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / L, dz = (bz - az) / L;
         for (let s = 34 - acc; s < L; s += 34) {
           const x = ax + dx * s - dz * (r.w / 2 + 0.5), z = az + dz * s + dx * (r.w / 2 + 0.5);
-          if (!w.solidAt(x, terrainHeight(x, z) + 1, z)) spots.push([x, z, Math.atan2(dx, dz)]);
+          if (!w.solidAt(x, terrainHeight(x, z) + 1, z) && w.groundHeight(x, z) - terrainHeight(x, z) < 0.25 && !spots.some(([a, b]) => Math.hypot(a - x, b - z) < 9) && !this.treeList.some((t) => Math.abs(t.x - x) < 2 && Math.abs(t.z - z) < 2 && Math.hypot(t.x - x, t.z - z) < 0.55 + 0.07 * t.r)) spots.push([x, z, Math.atan2(dx, dz)]);
         }
         acc = (acc + L) % 34;
       }
     }
+    this.lampSpots = spots;
     bakeLamps(spots, terrainHeight);
     // SMU's standard campus lamp: verdigris-green post, banner arm, hexagonal frosted lantern with a finial
     const [poleGeo, headGeo] = F.lampGeometry();
@@ -2030,7 +2031,7 @@ export class Landmarks {
         const dx = (bx - ax) / L, dz = (bz - az) / L;
         for (let s = 32 - acc; s < L; s += 38) {
           const x = ax + dx * s + dz * (r.w / 2 + 0.85), z = az + dz * s - dx * (r.w / 2 + 0.85);
-          if (!w.solidAt(x, terrainHeight(x, z) + 0.6, z) && !w.onRoad(x, z) && !spots.some((o) => Math.hypot(o[0] - x, o[1] - z) < 4)) spots.push([x, z, Math.atan2(dx, dz)]);
+          if (!w.solidAt(x, terrainHeight(x, z) + 0.6, z) && !w.onRoad(x, z) && !this.lampSpots.some(([a, b]) => Math.hypot(a - x, b - z) < 1.7) && !this.treeList.some((t) => Math.hypot(t.x - x, t.z - z) < 1.3 + 0.07 * t.r) && !spots.some((o) => Math.hypot(o[0] - x, o[1] - z) < 4)) spots.push([x, z, Math.atan2(dx, dz)]);
         }
         acc = (acc + L) % 38;
       }
