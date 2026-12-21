@@ -175,7 +175,7 @@ export class Landmarks {
     for (const side of [-1, 1]) for (const [ox, oz] of [[3.0, 1.8], [6.4, 4.6]]) spots.push([fx + side * (half + ox), fz + oz]);
     const R = rng(1915);
     const barkMat = stdMat('#b79d7e', 0.7);
-    const bloomMat = new THREE.MeshStandardMaterial({ color: '#d4517f', roughness: 0.8, vertexColors: true, map: leafClusterTexture(), alphaTest: 0.42, alphaToCoverage: true });
+    const bloomMat = foliage(new THREE.MeshStandardMaterial({ color: '#d4517f', roughness: 0.8, vertexColors: true, map: leafClusterTexture(), alphaTest: 0.42, alphaToCoverage: true }));
     const leafMat = stdMat('#3f5f2e', 0.9);
     const cards = leafCardGeo();
     for (const [x, z] of spots) {
@@ -1464,7 +1464,7 @@ export class Landmarks {
       const ap = apron.attributes.position;
       for (let k = 0; k < ap.count; k++) ap.setY(k, terrainHeight(p.x + ap.getX(k), p.z + ap.getZ(k)) + 0.17);
       apron.computeVertexNormals();
-      const apronMesh = new THREE.Mesh(apron, new THREE.MeshStandardMaterial({ color: '#d9d2c2', roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+      const apronMesh = new THREE.Mesh(apron, new THREE.MeshStandardMaterial({ color: '#a29b8e', roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
       apronMesh.position.set(p.x, 0, p.z);
       apronMesh.receiveShadow = true;
       this.group.add(apronMesh);
@@ -2001,7 +2001,7 @@ export class Landmarks {
         add(new THREE.BoxGeometry(L - 0.6, 0.06, D - 0.6), soil, 0, H - 0.1, 0);
         // clipped boxwood balls at the ends, a crape-myrtle-pink or seasonal flower mass between
         for (const sx of [-1, 1]) { const b = add(new THREE.IcosahedronGeometry(0.55, 1), shrubMat, sx * (L / 2 - 0.85), H + 0.3, 0); b.scale.set(1, 0.85, 1); }
-        const fm = new THREE.MeshStandardMaterial({ color: flowerCols[Math.floor(R() * flowerCols.length)], roughness: 0.8, vertexColors: true, map: tex, alphaTest: 0.42, alphaToCoverage: true });
+        const fm = foliage(new THREE.MeshStandardMaterial({ color: flowerCols[Math.floor(R() * flowerCols.length)], roughness: 0.8, vertexColors: true, map: tex, alphaTest: 0.42, alphaToCoverage: true }));
         const leaf = stdMat('#3f6a2c', 0.9);
         const span = L - 3.2;
         for (let k = 0, m = Math.max(1, Math.round(span / 1.1)); k < m; k++) {
@@ -2116,7 +2116,7 @@ export class Landmarks {
     const trunkGeo = mergeGeometries(trunks);
     const inner = new THREE.IcosahedronGeometry(1, 1); inner.scale(1.9, 1.15, 1.9); inner.translate(0, 3.9, 0);
     const bloomGeo = leafCardGeo().clone(); bloomGeo.scale(2.25, 1.6, 2.25); bloomGeo.translate(0, 4.0, 0);
-    const bloomMat = new THREE.MeshStandardMaterial({ color: '#f27aa8', emissive: '#3a0b1c', roughness: 0.75, vertexColors: true, map: leafClusterTexture(), alphaTest: 0.42, alphaToCoverage: true });
+    const bloomMat = foliage(new THREE.MeshStandardMaterial({ color: '#f27aa8', emissive: '#3a0b1c', roughness: 0.75, vertexColors: true, map: leafClusterTexture(), alphaTest: 0.42, alphaToCoverage: true }));
     const parts = [new THREE.InstancedMesh(trunkGeo, stdMat('#b79d7e', 0.7), spots.length), new THREE.InstancedMesh(inner, stdMat('#3f5f2e', 0.9), spots.length), new THREE.InstancedMesh(bloomGeo, bloomMat, spots.length)];
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), S = new THREE.Vector3(), Pv = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
     spots.forEach(([x, y, z], i) => {
@@ -2148,7 +2148,7 @@ export class Landmarks {
       const blobs = detail ? [[0, 0, 0, 0.74], [0.48, -0.1, 0.18, 0.56], [-0.46, -0.06, -0.14, 0.58], [0.1, 0.16, -0.48, 0.52], [-0.16, 0.1, 0.48, 0.52], [0.05, 0.42, 0.02, 0.45]]
         : [[0, 0, 0, 0.85], [0.35, -0.05, 0.1, 0.6], [-0.35, 0, -0.1, 0.6]];
       for (const [bx, by, bz, br0] of blobs) {
-        const br = detail ? br0 * 0.86 : br0; // near: inner volume sits inside the leaf cards
+        const br = detail ? br0 * 0.6 : br0; // near: inner volume sits inside the leaf cards
         const g = new THREE.IcosahedronGeometry(br, 1);
         const p = g.attributes.position, nrm = g.attributes.normal;
         const col = new Float32Array(p.count * 3);
@@ -2168,7 +2168,7 @@ export class Landmarks {
       return mergeGeometries(parts);
     };
     // Gnarled Texas live-oak trunk with flared root base + angled upper branches into the canopy
-    const mainTrunk = new THREE.CylinderGeometry(0.058, 0.115, 1, 7); mainTrunk.translate(0, 0.5, 0);
+    const mainTrunk = new THREE.CylinderGeometry(0.05, 0.1, 1, 12, 6); mainTrunk.translate(0, 0.5, 0);
     const b1 = new THREE.CylinderGeometry(0.026, 0.045, 0.55, 5); b1.translate(0, 0.275, 0); b1.rotateZ(0.62); b1.translate(0, 0.72, 0);
     const b2 = new THREE.CylinderGeometry(0.026, 0.045, 0.52, 5); b2.translate(0, 0.26, 0); b2.rotateZ(-0.58); b2.rotateY(1.9); b2.translate(0, 0.76, 0);
     const b3 = new THREE.CylinderGeometry(0.024, 0.042, 0.48, 5); b3.translate(0, 0.24, 0); b3.rotateZ(0.55); b3.rotateY(3.9); b3.translate(0, 0.74, 0);
@@ -2176,11 +2176,11 @@ export class Landmarks {
     const crownHi = crownGeo(1), crownLo = crownGeo(0), cardsGeo = leafCardGeo();
     const trunkMat = new THREE.MeshStandardMaterial({ color: '#5c4b3c', map: barkTexture(), roughness: 0.96 });
     const crownMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.92, vertexColors: true, map: leafTexture() });
-    const innerMat = crownMat.clone(); innerMat.color.set('#b4bcab');
-    const cardMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.86, vertexColors: true, map: leafClusterTexture(), alphaTest: 0.42, alphaToCoverage: true });
+    const innerMat = crownMat.clone(); innerMat.color.set('#5f6656');
+    const cardMat = foliage(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.86, vertexColors: true, map: leafClusterTexture(), alphaTest: 0.42, alphaToCoverage: true }));
     this.treeMats = [[crownMat, crownMat.color.clone()], [innerMat, innerMat.color.clone()], [cardMat, cardMat.color.clone()]];
     if (this.season) this.setSeason(this.season);
-    const greens = ['#5f8a3d', '#6b9445', '#557f37', '#749c4c', '#4d7632', '#7b9147'].map((c) => new THREE.Color(c));
+    const greens = ['#6d7f45', '#76874c', '#64773f', '#7f8f55', '#5c6f3b', '#85905a'].map((c) => new THREE.Color(c));
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), pos = new THREE.Vector3();
     const tiles = new Map();
     for (const tr of list) {
@@ -2373,6 +2373,7 @@ export class Landmarks {
   }
 
   update(t, night) {
+    windTime.value = t;
     for (const f of this.anim) f(t);
     this.wb?.update(night);
     if (this.lampMat) {
@@ -2422,17 +2423,23 @@ function leafTexture() {
 
 /** Alpha-cut cluster of leaves, white-ish (tinted per tree by instance colour). */
 function leafClusterTexture() {
-  const S = 256, c = document.createElement('canvas'); c.width = c.height = S;
+  const S = 512, c = document.createElement('canvas'); c.width = c.height = S;
   const g = c.getContext('2d'), R = rng(6060);
-  for (let i = 0; i < 1500; i++) {
+  g.strokeStyle = '#57503f';
+  for (let i = 0; i < 26; i++) { // twigs
+    const a = R() * Math.PI * 2, l = 90 + R() * 120;
+    g.lineWidth = 1 + R() * 2; g.beginPath(); g.moveTo(S / 2, S / 2);
+    g.quadraticCurveTo(S / 2 + Math.cos(a + 0.4) * l * 0.5, S / 2 + Math.sin(a + 0.4) * l * 0.5, S / 2 + Math.cos(a) * l, S / 2 + Math.sin(a) * l); g.stroke();
+  }
+  for (let i = 0; i < 2100; i++) {
     // denser toward the middle, ragged at the rim
-    const a = R() * Math.PI * 2, d = Math.sqrt(R()) * 108 * (0.75 + 0.25 * Math.sin(a * 5 + 1.3));
+    const a = R() * Math.PI * 2, d = Math.pow(R(), 0.62) * 226 * (0.75 + 0.25 * Math.sin(a * 5 + 1.3));
     const x = S / 2 + Math.cos(a) * d, y = S / 2 + Math.sin(a) * d * 0.92;
-    const r = 3 + R() * 4.5, rot = R() * Math.PI;
+    const r = 5 + R() * 5.5, rot = R() * Math.PI;
     const top = 1 - y / S; // lighter on the upper side of the cluster
     const L = 150 + top * 70 + R() * 35, warm = (R() - 0.5) * 18;
     g.fillStyle = `rgb(${Math.min(255, L * 0.92 + warm) | 0},${Math.min(255, L) | 0},${Math.min(255, L * 0.8 - warm) | 0})`;
-    g.beginPath(); g.ellipse(x, y, r, r * 0.52, rot, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.ellipse(x, y, r, r * 0.4, rot, 0, Math.PI * 2); g.fill();
     g.strokeStyle = 'rgba(40,50,30,0.3)'; g.lineWidth = 0.6; g.stroke();
   }
   const t = new THREE.CanvasTexture(c);
@@ -2441,14 +2448,44 @@ function leafClusterTexture() {
   return t;
 }
 
-/** ~40 leaf-cluster cards scattered over a unit live-oak crown; normals point out from the crown so it shades softly. */
+/**
+ * Turns an alpha-cut card material into foliage: single quads lit from both sides, thickness-free light glowing
+ * through leaves that sit between you and the sun, a little wind, and leaf coverage that survives distant mips.
+ */
+const windTime = { value: 0 };
+export function foliage(mat) {
+  mat.side = THREE.DoubleSide;
+  mat.userData.noAO = true;
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uWind = windTime;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uWind;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        #ifdef USE_INSTANCING
+          float ph = uWind * 1.3 + instanceMatrix[3].x * 0.3 + instanceMatrix[3].z * 0.2;
+          transformed += vec3(sin(ph + position.y * 5.0), 0.4 * sin(ph * 1.9 + position.x * 9.0), cos(ph * 0.8 + position.x * 6.0)) * 0.006;
+        #endif`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;', 'float faceDirection = 1.0;')
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        vec2 lt = vMapUv * vec2(textureSize(map, 0));
+        diffuseColor.a *= 1.0 + 0.22 * max(0.0, 0.5 * log2(max(dot(dFdx(lt), dFdx(lt)), dot(dFdy(lt), dFdy(lt)))));`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        #if NUM_DIR_LIGHTS > 0
+          float through = pow(max(dot(normalize(vViewPosition), -directionalLights[0].direction), 0.0), 3.0);
+          reflectedLight.directDiffuse += directionalLights[0].color * diffuseColor.rgb * vec3(1.05, 1.15, 0.45) * (0.05 + 0.34 * through);
+        #endif`);
+  };
+  return mat;
+}
+
+/** Leaf-cluster cards scattered over a unit live-oak crown; normals point out from the crown so it shades softly. */
 function leafCardGeo() {
   const R = rng(4242);
   const blobs = [[0, 0, 0, 0.74], [0.48, -0.1, 0.18, 0.56], [-0.46, -0.06, -0.14, 0.58], [0.1, 0.16, -0.48, 0.52], [-0.16, 0.1, 0.48, 0.52], [0.05, 0.42, 0.02, 0.45]];
   const pos = [], nrm = [], uv = [], col = [];
   const v = new THREE.Vector3(), d = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), rnd = new THREE.Vector3();
   for (const [bx, by, bz, br] of blobs) {
-    const n = Math.round(48 * br * br) + 4;
+    const n = Math.round(118 * br * br) + 8;
     for (let k = 0; k < n; k++) {
       // point on the blob surface, a little more often on top
       d.set(R() * 2 - 1, R() * 2 - 0.75, R() * 2 - 1).normalize();
@@ -2460,7 +2497,7 @@ function leafCardGeo() {
       a.cross(face).normalize(); b.crossVectors(face, a).normalize();
       const roll = R() * Math.PI * 2, ca = Math.cos(roll), sa = Math.sin(roll);
       const A = a.clone().multiplyScalar(ca).addScaledVector(b, sa), B = b.clone().multiplyScalar(ca).addScaledVector(a, -sa);
-      const h = 0.36 + R() * 0.2;
+      const h = 0.2 + R() * 0.15;
       const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([s, t]) => [cx + (A.x * s + B.x * t) * h, cy + (A.y * s + B.y * t) * h, cz + (A.z * s + B.z * t) * h, (s + 1) / 2, (t + 1) / 2]);
       const push = (i) => {
         const [x, y, z, u, w] = corners[i];
@@ -2469,7 +2506,7 @@ function leafCardGeo() {
         const shade = 0.66 + 0.5 * THREE.MathUtils.clamp((y + 0.6) / 1.2, 0, 1);
         col.push(shade, shade, shade);
       };
-      for (const i of [0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2]) push(i); // both windings, shared outward normals
+      for (const i of [0, 1, 2, 0, 2, 3]) push(i); // drawn double-sided with shared outward normals (foliage())
     }
   }
   const g = new THREE.BufferGeometry();

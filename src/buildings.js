@@ -973,9 +973,9 @@ export function buildAerialGround(root, manifest, onTile, lawn) {
           float near = 1.0 - smoothstep(25.0, 140.0, length(vWXZ - cameraPosition.xz));
           // flatten the photo's baked tree shadows on lawns; real-time shadows replace them
           float lawnL = mix(mix(0.82 + 0.56 * l, 0.9 + 0.3 * l, 0.6), 0.97 + 0.1 * l, lawnM * 0.85);
-          vec3 turf = mix(vec3(0.15, 0.33, 0.07), vec3(0.25, 0.44, 0.11), broad) * (0.86 + 0.24 * fine) * lawnL * stripe;
+          vec3 turf = mix(vec3(0.098, 0.140, 0.040), vec3(0.150, 0.190, 0.064), broad) * (0.86 + 0.24 * fine) * lawnL * stripe;
           turf *= mix(vec3(1.0), blades, 0.75 * near);
-          c = mix(mix(vec3(l), c, 1.24), turf, green * mix(0.8, 0.97, lawnM));
+          c = mix(mix(vec3(l), c, 1.04), turf, green * mix(0.8, 0.97, lawnM));
           c *= mix(0.9 + 0.12 * mid, 1.0, green);
           // red brick-paver plazas: running bond with cast-stone bands every 6 m and a limestone kerb at the edge
           float plaza = lawnRG.g;

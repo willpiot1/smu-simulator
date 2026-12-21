@@ -9,6 +9,7 @@ import { Games } from './games.js';
 import { UI, store } from './ui.js';
 import { randomLook } from './characters.js';
 import { Post } from './post.js';
+import { Grass } from './grass.js';
 import { GameDay, CelebrationOfLights, gameDaySeason, lightsSeason } from './events.js';
 import { Passport } from './passport.js';
 import { Traffic } from './traffic.js';
@@ -41,8 +42,8 @@ canvas.addEventListener('webglcontextlost', (e) => {
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.93;
+renderer.toneMapping = THREE.AgXToneMapping; // gentler highlights and truer brick reds than ACES
+renderer.toneMappingExposure = 1.3;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.3, 9000);
 let post = null;
@@ -78,6 +79,7 @@ async function boot() {
   await frame();
   const sky = new Sky(scene, renderer);
   post = new Post(renderer, scene, camera);
+  const grass = coarse0 ? null : new Grass(scene, world, landmarks);
   const scooters = new Scooters(scene, world, landmarks);
   const npcs = new NPCs(scene, world, matchMedia('(pointer: coarse)').matches ? 50 : 100);
   const traffic = new Traffic(scene, world, { coarse: matchMedia('(pointer: coarse)').matches });
@@ -95,7 +97,7 @@ async function boot() {
   const passport = new Passport(world, landmarks, ui);
   const places = new Places(world);
   const bigmap = new BigMap(world, places);
-  start({ world, landmarks, scooters, sky, npcs, player, input, games, gameDay, lights, passport, traffic, places, bigmap });
+  start({ world, landmarks, grass, scooters, sky, npcs, player, input, games, gameDay, lights, passport, traffic, places, bigmap });
 }
 const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
 const cap = (w) => w[0].toUpperCase() + w.slice(1);
@@ -107,7 +109,7 @@ function seasonNow(s) {
 }
 
 function start(S) {
-  const { world, landmarks, sky, npcs, player, input, games, gameDay, lights, passport, traffic, places, bigmap } = S;
+  const { world, landmarks, grass, sky, npcs, player, input, games, gameDay, lights, passport, traffic, places, bigmap } = S;
   let mode = 'title'; // title | customize | world | play | paused
   let flowFrom = 'title'; // where the Character → World setup was opened from
   let t = 0;
@@ -122,6 +124,7 @@ function start(S) {
     sky.sun.castShadow = settings.shadows;
     ui.showNames = settings.names;
     post?.setQuality(settings.quality);
+    grass?.setQuality(settings.quality);
     traffic.setQuality(settings.quality);
     traffic.setMode(settings.traffic);
     player.sens = settings.sens;
@@ -325,7 +328,11 @@ function start(S) {
 
   // ----- loop -----
   let first = true, hudT = 0;
+  // Embedded in a page and scrolled away: stop simulating and drawing until it is back in view.
+  let onScreen = true;
+  new IntersectionObserver((es) => { onScreen = es[es.length - 1].isIntersecting; }).observe(canvas);
   const loop = () => {
+    if (!onScreen) { clock.getDelta(); requestAnimationFrame(loop); return; }
     const dt = Math.min(clock.getDelta(), 0.05);
     t += dt;
     if (mode === 'play') {
@@ -360,7 +367,8 @@ function start(S) {
     // in the helicopter, keep the sun's shadow box on the ground below rather than up in the air
     const focus = player.flying ? new THREE.Vector3(player.pos.x, world.groundHeight(player.pos.x, player.pos.z), player.pos.z) : player.pos;
     const scenic = mode === 'title' || (mode === 'world' && flowFrom === 'title');
-    sky.update(dt, scenic ? (landmarks.dallasHallTop || player.pos) : focus, t);
+    sky.update(dt, scenic ? (landmarks.dallasHallTop || player.pos) : focus, t, camera);
+    grass?.update(camera.position, t, world.groundHeight(camera.position.x, camera.position.z));
     landmarks.update(t, sky.night);
     gameDay.update(dt, t, player, ui);
     lights.update(dt, t, mode === 'play' ? player : { pos: camera.position }, sky.night, ui, mode === 'play');

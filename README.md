@@ -57,7 +57,7 @@ The share preview image is `public/og.jpg`. On Netlify builds its URL is made ab
   - White 6-over-6 sash windows with stone lintels and sills
   - A limestone base course and a projecting white cornice
   - Windows that light up at night
-- **Graphics**: physically based materials, sky-driven environment lighting, ambient occlusion, bloom, and tree levels of detail. Pick High, Medium or Low in Settings.
+- **Graphics**: physically based materials, sky-driven environment lighting, procedural sunlit clouds, 3D grass around you, light glowing through leaves, ambient occlusion, bloom, a filmic grade, and tree levels of detail. Pick High, Medium or Low in Settings.
 - **Hand-built landmarks**, modeled against Google Earth reference views:
   - Dallas Hall's green copper dome and columned portico
   - Columned porticoes on Fondren Library, McFarlin Auditorium and Perkins Chapel
@@ -121,7 +121,8 @@ npm run world
 - `tools/build_world.py`: converts OSM data into compact local-meter geometry.
 - `src/world.js`: roads, water, collision grid, area names, footpath graph.
 - `src/buildings.js`: facade textures, walls, cornices, hip roofs and dormers, the aerial-photo ground.
-- `src/post.js`: ambient occlusion, bloom, tone mapping.
+- `src/post.js`: ambient occlusion, bloom, tone mapping, final colour grade.
+- `src/grass.js`: instanced blades of turf that follow the camera.
 - `src/landmarks.js`: the hand-modeled SMU landmarks, trees, lamps, and tour checkpoints.
 - `src/washburne.js`: Washburne Soccer and Track Stadium (track and pitch surface shader, grandstand, lights).
 - `src/sky.js`: sun position, sky shader, clouds, rain, weather, skyline.

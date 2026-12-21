@@ -528,14 +528,14 @@ export class World {
       this.root.add(mesh);
       return mesh;
     };
-    const surf = (map, rough, off) => new THREE.MeshStandardMaterial({
-      color: '#ffffff', map, roughness: rough, side: THREE.DoubleSide,
+    const surf = (map, rough, off, color = '#ffffff') => new THREE.MeshStandardMaterial({
+      color, map, roughness: rough, side: THREE.DoubleSide,
       polygonOffset: true, polygonOffsetFactor: off, polygonOffsetUnits: off,
     });
     const roadMat = surf(asphaltTex, 0.86, -1);
     ribbon((r) => r.t === 'road' && r.w >= 10, 0.11, roadMat, true);
     ribbon((r) => r.t === 'road' && r.w < 10, 0.12, roadMat, true);
-    ribbon((r) => r.t === 'foot' && !r.s, 0.16, surf(concreteTex, 0.9, -1.5), false);
+    ribbon((r) => r.t === 'foot' && !r.s, 0.16, surf(concreteTex, 0.9, -1.5, '#cdc7bb'), false);
 
     // ---- curbs and paint ----
     const curbPos = [], curbCol = [], paint = [];
