@@ -1203,7 +1203,7 @@ export class Landmarks {
     this.group.add(pole, ball, tier1, tier2, tier3);
     this.world.addCircleCollider(p.x, p.z, 0.35);
     const mkFlag = (y, tex) => {
-      const geo = new THREE.PlaneGeometry(4.2, 2.6, 16, 6);
+      const geo = new THREE.PlaneGeometry(4.2, 2.6, 16, 6); geo.userData.live = true;
       geo.translate(2.1, 0, 0);
       const flag = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: tex, side: THREE.DoubleSide }));
       flag.position.set(p.x + 0.15, gy + y, p.z);

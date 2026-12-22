@@ -40,6 +40,11 @@ const GradeShader = {
 export class Post {
   constructor(renderer, scene, camera) {
     this.renderer = renderer; this.scene = scene; this.camera = camera;
+    this.quality = 'low';
+  }
+  /** The effect chain needs several full-screen buffers: only made once a quality that uses them is chosen. */
+  build() {
+    const { renderer, scene, camera } = this;
     const size = renderer.getDrawingBufferSize(new THREE.Vector2());
     const rt = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: 4 });
     this.composer = new EffectComposer(renderer, rt);
@@ -54,14 +59,16 @@ export class Post {
     this.composer.addPass(new OutputPass());
     this.composer.addPass(new ShaderPass(GradeShader));
     this.ao.setSize(size.x / 2, size.y / 2); // AO at half resolution: ~7x cheaper, visually the same
-    this.setQuality('high');
   }
   setQuality(q) {
     this.quality = q;
+    if (q !== 'low' && !this.composer) this.build();
+    if (!this.composer) return;
     this.ao.enabled = q === 'high';
     this.bloom.enabled = q !== 'low';
   }
   setSize(w, h) {
+    if (!this.composer) return;
     this.composer.setSize(w, h);
     const pr = this.renderer.getPixelRatio();
     this.ao.setSize((w * pr) / 2, (h * pr) / 2);

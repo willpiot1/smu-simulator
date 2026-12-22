@@ -1,3 +1,5 @@
+import { touchUI } from './touch.js';
+import { LITE, RECOVERING, say, slim } from './lite.js';
 import { mergeStill } from './batch.js';
 import { applyLamplight } from './nightlight.js';
 import { terrainHeight } from './terrain.js';
@@ -37,8 +39,8 @@ if (!hasWebGL2) {
   throw new Error('WebGL 2 unavailable');
 }
 const coarse0 = matchMedia('(pointer: coarse)').matches;
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, coarse0 ? 1.5 : 2));
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: !RECOVERING, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, RECOVERING ? 1 : coarse0 ? 1.5 : 2));
 canvas.addEventListener('webglcontextlost', (e) => {
   e.preventDefault();
   ui.banner('Graphics reset by the browser', 'Reload the page to keep playing');
@@ -62,6 +64,7 @@ const coarsePointer = matchMedia('(pointer: coarse)').matches;
 const settings = Object.assign({ gameDay: 'auto', lights: 'auto', time: 'real', wx: 'real', season: 'live', shadows: !coarsePointer, names: true, sens: 1, quality: coarsePointer ? 'low' : 'high', traffic: 'real' }, store.get('settings', {}));
 settings.time = { 8: 'morning', 13: 'noon', 18.6: 'golden', 21.5: 'night' }[settings.time] || settings.time; // older saves stored hours
 const returning = !!store.get('look', null);
+if (LITE) { settings.quality = 'low'; if (RECOVERING) settings.shadows = false; $('setQuality').closest('label').remove(); } // the other levels need more memory than a phone allows
 let look = store.get('look', null) || randomLook();
 let playerName = store.get('name', '');
 
@@ -73,6 +76,7 @@ async function boot() {
   await frame();
   const world = new World(scene, data);
   await world.build();
+  slim(world.root);
   ui.bootProgress(0.8, 'Planting live oaks…');
   await frame();
   const landmarks = new Landmarks(scene, world);
@@ -85,7 +89,7 @@ async function boot() {
   post = new Post(renderer, scene, camera);
   const grass = coarse0 ? null : new Grass(scene, world, landmarks);
   const scooters = new Scooters(scene, world, landmarks);
-  const npcs = new NPCs(scene, world, matchMedia('(pointer: coarse)').matches ? 50 : 100, landmarks.benchSpots);
+  const npcs = new NPCs(scene, world, matchMedia('(pointer: coarse)').matches ? (RECOVERING ? 14 : 34) : 100, landmarks.benchSpots);
   const traffic = new Traffic(scene, world, { coarse: matchMedia('(pointer: coarse)').matches });
   ui.traffic = traffic;
   const player = new Player(scene, world, look, landmarks, scooters);
@@ -103,6 +107,7 @@ async function boot() {
   const bigmap = new BigMap(world, places);
   mergeStill(landmarks.group, (t) => landmarks.update(t, 0));
   applyLamplight(scene, terrainHeight(-14, 34));
+  slim(scene);
   start({ world, landmarks, grass, scooters, sky, npcs, player, input, games, gameDay, lights, passport, traffic, places, bigmap });
 }
 const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
@@ -135,7 +140,7 @@ function start(S) {
     traffic.setMode(settings.traffic);
     player.sens = settings.sens;
     $('setTime').value = settings.time; $('setWx').value = settings.wx; $('setShadows').checked = settings.shadows;
-    $('setNames').checked = settings.names; $('setSens').value = settings.sens; $('setQuality').value = settings.quality;
+    $('setNames').checked = settings.names; $('setSens').value = settings.sens; if ($('setQuality')) $('setQuality').value = settings.quality;
     $('setSeason').value = settings.season;
     $('setGameDay').value = settings.gameDay; $('setLights').value = settings.lights; $('setTraffic').value = settings.traffic;
     gameDay.setActive(settings.gameDay === 'on' || (settings.gameDay === 'auto' && gameDaySeason()));
@@ -148,7 +153,7 @@ function start(S) {
   $('setShadows').onchange = (e) => { settings.shadows = e.target.checked; applySettings(); scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; }); };
   $('setSeason').onchange = (e) => { settings.season = e.target.value; applySettings(); };
   $('setNames').onchange = (e) => { settings.names = e.target.checked; applySettings(); };
-  $('setQuality').onchange = (e) => { settings.quality = e.target.value; applySettings(); };
+  if ($('setQuality')) $('setQuality').onchange = (e) => { settings.quality = e.target.value; applySettings(); };
   $('setSens').oninput = (e) => { settings.sens = Number(e.target.value); applySettings(); };
   $('setGameDay').onchange = (e) => { settings.gameDay = e.target.value; applySettings(); };
   $('setLights').onchange = (e) => { settings.lights = e.target.value; applySettings(); };
@@ -173,7 +178,7 @@ function start(S) {
     $('worldSetup').classList.toggle('hidden', step !== 'world');
     $('hud').classList.toggle('hidden', step !== 'play');
     if (step === 'title') { mode = 'title'; flowFrom = 'title'; input.enabled = false; }
-    else if (step === 'character') { mode = 'customize'; ui.buildCustomizer(look, playerName, onLook); }
+    else if (step === 'character') { mode = 'customize'; if (coarse) player.yaw = 0.35; ui.buildCustomizer(look, playerName, onLook); }
     else if (step === 'world') { mode = 'world'; buildWorldSetup(); }
   };
   const onLook = (l) => { look = { ...l }; player.setLook(look); store.set('look', look); };
@@ -181,10 +186,11 @@ function start(S) {
   const enterCampus = () => {
     const resumed = flowFrom === 'pause';
     mode = 'play'; goStep('play'); input.enabled = true; canvas.focus();
+    if (coarse) player.yaw = player.camYaw;
     if (resumed) return;
     if (gameDay.active) ui.banner('It’s Game Day on the Hilltop!', 'Tailgate on the Boulevard, then catch Peruna’s touchdown run at Ford Stadium');
-    else if (lights.active) ui.banner('Happy holidays from the Hilltop', 'The Celebration of Lights is on the Main Quad after dark · L: Campus Passport');
-    else ui.banner('Welcome to the Hilltop', coarse ? 'Stick to move · tap 1–4 to ride · MAP for the campus map' : 'WASD move · 1–4 walk, bike, scooter, helicopter · M campus map · I Iron Man');
+    else if (lights.active) ui.banner('Happy holidays from the Hilltop', 'The Celebration of Lights is on the Main Quad after dark' + say(' · L: Campus Passport', ''));
+    else ui.banner('Welcome to the Hilltop', coarse ? 'Left thumb moves, right side looks around. The bottom button changes how you travel.' : 'WASD move · 1–4 walk, bike, scooter, helicopter · M campus map · I Iron Man');
   };
   $('btnPlay').onclick = () => { flowFrom = 'title'; goStep('character'); };
   $('btnQuick').classList.toggle('hidden', !returning);
@@ -260,7 +266,6 @@ function start(S) {
     if (!p.pin) setTimeout(() => ui.areaTitle(p.name, p.sub || ''), 250);
     return null;
   };
-  $('tMap').onclick = () => { if (mode === 'play') bigmap.show(true, player); };
   for (const b of document.querySelectorAll('#travelBar button')) {
     b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (mode === 'play') input.pressed.add(b.dataset.code); });
   }
@@ -268,7 +273,6 @@ function start(S) {
   $('btnPeruna').onclick = () => games.start('peruna');
   $('btnGiveUp').onclick = () => games.giveUp();
   $('chatBtn').onclick = () => openChat();
-  if (coarse) $('touch').classList.remove('hidden');
 
   // ----- chat -----
   const me = { key: 'player', isPlayer: true, bubble: '', bubbleT: 0, pos: player.pos };
@@ -285,6 +289,7 @@ function start(S) {
     });
     const restore = setInterval(() => { if (!ui.chatOpen) { input.enabled = mode === 'play'; clearInterval(restore); } }, 100);
   };
+  if (coarse) ui.touch = touchUI({ ui, input, playing: () => mode === 'play', pause: () => pause(true), openMap: () => { if (mode === 'play') bigmap.show(true, player); }, openChat });
   addEventListener('keydown', (e) => {
     if (e.target.tagName === 'INPUT') return;
     if (bigmap.open) {
@@ -304,7 +309,7 @@ function start(S) {
   // ----- bystanders react to the Iron Man suit -----
   const pick = (a) => a[Math.floor(Math.random() * a.length)];
   player.iron.onEvent = (type, info) => {
-    if (type === 'online') ui.banner('Iron Man suit online', coarse ? 'JUMP to take off · IRON to land / suit down' : 'Space take off · W fly · Shift afterburner · V helmet view · I suit down');
+    if (type === 'online') ui.banner('Iron Man suit online', coarse ? 'Tap Fly to take off' : 'Space take off · W fly · Shift afterburner · V helmet view · I suit down');
     const lines = {
       suitup: ['Wait… is that a SUIT?', 'No way. NO WAY.', 'Somebody get a video of this!'],
       online: ['Iron Man goes to SMU?!', 'Best. Commute. Ever.', 'Is that… Tony Stark?'],
@@ -326,8 +331,14 @@ function start(S) {
     ui.setCaption(Math.sin(a) > 0.6 ? 'DALLAS HALL  ·  EST. 1915' : Math.cos(a) > 0 ? 'THE MAIN QUAD  ·  LOOKING NORTH' : 'THE HILLTOP  ·  UNIVERSITY PARK, TX');
     void dt;
   };
+  const camYaw0 = 0.35; // they start out facing it
   const customizeCam = () => {
     const p = player.pos;
+    if (coarse && innerHeight > innerWidth) { // the panel covers the lower half: frame them in the upper one
+      camera.position.set(p.x + Math.sin(camYaw0) * 5, p.y + 1.2, p.z + Math.cos(camYaw0) * 5);
+      camera.lookAt(p.x, p.y - 0.5, p.z);
+      return;
+    }
     camera.position.set(p.x + Math.sin(player.yaw) * 4.2 - Math.cos(player.yaw) * 1.6, p.y + 1.7, p.z + Math.cos(player.yaw) * 4.2 + Math.sin(player.yaw) * 1.6);
     camera.lookAt(p.x - Math.cos(player.yaw) * 0.8, p.y + 1.1, p.z + Math.sin(player.yaw) * 0.8);
   };
@@ -356,7 +367,7 @@ function start(S) {
     const dt = Math.min(clock.getDelta(), 0.05);
     t += dt;
     if (mode === 'play') {
-      if (input.hit('KeyX') && player.iron.active) ui.banner('Iron Man suit is on', 'Press I to take the armor off first');
+      if (input.hit('KeyX') && player.iron.active) ui.banner('Iron Man suit is on', say('Press I to take the armor off first', 'Switch to Walk first'));
       else if (input.hit('KeyX')) {
         const order = ['student', 'spidey', 'stealth'];
         const next = order[(order.indexOf(look.suit || 'student') + 1) % order.length];
@@ -364,7 +375,7 @@ function start(S) {
         player.setLook(look);
         store.set('look', look);
         const label = next === 'spidey' ? 'Spider-Mustang Suit' : next === 'stealth' ? 'Stealth Suit' : 'SMU Student Outfit';
-        ui.banner(label, next === 'student' ? 'Back in campus casuals' : 'Hold F or Right-Click to web-swing · G to web-zip');
+        ui.banner(label, next === 'student' ? 'Back in campus casuals' : say('Hold F or Right-Click to web-swing · G to web-zip', 'Hold Swing to web-swing'));
       }
       player.noHeli = !!games.current;
       player.update(dt, input, camera);
@@ -372,7 +383,7 @@ function start(S) {
       passport.update(dt, player);
       if (input.hit('KeyL')) passport.show(!passport.open);
     } else if (mode === 'customize') {
-      player.yaw += dt * 0.6;
+      player.yaw += dt * (coarse ? 0.35 : 0.6);
       player.model.rotation.y = player.yaw;
       player.model.position.copy(player.pos);
       customizeCam();

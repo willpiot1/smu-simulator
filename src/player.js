@@ -4,6 +4,7 @@ import { WebSwinger } from './webswing.js';
 import { Helicopter } from './helicopter.js';
 import { IronSuit } from './ironsuit.js';
 import { beep } from './games.js';
+import { say } from './lite.js';
 
 export class Input {
   constructor(canvas) {
@@ -24,23 +25,34 @@ export class Input {
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
     addEventListener('blur', () => { this.keys.clear(); this.rightDown = false; this.webTouchHeld = false; });
-    let last = null, touchId = null;
+    let last = null, touchId = null, gap = 0;
+    const fingers = new Map(), spread = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); };
     canvas.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'mouse' && e.button === 2) {
         this.rightDown = true;
         return;
       }
-      if (e.pointerType === 'touch' && e.clientX < innerWidth * 0.4) return;
+      if (e.pointerType === 'touch') {
+        fingers.set(e.pointerId, [e.clientX, e.clientY]);
+        if (fingers.size === 2) { gap = spread(); this.dragging = false; return; } // second finger: pinch to zoom
+        if (fingers.size > 2) return;
+      }
       this.dragging = true; last = [e.clientX, e.clientY]; touchId = e.pointerId;
       canvas.setPointerCapture(e.pointerId);
     });
     canvas.addEventListener('pointermove', (e) => {
+      if (fingers.has(e.pointerId)) {
+        fingers.set(e.pointerId, [e.clientX, e.clientY]);
+        if (fingers.size === 2) { const g = spread(); this.wheel += (gap - g) * 4; gap = g; return; }
+      }
       if (!this.dragging || e.pointerId !== touchId) return;
-      this.dx += e.clientX - last[0]; this.dy += e.clientY - last[1];
+      const k = e.pointerType === 'touch' ? 1.7 : 1; // a thumb has less room than a mouse
+      this.dx += (e.clientX - last[0]) * k; this.dy += (e.clientY - last[1]) * k;
       last = [e.clientX, e.clientY];
       this.lastLook = performance.now() / 1000;
     });
     const up = (e) => {
+      fingers.delete(e.pointerId);
       if (e.pointerType === 'mouse' && e.button === 2) this.rightDown = false;
       if (e.pointerId === touchId) this.dragging = false;
     };
@@ -49,39 +61,30 @@ export class Input {
     canvas.addEventListener('wheel', (e) => { this.wheel += e.deltaY; e.preventDefault(); }, { passive: false });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
-    // virtual joystick
-    const stick = document.getElementById('stick'), knob = document.getElementById('stickKnob');
+    // thumbstick: appears under the left thumb, wherever it lands
+    const pad = document.getElementById('touch'), stick = document.getElementById('stick'), knob = document.getElementById('stickKnob');
     let sid = null, center = null;
-    stick.addEventListener('pointerdown', (e) => {
-      sid = e.pointerId; stick.setPointerCapture(sid);
-      const r = stick.getBoundingClientRect(); center = [r.left + r.width / 2, r.top + r.height / 2];
-      move(e);
-    });
     const move = (e) => {
       if (e.pointerId !== sid) return;
-      let x = (e.clientX - center[0]) / 50, y = (e.clientY - center[1]) / 50;
+      let x = (e.clientX - center[0]) / 46, y = (e.clientY - center[1]) / 46;
       const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
-      this.stick = { x, y };
+      this.stick = l < 0.14 ? { x: 0, y: 0 } : { x, y };
       knob.style.transform = `translate(${x * 40}px, ${y * 40}px)`;
     };
-    stick.addEventListener('pointermove', move);
-    const end = (e) => { if (e.pointerId !== sid) return; sid = null; this.stick = { x: 0, y: 0 }; knob.style.transform = ''; };
-    stick.addEventListener('pointerup', end);
-    stick.addEventListener('pointercancel', end);
-    const tap = (id, code) => {
-      const el = document.getElementById(id);
-      if (!el) return;
-      el.addEventListener('pointerdown', (e) => { e.stopPropagation(); this.pressed.add(code); this.tapHeld = code; setTimeout(() => (this.tapHeld = null), 250); });
+    pad.addEventListener('pointerdown', (e) => {
+      if (e.target.id !== 'stickZone' || sid !== null) return;
+      e.preventDefault(); sid = e.pointerId; e.target.setPointerCapture(sid);
+      center = [Math.max(62, e.clientX), Math.min(innerHeight - 62, e.clientY)];
+      Object.assign(stick.style, { left: `${center[0] - 56}px`, top: `${center[1] - 56}px`, bottom: 'auto' }); stick.classList.add('on');
+      move(e);
+    });
+    pad.addEventListener('pointermove', move);
+    const end = (e) => {
+      if (e.pointerId !== sid) return;
+      sid = null; this.stick = { x: 0, y: 0 }; knob.style.transform = ''; stick.classList.remove('on');
+      Object.assign(stick.style, { left: '', top: '', bottom: '' });
     };
-    tap('tRide', 'KeyE'); tap('tScoot', 'KeyR'); tap('tAct', 'KeyT'); tap('tHeli', 'KeyC'); tap('tIron', 'KeyI');
-    // JUMP stays held while your thumb is down, so it can climb in flight
-    const tJump = document.getElementById('tJump');
-    if (tJump) {
-      tJump.addEventListener('pointerdown', (e) => { e.stopPropagation(); this.pressed.add('Space'); this.tapHeld = 'Space'; tJump.setPointerCapture(e.pointerId); });
-      const jumpUp = () => { if (this.tapHeld === 'Space') this.tapHeld = null; };
-      tJump.addEventListener('pointerup', jumpUp);
-      tJump.addEventListener('pointercancel', jumpUp);
-    }
+    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(t, end);
     const tWeb = document.getElementById('tWeb');
     if (tWeb) {
       tWeb.addEventListener('pointerdown', (e) => { e.stopPropagation(); this.webTouchHeld = true; tWeb.setPointerCapture(e.pointerId); });
@@ -90,7 +93,7 @@ export class Input {
       tWeb.addEventListener('pointercancel', webUp);
     }
   }
-  down(...codes) { return this.enabled && codes.some((c) => this.keys.has(c) || this.tapHeld === c); }
+  down(...codes) { return this.enabled && codes.some((c) => this.keys.has(c)); }
   hit(code) { return this.enabled && this.pressed.has(code); }
   webHeld() { return this.enabled && (this.keys.has('KeyF') || this.rightDown || this.webTouchHeld); }
   endFrame() { this.pressed.clear(); this.dx = this.dy = this.wheel = 0; }
@@ -192,7 +195,7 @@ export class Player {
   selectTravel(mode, camera) {
     const ui = this.ui;
     if (this.frozen > 0) return false;
-    if (this.iron.active) { ui?.banner('Iron Man suit is on', 'Press I to take the armor off first'); return false; }
+    if (this.iron.active) { ui?.banner('Iron Man suit is on', say('Press I to take the armor off first', 'Switch to Walk first')); return false; }
     if (this.heli.flying) {
       if (mode === 'heli') mode = 'walk'; // pressing 4 again lands, like C
       this.afterLanding = mode;
@@ -203,7 +206,7 @@ export class Player {
       ui?.banner(mode === 'heli' ? 'Helicopter grounded' : 'No vehicles right now', 'Finish or give up the current challenge first');
       return false;
     }
-    if (mode === 'heli') { this.boardHeli(); ui?.banner('SMU Air One', 'W/S fly · A/D turn · Space climb · Q descend · Shift boost · V aerial view · 4 or C land'); return true; }
+    if (mode === 'heli') { this.boardHeli(); ui?.banner('SMU Air One', say('W/S fly · A/D turn · Space climb · Q descend · Shift boost · V aerial view · 4 or C land', 'Hold Up to climb. Switch to Walk to land.')); return true; }
     this.applyGroundTravel(mode);
     return false;
   }
@@ -318,7 +321,7 @@ export class Player {
     }
     if (input.hit('KeyC') && this.frozen <= 0) {
       if (this.noBike || this.noHeli) this.ui?.banner('Helicopter grounded', 'Finish or give up the current challenge first');
-      else { this.boardHeli(); this.ui?.banner('SMU Air One', 'W/S fly · A/D turn · Space climb · Q descend · Shift boost · V aerial view · C land'); return; }
+      else { this.boardHeli(); this.ui?.banner('SMU Air One', say('W/S fly · A/D turn · Space climb · Q descend · Shift boost · V aerial view · C land', '')); return; }
     }
     // camera orbit
     this.camYaw -= input.dx * 0.0042 * this.sens;

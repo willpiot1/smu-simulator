@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { LITE } from './lite.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { rng } from './world.js';
 import { scan } from './pbr.js';
@@ -218,13 +219,13 @@ function woodMaterial(tan = false) {
 }
 
 // ---- impostors ----
-const AZ = 8, EL = [0.12, 0.85], TILE = 224;
+const AZ = 8, EL = [0.12, 0.85], TILE = LITE ? 128 : 224;
 /** Half extents of the framing used for a tree of radius r / height h seen from elevation e. */
 const HW = 1.34, half = (r, h, e) => [HW * r, 0.62 * h * Math.cos(e) + HW * r * Math.sin(e)], MID = 0.55;
 
 function bakeImpostors(renderer, shapes, bare = false) {
   const W = AZ * TILE, H = shapes.length * EL.length * TILE;
-  const mk = () => new THREE.WebGLRenderTarget(W, H, { samples: 4, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: 4 });
+  const mk = () => new THREE.WebGLRenderTarget(W, H, { samples: LITE ? 0 : 4, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: 4 });
   const rts = [mk(), mk()];
   const saved = { rt: renderer.getRenderTarget(), auto: renderer.autoClear, tm: renderer.toneMapping, cc: renderer.getClearColor(new THREE.Color()), ca: renderer.getClearAlpha(), sh: renderer.shadowMap.enabled };
   renderer.autoClear = false; renderer.toneMapping = THREE.NoToneMapping;

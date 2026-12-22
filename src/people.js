@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { pick, release } from './lite.js';
 import { gunzipSync } from 'three/examples/jsm/libs/fflate.module.js';
 import packUrl from './assets/people/people.bin?url';
 import clothDUrl from './assets/people/cloth_d.webp';
@@ -15,7 +16,7 @@ const geos = new Map(), texs = new Map(), mats = [];
 function tex(url, srgb) {
   let t = texs.get(url);
   if (!t) {
-    t = new THREE.TextureLoader().load(url); t.flipY = false; t.anisotropy = 8;
+    t = release(new THREE.TextureLoader().load(url)); t.flipY = false; t.anisotropy = 8;
     if (srgb) t.colorSpace = THREE.SRGBColorSpace;
     texs.set(url, t);
   }
@@ -204,7 +205,7 @@ export const coldWear = { value: 0 };
 function material(sx, eth, L) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0, side: THREE.DoubleSide });
   const C = (h, k = 1) => { const c = new THREE.Color(h), g = c.r * 0.21 + c.g * 0.72 + c.b * 0.07; return { value: c.lerp(new THREE.Color(g, g, g), 0.24).multiplyScalar(k) }; }, J = pack.joints[sx];
-  const u = { tSkin: { value: tex(skinUrls[`./assets/people/skin_${sx}${eth}.webp`], true) }, tCloth: { value: tex(clothDUrl) }, tClothN: { value: tex(clothNUrl) }, tHair: { value: tex(hairUrl) },
+  const u = { tSkin: { value: tex(pick(`skin_${sx}${eth}`, skinUrls[`./assets/people/skin_${sx}${eth}.webp`]), true) }, tCloth: { value: tex(pick('cloth_d', clothDUrl)) }, tClothN: { value: tex(pick('cloth_n', clothNUrl)) }, tHair: { value: tex(pick('hair', hairUrl)) },
     uSkinT: { value: new THREE.Vector3(...L.tint) }, uShirt: C(L.shirt, 0.80), uPants: C(L.pants, 0.95), uHair: C(L.hair), uPrint: C(L.print), uPrintOn: { value: L.printOn }, tPrint: { value: printTexture() }, uPB: { value: new THREE.Vector4(...L.printBox) }, uPT: { value: sx === 'f' ? 1 : 0 }, uHat: C(L.hatC || '#888'), uHat2: C(L.hat2 || '#444'), uDenim: { value: L.denim }, uTrim: C(L.trim || '#000'), uTrim2: C(L.trim2 || '#111'),
     uCold: coldWear, uArm: { value: new THREE.Vector2(...['armL', 'handR'].map((n) => pack.bones.indexOf(n))) }, uWear: { value: L.wear }, uJ: { value: new THREE.Vector4(J.handL[1], J.armL[1], J.head[1] - 0.035, J.shinL[1]) } };
   m.userData.u = u;
