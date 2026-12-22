@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { pick, release } from './lite.js';
 import brickD from './assets/pbr/brick_d.webp?url';
 import brickN from './assets/pbr/brick_n.webp?url';
 import brickId from './assets/pbr/brick_id.png?url';
@@ -26,7 +27,7 @@ const cache = new Map(), loader = new THREE.TextureLoader();
 export function scan(name) {
   let t = cache.get(name);
   if (t) return t;
-  t = loader.load(URLS[name]);
+  t = release(loader.load(pick(name.replace(/[DN]$/, (c) => '_' + c.toLowerCase()), URLS[name])));
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = 8;
   if (name.endsWith('D')) t.colorSpace = THREE.SRGBColorSpace;

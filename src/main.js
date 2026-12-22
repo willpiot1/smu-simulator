@@ -1,3 +1,4 @@
+import { LITE, RECOVERING, slim } from './lite.js';
 import { mergeStill } from './batch.js';
 import { applyLamplight } from './nightlight.js';
 import { terrainHeight } from './terrain.js';
@@ -37,8 +38,8 @@ if (!hasWebGL2) {
   throw new Error('WebGL 2 unavailable');
 }
 const coarse0 = matchMedia('(pointer: coarse)').matches;
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, coarse0 ? 1.5 : 2));
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: !RECOVERING, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, RECOVERING ? 1 : coarse0 ? 1.5 : 2));
 canvas.addEventListener('webglcontextlost', (e) => {
   e.preventDefault();
   ui.banner('Graphics reset by the browser', 'Reload the page to keep playing');
@@ -62,6 +63,7 @@ const coarsePointer = matchMedia('(pointer: coarse)').matches;
 const settings = Object.assign({ gameDay: 'auto', lights: 'auto', time: 'real', wx: 'real', season: 'live', shadows: !coarsePointer, names: true, sens: 1, quality: coarsePointer ? 'low' : 'high', traffic: 'real' }, store.get('settings', {}));
 settings.time = { 8: 'morning', 13: 'noon', 18.6: 'golden', 21.5: 'night' }[settings.time] || settings.time; // older saves stored hours
 const returning = !!store.get('look', null);
+if (LITE) { settings.quality = 'low'; if (RECOVERING) settings.shadows = false; $('setQuality').closest('label').remove(); } // the other levels need more memory than a phone allows
 let look = store.get('look', null) || randomLook();
 let playerName = store.get('name', '');
 
@@ -73,6 +75,7 @@ async function boot() {
   await frame();
   const world = new World(scene, data);
   await world.build();
+  slim(world.root);
   ui.bootProgress(0.8, 'Planting live oaks…');
   await frame();
   const landmarks = new Landmarks(scene, world);
@@ -85,7 +88,7 @@ async function boot() {
   post = new Post(renderer, scene, camera);
   const grass = coarse0 ? null : new Grass(scene, world, landmarks);
   const scooters = new Scooters(scene, world, landmarks);
-  const npcs = new NPCs(scene, world, matchMedia('(pointer: coarse)').matches ? 50 : 100, landmarks.benchSpots);
+  const npcs = new NPCs(scene, world, matchMedia('(pointer: coarse)').matches ? (RECOVERING ? 14 : 34) : 100, landmarks.benchSpots);
   const traffic = new Traffic(scene, world, { coarse: matchMedia('(pointer: coarse)').matches });
   ui.traffic = traffic;
   const player = new Player(scene, world, look, landmarks, scooters);
@@ -103,6 +106,7 @@ async function boot() {
   const bigmap = new BigMap(world, places);
   mergeStill(landmarks.group, (t) => landmarks.update(t, 0));
   applyLamplight(scene, terrainHeight(-14, 34));
+  slim(scene);
   start({ world, landmarks, grass, scooters, sky, npcs, player, input, games, gameDay, lights, passport, traffic, places, bigmap });
 }
 const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
@@ -135,7 +139,7 @@ function start(S) {
     traffic.setMode(settings.traffic);
     player.sens = settings.sens;
     $('setTime').value = settings.time; $('setWx').value = settings.wx; $('setShadows').checked = settings.shadows;
-    $('setNames').checked = settings.names; $('setSens').value = settings.sens; $('setQuality').value = settings.quality;
+    $('setNames').checked = settings.names; $('setSens').value = settings.sens; if ($('setQuality')) $('setQuality').value = settings.quality;
     $('setSeason').value = settings.season;
     $('setGameDay').value = settings.gameDay; $('setLights').value = settings.lights; $('setTraffic').value = settings.traffic;
     gameDay.setActive(settings.gameDay === 'on' || (settings.gameDay === 'auto' && gameDaySeason()));
@@ -148,7 +152,7 @@ function start(S) {
   $('setShadows').onchange = (e) => { settings.shadows = e.target.checked; applySettings(); scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; }); };
   $('setSeason').onchange = (e) => { settings.season = e.target.value; applySettings(); };
   $('setNames').onchange = (e) => { settings.names = e.target.checked; applySettings(); };
-  $('setQuality').onchange = (e) => { settings.quality = e.target.value; applySettings(); };
+  if ($('setQuality')) $('setQuality').onchange = (e) => { settings.quality = e.target.value; applySettings(); };
   $('setSens').oninput = (e) => { settings.sens = Number(e.target.value); applySettings(); };
   $('setGameDay').onchange = (e) => { settings.gameDay = e.target.value; applySettings(); };
   $('setLights').onchange = (e) => { settings.lights = e.target.value; applySettings(); };

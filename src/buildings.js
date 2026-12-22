@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { pick, release } from './lite.js';
 import roofs from './data/roofs.json';
 import { wallMaterial, surfaceMaterial, scan, NOISE } from './pbr.js';
 import { terrainHeight, terrainUnder, TERRAIN_BOUNDS } from './terrain.js';
@@ -926,7 +927,7 @@ export function buildAerialGround(root, manifest, onTile, lawn) {
     m.onBeforeCompile = (sh) => {
       sh.uniforms.uNoise = { value: noise };
       sh.uniforms.uGrass = { value: scan('turfD') }; sh.uniforms.uGrassN = { value: scan('turfN') }; sh.uniforms.uConc = { value: scan('concreteD') }; sh.uniforms.uAsph = { value: scan('asphaltD') };
-      sh.uniforms.uLawn = { value: lawn?.tex ?? null };
+      sh.uniforms.uLawn = { value: lawn?.tex ? release(lawn.tex) : null };
       sh.uniforms.uLawnRect = { value: lawn?.rect ?? new THREE.Vector4(0, 0, 0, 0) };
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vWXZ;')
         .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWXZ = (modelMatrix * vec4(transformed,1.0)).xz;');
@@ -1009,7 +1010,7 @@ export function buildAerialGround(root, manifest, onTile, lawn) {
   for (const t of manifest.tiles) {
     const url = tileUrls[`./data/imagery/${t.f}`];
     if (!url) continue;
-    const map = loader.load(url, () => onTile?.());
+    const map = release(loader.load(pick(t.f.replace('.webp', ''), url), () => onTile?.()));
     map.colorSpace = THREE.SRGBColorSpace;
     map.anisotropy = 8;
     const mat = new THREE.MeshStandardMaterial({ map, roughness: 0.97, metalness: 0 });

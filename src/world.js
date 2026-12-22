@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { LITE } from './lite.js';
 import { buildBuildingMeshes, buildAerialGround, buildEntrances, buildStepWays } from './buildings.js';
 import { terrainHeight, terrainUnder, flattenTerrain } from './terrain.js';
 import { flattenWashburne } from './washburne.js';
@@ -358,7 +359,8 @@ export class World {
     g.globalCompositeOperation = 'lighter'; g.fillStyle = '#0000ff';
     for (const a of this.data.areas) if (a.t === 'parking') poly(toPts(a.p));
     g.globalCompositeOperation = 'source-over';
-    this.lawnData = { px: g.getImageData(0, 0, w, h).data, x0, z0, w, h };
+    let px = g.getImageData(0, 0, w, h).data; if (LITE) px = Uint8Array.from({ length: w * h }, (_, i) => px[i * 4]); // red alone is all that is read back
+    this.lawnData = { px, st: LITE ? 1 : 4, x0, z0, w, h };
     const tex = new THREE.CanvasTexture(c);
     tex.flipY = false;
     tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false;
@@ -668,7 +670,7 @@ export class World {
     if (!L) return 0;
     const ix = Math.floor(x - L.x0), iz = Math.floor(z - L.z0);
     if (ix < 0 || iz < 0 || ix >= L.w || iz >= L.h) return 0;
-    const v = L.px[(iz * L.w + ix) * 4] / 255;
+    const v = L.px[(iz * L.w + ix) * L.st] / 255;
     return v > 0.75 ? v : 0; // only mapped lawn counts
   }
   findNamed(name) { return this.named.find((n) => n.name === name); }

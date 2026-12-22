@@ -120,6 +120,7 @@ npm run world
 
 - `tools/build_world.py`: converts OSM data into compact local-meter geometry.
 - `src/world.js`: roads, water, collision grid, area names, footpath graph.
+- `src/lite.js`: keeps phones and tablets under their memory limit (small textures from `tools/make_lite_textures.py`, welded geometry, restart after a crash).
 - `src/buildings.js`: facade textures, walls, cornices, hip roofs and dormers, the aerial-photo ground.
 - `src/post.js`: ambient occlusion, bloom, tone mapping, final colour grade.
 - `src/grass.js`: instanced blades of turf that follow the camera.

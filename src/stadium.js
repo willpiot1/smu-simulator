@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { LITE } from './lite.js';
 import { NOISE, scan, wallMaterial } from './pbr.js';
 import { merge } from './furniture.js';
 
@@ -65,7 +66,7 @@ export function canopy(color) {
 
 /** Paint only, on a transparent sheet: 120 m x 59 m. */
 function markings() {
-  const S = 4096 / 1200, c = document.createElement('canvas'); c.width = 4096; c.height = Math.round(590 * S); const g = c.getContext('2d'); g.scale(S, S);
+  const W0 = LITE ? 2048 : 4096, S = W0 / 1200, c = document.createElement('canvas'); c.width = W0; c.height = Math.round(590 * S); const g = c.getContext('2d'); g.scale(S, S);
   const W = '#f4f4f0', block = '"Rockwell", "Roboto Slab", Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
   g.fillStyle = '#a5142a'; g.fillRect(52, 52, 90, 486); g.fillStyle = '#26459a'; g.fillRect(1058, 52, 90, 486);
   g.fillStyle = W; for (const [x, y, w, h] of [[34, 34, 1132, 18], [34, 538, 1132, 18], [34, 34, 18, 522], [1148, 34, 18, 522]]) g.fillRect(x, y, w, h);

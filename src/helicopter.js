@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { pick, release } from './lite.js';
 import logoUrl from './assets/mustang-logo.webp';
 
 // SMU Air One: a light single-engine helicopter in Mustang red and blue for aerial tours of the Hilltop.
@@ -53,7 +54,7 @@ function buildModel() {
   stripeGeo.rotateX(Math.PI / 2);
   for (const s of [1, -1]) { const st = add(stripeGeo, blue, 0, 2.2, -3.75); st.rotation.z = s > 0 ? 0 : Math.PI; }
   const fin = add(new THREE.BoxGeometry(0.08, 1.45, 0.95), white, 0, 2.85, -6.45); fin.rotation.x = -0.32;
-  const logoTex = new THREE.TextureLoader().load(logoUrl);
+  const logoTex = release(new THREE.TextureLoader().load(pick('mustang-logo', logoUrl)));
   logoTex.colorSpace = THREE.SRGBColorSpace;
   const logoMat = new THREE.MeshStandardMaterial({ map: logoTex, transparent: true, alphaTest: 0.2, roughness: 0.5, depthWrite: false });
   for (const s of [1, -1]) {
