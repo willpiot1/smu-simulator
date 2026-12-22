@@ -3,6 +3,8 @@ import * as THREE from 'three';
 // Phones and tablets give a web page a hard memory limit (Safari reloads the page past it, then gives up with
 // "a problem repeatedly occurred"). Everything here keeps a touch device well under it. Desktops are untouched.
 export const LITE = matchMedia('(pointer: coarse)').matches;
+/** Instructions worded for a keyboard, or for thumbs. */
+export const say = (keys, touch) => (LITE ? touch : keys);
 
 /** The previous visit in this tab died without closing: come back with less on screen rather than crash again. */
 const RUN = 'smusim.run';

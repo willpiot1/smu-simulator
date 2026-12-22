@@ -93,6 +93,10 @@ export class UI {
       for (const b of document.querySelectorAll('#travelBar button')) b.classList.toggle('on', b.dataset.mode === mode);
       $('travelBar').classList.toggle('iron', mode === 'iron');
     }
+    if (this.touch) {
+      const r = player.heli.flying ? 'heli' : player.iron.flying ? 'fly' : mode;
+      if (r !== this._ride) { this._ride = r; this.touch.ride(r); }
+    }
     const mph = String(Math.round(player.speed * 2.237));
     const sp = $('travelSpeed').firstChild;
     if (sp.textContent !== mph) sp.textContent = mph;
@@ -130,6 +134,11 @@ export class UI {
     el.innerHTML = '<kbd>M</kbd> MAP · <kbd>F</kbd>/<kbd>R-CLICK</kbd> WEB-SWING · <kbd>G</kbd> ZIP · <kbd>X</kbd> SUIT · <kbd>I</kbd> IRON MAN';
   }
   updateAbilities(player, camera) {
+    this.abilityText(player, camera);
+    const pill = $('speedPill');
+    if (this.touch && pill.textContent !== this._pill) this._pill = pill.textContent = pill.textContent.replace(/^(IRON MAN|SMU AIR ONE|WEB-SWING|WEB-ZIP|AIRBORNE) · /, '').replace(/ · AFTERBURNER$/, '').replace('MPH', 'mph').replace('FT', 'ft').replace(/[A-Z]{4,}.*/, (w) => w[0] + w.slice(1).toLowerCase()); // no room for the long form
+  }
+  abilityText(player, camera) {
     const ret = $('webReticle');
     const pill = $('speedPill');
     if (player.noBike) {
@@ -177,10 +186,9 @@ export class UI {
   }
   prompt(key, text) {
     const el = $('prompt');
-    if (!key) { el.classList.add('hidden'); $('tAct').classList.add('hidden'); return; }
+    if (!key) { el.classList.add('hidden'); return; }
     $('promptKey').textContent = key; $('promptText').textContent = text;
     el.classList.remove('hidden');
-    $('tAct').classList.remove('hidden');
   }
   banner(text, small = '') {
     const el = $('banner');
@@ -208,6 +216,10 @@ export class UI {
   gameTimer(t) { $('gameTimer').textContent = t; }
   gameHint(t) { $('gameHint').textContent = t; }
   gameList(items) {
+    if (this.touch && items.length) { // the full list does not fit: say what is left
+      const left = items.filter((i) => !i.done), n = left.find((i) => i.next) || left[0];
+      if (n) this.gameHint(`${items.length - left.length}/${items.length} · next: ${n.text}`);
+    }
     const ol = $('gameList');
     const html = items.map((i) => `<li class="${i.done ? 'done' : ''} ${i.next ? 'next' : ''}">${i.text}</li>`).join('');
     if (ol._html !== html) { ol.innerHTML = html; ol._html = html; }
@@ -234,6 +246,7 @@ export class UI {
       if (e.key === 'Enter') { const v = inp.value.trim(); this.closeChat(); if (v) onSend(v); }
       if (e.key === 'Escape') this.closeChat();
     };
+    inp.onblur = () => { if (this.touch && this.chatOpen) this.closeChat(); }; // the keyboard was put away
   }
   closeChat() {
     this.chatOpen = false;

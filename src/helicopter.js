@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { pick, release } from './lite.js';
+import { pick, release, say } from './lite.js';
 import logoUrl from './assets/mustang-logo.webp';
 
 // SMU Air One: a light single-engine helicopter in Mustang red and blue for aerial tours of the Hilltop.
@@ -173,7 +173,7 @@ export class Helicopter {
   tryExit(player, ui) {
     const surf = this.surfaceBelow(this.pos.x, this.pos.z, this.pos.y + 0.5);
     if (this.pos.y - surf.y > 1.2) { this.landing = true; ui?.banner('Landing…', 'Setting down on the Hilltop'); return false; }
-    if (surf.roof) { this.landing = false; ui?.banner("Can't drop you on a roof", 'Fly over open ground and press C again'); return false; }
+    if (surf.roof) { this.landing = false; ui?.banner("Can't drop you on a roof", say('Fly over open ground and press C again', 'Fly over open ground first')); return false; }
     this.flying = false; this.landing = false;
     const r = new THREE.Vector2(Math.cos(this.yaw), -Math.sin(this.yaw));
     let x = this.pos.x - r.x * 3.4, z = this.pos.z - r.y * 3.4;

@@ -1,3 +1,4 @@
+import { say } from './lite.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
@@ -706,7 +707,7 @@ export class IronSuit {
     fwd = clamp(fwd, -1, 1); turn = clamp(turn, -1, 1);
     if (input.hit('KeyI')) {
       this.autoLand = !this.autoLand;
-      if (this.autoLand) player.ui?.banner('Coming in to land', 'Press I again (or Space) to keep flying');
+      if (this.autoLand) player.ui?.banner('Coming in to land', say('Press I again (or Space) to keep flying', 'Tap Up to keep flying'));
     }
     if (this.autoLand) { fwd = 0; turn *= 0.3; if (input.hit('Space') && !player.noBike) this.autoLand = false; else lift = -1; }
     const boost = input.down('ShiftLeft', 'ShiftRight') && fwd > 0;
