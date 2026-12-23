@@ -173,7 +173,7 @@ export class Helicopter {
   tryExit(player, ui) {
     const surf = this.surfaceBelow(this.pos.x, this.pos.z, this.pos.y + 0.5);
     if (this.pos.y - surf.y > 1.2) { this.landing = true; ui?.banner('Landing…', 'Setting down on the Hilltop'); return false; }
-    if (surf.roof) { this.landing = false; ui?.banner("Can't drop you on a roof", say('Fly over open ground and press C again', 'Fly over open ground first')); return false; }
+    if (surf.roof) { this.landing = false; ui?.banner("Can't drop you on a roof", say('Fly over open ground and press C again', 'Fly over open ground first', 'Fly over open ground and press □ again')); return false; }
     this.flying = false; this.landing = false;
     const r = new THREE.Vector2(Math.cos(this.yaw), -Math.sin(this.yaw));
     let x = this.pos.x - r.x * 3.4, z = this.pos.z - r.y * 3.4;

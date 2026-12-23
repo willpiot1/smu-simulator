@@ -15,7 +15,8 @@ export class Input {
     this.rightDown = false;
     this.webTouchHeld = false;
     this.lastLook = -10;
-    this.stick = { x: 0, y: 0 };
+    this.touchStick = { x: 0, y: 0 };
+    this.pad = { keys: new Set(), stick: { x: 0, y: 0 }, web: false }; // filled each frame by gamepad.js
     this.enabled = true;
     addEventListener('keydown', (e) => {
       if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
@@ -68,7 +69,7 @@ export class Input {
       if (e.pointerId !== sid) return;
       let x = (e.clientX - center[0]) / 46, y = (e.clientY - center[1]) / 46;
       const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
-      this.stick = l < 0.14 ? { x: 0, y: 0 } : { x, y };
+      this.touchStick = l < 0.14 ? { x: 0, y: 0 } : { x, y };
       knob.style.transform = `translate(${x * 40}px, ${y * 40}px)`;
     };
     pad.addEventListener('pointerdown', (e) => {
@@ -81,7 +82,7 @@ export class Input {
     pad.addEventListener('pointermove', move);
     const end = (e) => {
       if (e.pointerId !== sid) return;
-      sid = null; this.stick = { x: 0, y: 0 }; knob.style.transform = ''; stick.classList.remove('on');
+      sid = null; this.touchStick = { x: 0, y: 0 }; knob.style.transform = ''; stick.classList.remove('on');
       Object.assign(stick.style, { left: '', top: '', bottom: '' });
     };
     for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(t, end);
@@ -93,9 +94,13 @@ export class Input {
       tWeb.addEventListener('pointercancel', webUp);
     }
   }
-  down(...codes) { return this.enabled && codes.some((c) => this.keys.has(c)); }
+  /** Whichever analog stick is in use: the controller's, or the one under the left thumb. */
+  get stick() { const p = this.pad.stick; return p.x || p.y ? p : this.touchStick; }
+  /** Shift, or the on-screen stick pushed all the way (a controller sprints with L3 or L2). */
+  get sprint() { return this.down('ShiftLeft', 'ShiftRight') || Math.hypot(this.touchStick.x, this.touchStick.y) > 0.95; }
+  down(...codes) { return this.enabled && codes.some((c) => this.keys.has(c) || this.pad.keys.has(c)); }
   hit(code) { return this.enabled && this.pressed.has(code); }
-  webHeld() { return this.enabled && (this.keys.has('KeyF') || this.rightDown || this.webTouchHeld); }
+  webHeld() { return this.enabled && (this.keys.has('KeyF') || this.rightDown || this.webTouchHeld || this.pad.web); }
   endFrame() { this.pressed.clear(); this.dx = this.dy = this.wheel = 0; }
 }
 
@@ -195,7 +200,7 @@ export class Player {
   selectTravel(mode, camera) {
     const ui = this.ui;
     if (this.frozen > 0) return false;
-    if (this.iron.active) { ui?.banner('Iron Man suit is on', say('Press I to take the armor off first', 'Switch to Walk first')); return false; }
+    if (this.iron.active) { ui?.banner('Iron Man suit is on', say('Press I to take the armor off first', 'Switch to Walk first', 'Press □ to take the armor off first')); return false; }
     if (this.heli.flying) {
       if (mode === 'heli') mode = 'walk'; // pressing 4 again lands, like C
       this.afterLanding = mode;
@@ -206,7 +211,7 @@ export class Player {
       ui?.banner(mode === 'heli' ? 'Helicopter grounded' : 'No vehicles right now', 'Finish or give up the current challenge first');
       return false;
     }
-    if (mode === 'heli') { this.boardHeli(); ui?.banner('SMU Air One', say('W/S fly · A/D turn · Space climb · Q descend · Shift boost · V aerial view · 4 or C land', 'Hold Up to climb. Switch to Walk to land.')); return true; }
+    if (mode === 'heli') { this.boardHeli(); ui?.banner('SMU Air One', say('W/S fly · A/D turn · Space climb · Q descend · Shift boost · V aerial view · 4 or C land', 'Hold Up to climb. Switch to Walk to land.', 'R2 fly · Left stick turn · × climb · ○ descend · L3 boost · △ aerial view · □ land')); return true; }
     this.applyGroundTravel(mode);
     return false;
   }
@@ -391,7 +396,7 @@ export class Player {
       ix -= input.stick.x; iz -= input.stick.y;
     }
     const il = Math.hypot(ix, iz);
-    const sprint = input.down('ShiftLeft', 'ShiftRight') || Math.hypot(input.stick.x, input.stick.y) > 0.95;
+    const sprint = input.sprint;
     const wishDir = new THREE.Vector2();
     if (il > 0.01) {
       wishDir.copy(fwd).multiplyScalar(iz).addScaledVector(right, ix).normalize();

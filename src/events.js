@@ -23,7 +23,7 @@ function audio() {
     try {
       actx = new (window.AudioContext || window.webkitAudioContext)();
       const wake = () => actx.state === 'suspended' && actx.resume();
-      addEventListener('pointerdown', wake); addEventListener('keydown', wake);
+      for (const t of ['pointerdown', 'keydown', 'padpress']) addEventListener(t, wake);
     } catch { actx = null; }
   }
   return actx;

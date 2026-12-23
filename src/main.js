@@ -1,4 +1,5 @@
 import { touchUI } from './touch.js';
+import { GamepadControl } from './gamepad.js';
 import { LITE, RECOVERING, say, slim } from './lite.js';
 import { mergeStill } from './batch.js';
 import { applyLamplight } from './nightlight.js';
@@ -189,8 +190,8 @@ function start(S) {
     if (coarse) player.yaw = player.camYaw;
     if (resumed) return;
     if (gameDay.active) ui.banner('It’s Game Day on the Hilltop!', 'Tailgate on the Boulevard, then catch Peruna’s touchdown run at Ford Stadium');
-    else if (lights.active) ui.banner('Happy holidays from the Hilltop', 'The Celebration of Lights is on the Main Quad after dark' + say(' · L: Campus Passport', ''));
-    else ui.banner('Welcome to the Hilltop', coarse ? 'Left thumb moves, right side looks around. The bottom button changes how you travel.' : 'WASD move · 1–4 walk, bike, scooter, helicopter · M campus map · I Iron Man');
+    else if (lights.active) ui.banner('Happy holidays from the Hilltop', 'The Celebration of Lights is on the Main Quad after dark' + say(' · L: Campus Passport', '', ' · D-pad ▾: Campus Passport'));
+    else ui.banner('Welcome to the Hilltop', say('WASD move · 1–4 walk, bike, scooter, helicopter · M campus map · I Iron Man', 'Left thumb moves, right side looks around. The bottom button changes how you travel.', 'Left stick moves · hold R2 to web-swing · L1 R1 change ride · D-pad ▸ challenges'));
   };
   $('btnPlay').onclick = () => { flowFrom = 'title'; goStep('character'); };
   $('btnQuick').classList.toggle('hidden', !returning);
@@ -198,7 +199,8 @@ function start(S) {
   $('btnShuffle').onclick = () => { onLook({ ...randomLook(), suit: look.suit || 'student' }); ui.buildCustomizer(look, $('custName').value, onLook); };
   $('btnCustomBack').onclick = () => { saveName(); if (flowFrom === 'pause') { goStep('play'); mode = 'play'; pause(true); } else goStep('title'); };
   $('btnCustomDone').onclick = () => { saveName(); goStep('world'); };
-  $('btnWorldBack').onclick = () => goStep(player.flying || player.iron.active ? 'play' : 'character');
+  // flying from the pause menu skipped the character step, so Back returns to the pause menu
+  $('btnWorldBack').onclick = () => { if (flowFrom === 'pause' && (player.flying || player.iron.active)) { goStep('play'); mode = 'play'; pause(true); } else goStep('character'); };
   $('btnEnter').onclick = () => enterCampus();
   $('btnEditChar').onclick = () => {
     $('settings').classList.add('hidden');
@@ -276,20 +278,22 @@ function start(S) {
 
   // ----- chat -----
   const me = { key: 'player', isPlayer: true, bubble: '', bubbleT: 0, pos: player.pos };
+  const speak = (msg) => {
+    me.bubble = msg; me.bubbleT = 5;
+    ui.log(playerName || 'You', msg);
+    const n = npcs.nearest(player.pos, 22);
+    if (n) setTimeout(() => {
+      const reply = /peruna/i.test(msg) ? 'Peruna? Last I saw he was headed toward the stadium.' : /tag/i.test(msg) ? say('Tag? Press T next to me if you dare.', 'Tag? Press T next to me if you dare.', 'Tag? Press □ next to me if you dare.') : ui.randomReply();
+      npcs.say(n, reply, 4.5); ui.log(n.name, reply);
+    }, 900 + Math.random() * 900);
+  };
   const openChat = () => {
     input.enabled = false;
-    ui.openChat((msg) => {
-      me.bubble = msg; me.bubbleT = 5;
-      ui.log(playerName || 'You', msg);
-      const n = npcs.nearest(player.pos, 22);
-      if (n) setTimeout(() => {
-        const reply = /peruna/i.test(msg) ? 'Peruna? Last I saw he was headed toward the stadium.' : /tag/i.test(msg) ? 'Tag? Press T next to me if you dare.' : ui.randomReply();
-        npcs.say(n, reply, 4.5); ui.log(n.name, reply);
-      }, 900 + Math.random() * 900);
-    });
+    ui.openChat(speak);
     const restore = setInterval(() => { if (!ui.chatOpen) { input.enabled = mode === 'play'; clearInterval(restore); } }, 100);
   };
   if (coarse) ui.touch = touchUI({ ui, input, playing: () => mode === 'play', pause: () => pause(true), openMap: () => { if (mode === 'play') bigmap.show(true, player); }, openChat });
+  const pad = ui.pad = new GamepadControl({ input, ui, player, games, bigmap, places, passport, mode: () => mode, pause, speak });
   addEventListener('keydown', (e) => {
     if (e.target.tagName === 'INPUT') return;
     if (bigmap.open) {
@@ -309,7 +313,7 @@ function start(S) {
   // ----- bystanders react to the Iron Man suit -----
   const pick = (a) => a[Math.floor(Math.random() * a.length)];
   player.iron.onEvent = (type, info) => {
-    if (type === 'online') ui.banner('Iron Man suit online', coarse ? 'Tap Fly to take off' : 'Space take off · W fly · Shift afterburner · V helmet view · I suit down');
+    if (type === 'online') ui.banner('Iron Man suit online', say('Space take off · W fly · Shift afterburner · V helmet view · I suit down', 'Tap Fly to take off', 'R2 take off and fly · L3 afterburner · △ helmet view · □ suit down'));
     const lines = {
       suitup: ['Wait… is that a SUIT?', 'No way. NO WAY.', 'Somebody get a video of this!'],
       online: ['Iron Man goes to SMU?!', 'Best. Commute. Ever.', 'Is that… Tony Stark?'],
@@ -366,8 +370,9 @@ function start(S) {
     if (!onScreen) { clock.getDelta(); requestAnimationFrame(loop); return; }
     const dt = Math.min(clock.getDelta(), 0.05);
     t += dt;
+    pad.update(dt);
     if (mode === 'play') {
-      if (input.hit('KeyX') && player.iron.active) ui.banner('Iron Man suit is on', say('Press I to take the armor off first', 'Switch to Walk first'));
+      if (input.hit('KeyX') && player.iron.active) ui.banner('Iron Man suit is on', say('Press I to take the armor off first', 'Switch to Walk first', 'Press □ to take the armor off first'));
       else if (input.hit('KeyX')) {
         const order = ['student', 'spidey', 'stealth'];
         const next = order[(order.indexOf(look.suit || 'student') + 1) % order.length];
@@ -375,7 +380,7 @@ function start(S) {
         player.setLook(look);
         store.set('look', look);
         const label = next === 'spidey' ? 'Spider-Mustang Suit' : next === 'stealth' ? 'Stealth Suit' : 'SMU Student Outfit';
-        ui.banner(label, next === 'student' ? 'Back in campus casuals' : say('Hold F or Right-Click to web-swing · G to web-zip', 'Hold Swing to web-swing'));
+        ui.banner(label, next === 'student' ? 'Back in campus casuals' : say('Hold F or Right-Click to web-swing · G to web-zip', 'Hold Swing to web-swing', 'Hold R2 to web-swing · ○ to web-zip'));
       }
       player.noHeli = !!games.current;
       player.update(dt, input, camera);
@@ -436,7 +441,7 @@ function start(S) {
     requestAnimationFrame(loop);
   };
   loop();
-  if (import.meta.env.DEV) window.__smu = { ...S, renderer, scene, camera, post, wallNight, THREE }; // dev-only debugging handle
+  if (import.meta.env.DEV) window.__smu = { ...S, pad, renderer, scene, camera, post, wallNight, THREE }; // dev-only debugging handle
 }
 
 boot().catch((e) => {

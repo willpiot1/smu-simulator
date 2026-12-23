@@ -1,0 +1,66 @@
+/* Controller hints and highlight. body.pad is on only while a controller is what the player is using (gamepad.js). */
+kbd.ps { min-width: 20px; padding: 1px 6px; margin: 0 1px; border-radius: 10px; letter-spacing: 0; background: rgba(10,14,26,0.6); text-shadow: none; }
+kbd.ps.x { color: #9cc3ff; } kbd.ps.o { color: #ff9aa6; } kbd.ps.s { color: #f3b1de; } kbd.ps.t { color: #8fe6c8; }
+
+#padToast { position: fixed; left: 50%; top: 66px; z-index: 80; transform: translate(-50%, -10px); padding: 9px 18px; border-radius: 999px; background: var(--glass-strong);
+  border: 1px solid var(--line); font-size: 13px; white-space: nowrap; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.25s, transform 0.25s, visibility 0.25s; }
+#padToast.on { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
+
+#padBar { display: none; position: fixed; left: 50%; bottom: 14px; z-index: 70; transform: translateX(-50%); gap: 6px 16px; padding: 7px 16px; border-radius: 999px;
+  background: rgba(16,20,36,0.86); border: 1px solid var(--line); font-size: 12px; white-space: nowrap; pointer-events: none; }
+body.pad #padBar:not(:empty) { display: flex; }
+body.pad:has(#titleMenu:not(.hidden)) #padBar { bottom: 48px; }
+
+body.pad .padFocus { outline: 3px solid #fff !important; outline-offset: 2px; box-shadow: 0 0 0 7px rgba(74,134,255,0.75), 0 0 22px rgba(74,134,255,0.6) !important; }
+body.pad label.padFocus { border-radius: 8px; outline-offset: 3px; }
+body.pad .setupPanel .setupBody { padding: 8px 10px; margin: 0 -10px; }
+
+.padControls { display: none; }
+body.pad .controls:not(.padControls) { display: none; }
+body.pad .padControls { display: block; }
+body.pad #settings { max-height: 96vh; overflow: auto; }
+
+#padMenu { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 41; width: min(380px, 92vw); max-height: 92vh; overflow: auto; padding: 22px; display: flex; flex-direction: column;
+  gap: 10px; border-radius: 18px; background: rgba(16,20,36,0.94); border: 1px solid var(--line); }
+#padMenu h2 { margin: 0 0 4px; font-weight: 300; letter-spacing: 0.35em; font-size: 14px; }
+#padMenu .lbl { font-size: 10px; letter-spacing: 0.25em; opacity: 0.7; margin-top: 6px; }
+#padMenu .pill { width: 100%; min-width: 0; padding: 12px 10px; letter-spacing: 0.04em; font-size: 14px; }
+#padMenu .row { display: flex; gap: 10px; } #padMenu .row .pill { font-size: 12px; }
+
+body.pad:has(#settings:not(.hidden), #passport:not(.hidden), #padMenu:not(.hidden)) :is(#travelBar, #rideHint, #speedPill) { visibility: hidden; }
+
+/* keyboard letters on the HUD become controller buttons */
+body.pad #gamesPanel kbd, body.pad #promptKey, body.pad #chatBtn kbd { font-size: 0; }
+body.pad #gamesPanel kbd::after, body.pad #promptKey::after, body.pad #chatBtn kbd::after { font-size: 11px; content: 'D-PAD ▸'; }
+body.pad #gamesPanel .passBtn kbd::after { content: 'D-PAD ▾'; }
+body.pad #promptKey { display: inline-block !important; } body.pad #promptKey::after { content: '□'; color: #f3b1de; }
+body.pad.padair #prompt { display: none; }
+body.pad #offerYes::before { content: '□  '; color: #f3b1de; } body.pad #offerNo::before { content: '○  '; color: #ff9aa6; }
+body.pad:not(.touch) #btnGiveUp::before { content: 'D-PAD ▸  '; opacity: 0.7; }
+body.pad:not(.touch) #btnSettings::after { content: 'OPTIONS'; position: absolute; right: 48px; top: 13px; font-size: 10px; letter-spacing: 0.1em; opacity: 0.85; text-shadow: 0 1px 4px #000a; }
+body.pad:not(.touch) #travelBar i { display: none; }
+body.pad:not(.touch) #travelBar::before, body.pad:not(.touch) #travelSpeed::after { font-size: 10px; font-weight: 600; opacity: 0.75; }
+body.pad:not(.touch) #travelBar::before { content: 'L1 / R1'; padding: 0 6px 0 8px; }
+
+#bmCross, body.pad #bmHint { display: none; }
+body.pad #bmCross { display: block; position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%; border: 2.5px solid #c8102e; box-shadow: 0 0 0 2px #fffc; pointer-events: none; }
+#bmCross::after { content: ''; position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: #c8102e; }
+body.pad #bmTravel::before { content: '×  '; } body.pad #bmWaypoint::before { content: '□  '; }
+body.pad #bmZoom { visibility: hidden; }
+
+/* phone with a controller paired: thumb buttons fade out but still answer, so the first tap brings them back */
+body.pad.touch #stick, body.pad.touch .tbtn { opacity: 0; }
+body.pad.touch #padToast, body.touch #padToast { top: calc(var(--t) + 170px); }
+body.pad.touch #rideHint { display: block !important; bottom: calc(var(--b) + 108px); width: min(340px, 90vw); white-space: normal; text-align: center; line-height: 2.1; letter-spacing: 0.06em; }
+body.pad.touch #rideHint kbd { display: inline-block !important; }
+body.pad.touch #prompt { bottom: calc(var(--b) + 200px); }
+/* the hint strip gets its own space at the bottom, and every sheet sits on top of it */
+body.pad.touch { --strip: calc(48px + env(safe-area-inset-bottom)); }
+body.pad.touch #padBar { left: 0; right: 0; bottom: 0; transform: none; height: var(--strip); padding: 0 8px env(safe-area-inset-bottom); flex-wrap: wrap; align-content: center; justify-content: center;
+  gap: 1px 12px; border: 0; border-radius: 0; background: rgb(12,15,27); font-size: 11px; }
+body.pad.touch:has(#titleMenu:not(.hidden)):not(:has(#about:not(.hidden))) #padBar { left: 50%; right: auto; bottom: calc(var(--b) + 60px); transform: translateX(-50%); height: auto; padding: 7px 16px; border-radius: 999px; }
+body.pad.touch #settings, body.pad.touch #passport, body.pad.touch #about, body.pad.touch .setupPanel, body.pad.touch #sheet { bottom: var(--strip); }
+body.pad.touch #settings, body.pad.touch #passport, body.pad.touch #about { max-height: calc(100% - var(--t) - var(--strip)); }
+body.pad.touch #bmCard { bottom: calc(var(--strip) + 12px); }
+body.pad.touch #padBar kbd { display: inline-block !important; }
+@media (max-width: 640px) { body.pad:not(.touch) #padBar { flex-wrap: wrap; justify-content: center; width: max-content; max-width: 94vw; border-radius: 16px; } }

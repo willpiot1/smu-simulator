@@ -104,6 +104,7 @@ export class UI {
   setRideHint(player) {
     const el = $('rideHint');
     const iron = player.iron;
+    if (this.pad?.active) { el.innerHTML = this.pad.rideHint(player); return; }
     if (iron?.active) {
       if (iron.state === 'suiting') el.innerHTML = 'SUITING UP…';
       else if (iron.state === 'unsuiting') el.innerHTML = 'ARMOR DISENGAGING…';

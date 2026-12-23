@@ -641,7 +641,7 @@ export class IronSuit {
       ix -= input.stick.x; iz -= input.stick.y;
     }
     const il = Math.min(1, Math.hypot(ix, iz));
-    const sprint = input.down('ShiftLeft', 'ShiftRight') || Math.hypot(input.stick.x, input.stick.y) > 0.95;
+    const sprint = input.sprint;
     const fx = Math.sin(this.camYaw), fz = Math.cos(this.camYaw), rx = Math.cos(this.camYaw), rz = -Math.sin(this.camYaw);
     let wx = 0, wz = 0;
     if (il > 0.01) {
@@ -707,7 +707,7 @@ export class IronSuit {
     fwd = clamp(fwd, -1, 1); turn = clamp(turn, -1, 1);
     if (input.hit('KeyI')) {
       this.autoLand = !this.autoLand;
-      if (this.autoLand) player.ui?.banner('Coming in to land', say('Press I again (or Space) to keep flying', 'Tap Up to keep flying'));
+      if (this.autoLand) player.ui?.banner('Coming in to land', say('Press I again (or Space) to keep flying', 'Tap Up to keep flying', 'Press × to keep flying'));
     }
     if (this.autoLand) { fwd = 0; turn *= 0.3; if (input.hit('Space') && !player.noBike) this.autoLand = false; else lift = -1; }
     const boost = input.down('ShiftLeft', 'ShiftRight') && fwd > 0;

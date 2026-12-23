@@ -18,6 +18,8 @@ Then open http://localhost:5173 (or the port Vite prints).
 
 After changing code, run `npm run standalone` to regenerate `SMU Simulator.html`. `npm run build` produces a static site in `dist/` that you can host anywhere (Netlify, Vercel, GitHub Pages, Cloudflare Pages).
 
+**PS4 controller:** pair a DualShock 4 and press any button; every menu and ride works from the couch. The button map is in `PS4-CONTROLLER-NOTES.md`.
+
 ## Publish on Netlify
 
 The repo is ready to connect: `netlify.toml` tells Netlify to run `npm run build` and publish `dist/`. It also sets long-lived caching for the hashed assets and security headers, including a content security policy that allows only Google Fonts and the Open-Meteo weather API.
