@@ -24,7 +24,7 @@ export class UI {
   bootDone() { $('boot').classList.add('fade'); setTimeout(() => $('boot').remove(), 1400); }
 
   // ---------- title & customize ----------
-  setCaption(t) { $('titleCaption').textContent = t; }
+  setCaption(t) { if (this.caption !== t) this.caption = $('titleCaption').textContent = t; }
   buildCustomizer(look, name, onChange) {
     const rows = $('customRows');
     rows.innerHTML = '';
@@ -43,10 +43,13 @@ export class UI {
         const b = document.createElement('button');
         if (kind === 'color') { b.className = 'sw'; b.style.background = v; }
         else { b.className = 'opt'; b.textContent = kind === 'bool' ? (v ? 'yes' : 'no') : v; }
+        b.setAttribute('aria-label', label + ' ' + (b.textContent || v));
+        b.setAttribute('aria-pressed', String(look[key] === v));
         if (look[key] === v) b.classList.add('sel');
         b.onclick = () => {
           look[key] = v;
-          sw.querySelectorAll('.sel').forEach((e) => e.classList.remove('sel'));
+          sw.querySelectorAll('.sel').forEach((e) => { e.classList.remove('sel'); e.setAttribute('aria-pressed', 'false'); });
+          b.setAttribute('aria-pressed', 'true');
           b.classList.add('sel');
           onChange(look);
         };
@@ -84,6 +87,8 @@ export class UI {
     el.querySelector('.atName').textContent = name;
     el.querySelector('.atSub').textContent = sub;
     el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+    clearTimeout(this.titleTimeout);
+    this.titleTimeout = setTimeout(() => el.classList.remove('show'), 4600);
   }
   /** Highlight the current mode on the 1–4 travel bar and show speed. */
   updateTravel(player) {
@@ -187,7 +192,7 @@ export class UI {
   prompt(key, text) {
     const el = $('prompt');
     if (!key) { el.classList.add('hidden'); return; }
-    $('promptKey').textContent = key; $('promptText').textContent = text;
+    if ($('promptText').textContent !== text) { $('promptKey').textContent = key; $('promptText').textContent = text; }
     el.classList.remove('hidden');
   }
   banner(text, small = '') {
@@ -217,16 +222,17 @@ export class UI {
     $('gamesPanel').classList.add('hidden');
     $('gameHud').classList.remove('hidden');
     $('gameTitle').textContent = title;
-    this.gameList(list.map((t) => ({ text: t })));
     $('gameHint').textContent = hint;
+    this.gameList(list.map((t) => ({ text: t })));
   }
   gameEnd() { $('gamesPanel').classList.remove('hidden'); $('gameHud').classList.add('hidden'); }
-  gameTimer(t) { $('gameTimer').textContent = t; }
-  gameHint(t) { $('gameHint').textContent = t; }
+  gameTimer(t) { if ($('gameTimer').textContent !== t) $('gameTimer').textContent = t; }
+  gameHint(t) { if ($('gameHint').textContent !== t) $('gameHint').textContent = t; }
   gameList(items) {
     if (this.touch && items.length) { // the full list does not fit: say what is left
       const left = items.filter((i) => !i.done), n = left.find((i) => i.next) || left[0];
-      if (n) this.gameHint(`${items.length - left.length}/${items.length} · next: ${n.text}`);
+      if (n) this.gameHint(`${items.length - left.length}/${items.length} · ${n.text}`);
+      return;
     }
     const ol = $('gameList');
     const html = items.map((i) => `<li class="${i.done ? 'done' : ''} ${i.next ? 'next' : ''}">${i.text}</li>`).join('');
@@ -382,11 +388,13 @@ export class UI {
       // clamp to edge so off-map targets still show direction
       const dx = mk.x - player.pos.x, dz = mk.z - player.pos.z, d = Math.hypot(dx, dz), lim = (W / 2 - 10) / Z;
       const x = d > lim ? player.pos.x + (dx / d) * lim : mk.x, z = d > lim ? player.pos.z + (dz / d) * lim : mk.z;
-      g.beginPath(); g.arc(x, z, mk.r, 0, Math.PI * 2); g.fill(); g.stroke();
+      const radius = this.touch ? Math.max(9, mk.r) : mk.r;
+      g.beginPath(); g.arc(x, z, radius, 0, Math.PI * 2); g.fill(); g.stroke();
     }
     // player arrow
     g.translate(player.pos.x, player.pos.z);
     g.rotate(-player.yaw);
+    if (this.touch) g.scale(2, 2);
     g.fillStyle = '#c8102e'; g.strokeStyle = '#fff'; g.lineWidth = 1.5 / Z;
     g.beginPath(); g.moveTo(0, 7); g.lineTo(4.5, -4.5); g.lineTo(0, -2); g.lineTo(-4.5, -4.5); g.closePath(); g.fill(); g.stroke();
     g.restore();

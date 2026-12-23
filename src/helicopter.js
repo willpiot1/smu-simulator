@@ -253,7 +253,8 @@ export class Helicopter {
     player.speed = this.vel.length();
     player.model.visible = false;
 
-    this.placeCamera(dt, input, camera);
+    this.placeCamera(dt, input, camera, player);
+    player.camYaw = this.camYaw;
   }
 
   /** Visual update shared by flight and the parked, spinning-down state. */
@@ -281,9 +282,9 @@ export class Helicopter {
     if (this.rotor <= 0) this.audio(false);
   }
 
-  placeCamera(dt, input, camera) {
-    this.camYaw -= input.dx * 0.0042;
-    this.camPitch = THREE.MathUtils.clamp(this.camPitch + input.dy * 0.003, -0.2, 1.45);
+  placeCamera(dt, input, camera, player) {
+    this.camYaw -= input.dx * 0.0042 * player.sens;
+    this.camPitch = THREE.MathUtils.clamp(this.camPitch + input.dy * 0.003 * player.sens, -0.2, 1.45);
     this.camDist = THREE.MathUtils.clamp(this.camDist * (1 + input.wheel * 0.0012), 10, 160);
     const now = performance.now() / 1000;
     if (now - input.lastLook > 1.2 && !input.dragging) {
@@ -301,14 +302,14 @@ export class Helicopter {
     const gh = this.world.groundHeight(camera.position.x, camera.position.z) + 1;
     if (camera.position.y < gh) camera.position.y = gh;
     camera.lookAt(target);
-    const wantFov = 60 + Math.min(12, Math.max(0, this.vel.length() - 15) * 0.25);
+    const wantFov = player.reduceMotion ? 60 : 60 + Math.min(12, Math.max(0, this.vel.length() - 15) * 0.25);
     this.fov = THREE.MathUtils.lerp(this.fov, wantFov, 1 - Math.exp(-3 * dt));
     camera.fov = this.fov; camera.updateProjectionMatrix();
   }
 
   // ----- rotor sound: filtered noise chopped by the blade pass, plus turbine whine -----
   audio(on) {
-    if (!on) { if (this.snd) this.snd.master.gain.value = 0; return; }
+    if (!on) { if (this.snd) this.snd.master.gain.setTargetAtTime(0, this.snd.ctx.currentTime, 0.03); return; }
     if (this.snd) return;
     try {
       const ctx = audio();

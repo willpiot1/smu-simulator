@@ -20,6 +20,7 @@ export class Input {
     this.enabled = true;
     addEventListener('keydown', (e) => {
       if (!this.enabled || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+      if (e.code === 'Space' && e.target.tagName === 'BUTTON') return;
       if (!this.keys.has(e.code)) this.pressed.add(e.code);
       this.keys.add(e.code);
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
@@ -30,7 +31,7 @@ export class Input {
     canvas.addEventListener('pointerdown', (e) => {
       if (!this.enabled) return;
       if (e.pointerType === 'mouse' && e.button === 2) {
-        this.rightDown = true;
+        this.rightDown = true; canvas.setPointerCapture(e.pointerId);
         return;
       }
       if (e.pointerType === 'touch') {
@@ -59,6 +60,7 @@ export class Input {
     };
     canvas.addEventListener('pointerup', up);
     canvas.addEventListener('pointercancel', up);
+    canvas.addEventListener('lostpointercapture', (e) => { up(e); if (e.pointerType === 'mouse') this.rightDown = false; });
     canvas.addEventListener('wheel', (e) => { this.wheel += e.deltaY; e.preventDefault(); }, { passive: false });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
@@ -562,32 +564,36 @@ export class Player {
 
     // auto-follow camera when moving and not dragging
     const now = performance.now() / 1000;
-    if (this.speed > 1.5 && now - input.lastLook > (swinging ? 0.9 : 1.6) && !input.dragging) {
+    if ((swinging || this.riding || iz > 0.2) && this.speed > 1.5 && now - input.lastLook > (swinging ? 0.9 : 1.6) && !input.dragging) {
       let d = this.yaw - this.camYaw;
       d = Math.atan2(Math.sin(d), Math.cos(d));
       const rate = swinging ? 2.6 : this.vehicle === 'scooter' ? 2.8 : this.vehicle === 'bike' ? 2.2 : 1.1;
-      this.camYaw += d * Math.min(1, dt * rate);
+      this.camYaw += d * (1 - Math.exp(-dt * rate));
     }
     this.placeCamera(camera, dt, swinging);
   }
 
   placeCamera(camera, dt, swinging = false) {
-    // Dynamic FOV boost when web-swinging or boosting on e-scooter
-    const speedExtra = Math.max(0, this.speed - 11);
-    const wantFov = THREE.MathUtils.clamp(60 + speedExtra * (swinging || this.web.airAcro ? 0.65 : 0.4), 60, 76);
-    if (Math.abs(wantFov - this.fovSmooth) > 0.05) {
-      this.fovSmooth = THREE.MathUtils.lerp(this.fovSmooth, wantFov, 1 - Math.exp(-5 * dt));
+    // Give narrow screens a little more peripheral vision. Smooth the height of
+    // steps without lagging behind a jump or swinging through a wall.
+    const portrait = THREE.MathUtils.clamp(1 - camera.aspect, 0, 0.6);
+    const speedExtra = this.reduceMotion ? 0 : Math.max(0, this.speed - 6);
+    const wantFov = Math.min(78, 60 + portrait * 14 + speedExtra * (swinging || this.web.airAcro ? 0.53 : 0.34));
+    this.fovSmooth = THREE.MathUtils.lerp(this.fovSmooth, wantFov, 1 - Math.exp(-5 * dt));
+    if (Math.abs(camera.fov - this.fovSmooth) > 0.025) {
       camera.fov = this.fovSmooth;
       camera.updateProjectionMatrix();
     }
-
-    const target = new THREE.Vector3(this.pos.x, this.pos.y + (this.vehicle === 'scooter' ? 2.0 : this.vehicle === 'bike' ? 1.9 : 1.6), this.pos.z);
-    const dir = new THREE.Vector3(-Math.sin(this.camYaw) * Math.cos(this.camPitch), Math.sin(this.camPitch), -Math.cos(this.camYaw) * Math.cos(this.camPitch));
-    const extraPull = swinging || this.web.airAcro ? Math.min(3.5, speedExtra * 0.14) : 0;
+    const head = this.pos.y + (this.riding ? 1.95 : 1.6) + portrait * 0.65;
+    if (this.followY == null || Math.abs(head - this.followY) > 1.2 || !this.grounded) this.followY = head;
+    this.followY += (head - this.followY) * (1 - Math.exp(-13 * dt));
+    const target = this.cameraTarget.set(this.pos.x, this.followY, this.pos.z);
+    const dir = this.cameraDir.set(-Math.sin(this.camYaw) * Math.cos(this.camPitch), Math.sin(this.camPitch), -Math.cos(this.camYaw) * Math.cos(this.camPitch));
+    const extraPull = Math.min(swinging || this.web.airAcro ? 3.5 : 1.3, speedExtra * 0.11);
     let dist = this.camDist + extraPull;
     for (let d = 0.8; d < dist; d += 0.4) {
-      const p = target.clone().addScaledVector(dir, d);
-      if (this.world.solidAt(p.x, p.y, p.z)) { dist = Math.max(1.2, d - 0.5); break; }
+      const p = this.cameraProbe.copy(target).addScaledVector(dir, d);
+      if (this.world.solidAt(p.x, p.y, p.z)) { dist = Math.max(0.45, d - 0.45); break; }
     }
     this.camDistSmooth = dist < this.camDistSmooth ? dist : THREE.MathUtils.lerp(this.camDistSmooth, dist, 1 - Math.exp(-3.5 * dt));
     camera.position.copy(target).addScaledVector(dir, this.camDistSmooth);

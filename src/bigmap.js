@@ -299,7 +299,7 @@ export class BigMap {
     if (!this.open) return;
     this.player = player;
     if (this.fly) {
-      const v = this.view, f = 1 - Math.exp(-dt * 7);
+      const v = this.view, f = this.reduceMotion ? 1 : 1 - Math.exp(-dt * 7);
       v.x += (this.fly.x - v.x) * f; v.z += (this.fly.z - v.z) * f;
       if (this.fly.s) v.s += (this.fly.s - v.s) * f;
       this.clampView();
@@ -310,7 +310,7 @@ export class BigMap {
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.drawImage(this.base, 0, 0);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const t = performance.now() / 1000;
+    const t = this.reduceMotion ? 0 : performance.now() / 1000;
     for (const mk of markers) {
       const [x, y] = this.toScreen(mk.x, mk.z);
       g.beginPath(); g.arc(x, y, mk.area ? mk.r * this.view.s : 6, 0, Math.PI * 2);

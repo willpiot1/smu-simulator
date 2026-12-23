@@ -21,7 +21,7 @@ export function touchUI({ ui, input, playing, overlay, openPlanner, pause, openM
   touch.prepend(el('div', { id: 'stickZone' }));
   for (const id of ['tMap', 'tIron', 'tAct']) $(id).classList.add('hidden');
   $('settings').querySelector('.controls').innerHTML = `<b>Controls</b><br />Left thumb: move. Push all the way to run.<br />Right side: drag to look, pinch to zoom.<br />
-    Bottom button: walk, bike, scooter, helicopter or Iron Man.<br />Hold Swing to web-swing. Tap the small map for the full campus map.`;
+    Tap the planner under the clock to meet classmates.<br />Bottom button: walk, bike, scooter, helicopter or Iron Man.<br />Hold Swing to web-swing. Tap the small map for the full campus map.`;
   $('setSens').closest('label').firstChild.textContent = 'Look sensitivity ';
 
   // ----- action buttons -----
@@ -60,7 +60,12 @@ export function touchUI({ ui, input, playing, overlay, openPlanner, pause, openM
   hud.append(menu);
   const sheet = el('div', { id: 'sheet', class: 'hidden' }), box = el('div', { class: 'sheetBox', role: 'dialog', 'aria-label': 'Menu' });
   sheet.append(box); document.body.append(sheet);
-  const show = (on) => { sheet.classList.toggle('hidden', !on); overlay(on); };
+  const show = (on) => {
+    sheet.classList.toggle('hidden', !on);
+    menu.setAttribute('aria-expanded', String(on));
+    overlay(on);
+    if (on) box.querySelector('button').focus({ preventScroll: true });
+  };
   const row = (icon, title, sub, go) => {
     const b = el('button', { class: 'sheetRow' }, `${svg(ICON[icon])}<span><b>${title}</b><small>${sub}</small></span>`);
     b.onclick = () => { show(false); go(); }; box.append(b); return b;
@@ -69,7 +74,9 @@ export function touchUI({ ui, input, playing, overlay, openPlanner, pause, openM
   const games = [row('pass', 'Student planner', 'Meet classmates and plan your week', openPlanner), row('tour', 'Hilltop Tour', 'Race to every landmark', () => $('btnTour').click()), row('horse', 'Find Peruna', 'The mascot is loose on campus', () => $('btnPeruna').click())];
   const pass = row('pass', 'Campus Passport', '', () => $('btnPassport').click());
   row('chat', 'Say something', 'Nearby students answer', openChat);
-  row('gear', 'Settings', 'Time, weather, season, character', pause);
+  row('gear', 'Settings', 'Sound, motion, world and character', pause);
+  box.append(el('button', { class: 'sheetDone' }, 'Close'));
+  box.lastChild.onclick = () => show(false);
   menu.onclick = () => {
     if (!playing()) return;
     const busy = !$('gameHud').classList.contains('hidden');
@@ -79,8 +86,6 @@ export function touchUI({ ui, input, playing, overlay, openPlanner, pause, openM
   };
   sheet.addEventListener('click', (e) => { if (e.target === sheet) show(false); });
 
-  $('minimapWrap').addEventListener('click', openMap);
-  $('prompt').addEventListener('pointerdown', (e) => { e.preventDefault(); input.pressed.add($('promptKey').textContent === 'T' ? 'KeyT' : ''); });
   $('btnGiveUp').textContent = '×'; $('btnGiveUp').setAttribute('aria-label', 'Give up');
   return { ride, get open() { return !sheet.classList.contains('hidden'); }, close: () => show(false) };
 }

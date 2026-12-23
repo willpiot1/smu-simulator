@@ -1066,7 +1066,7 @@ export class IronSuit {
       _dir.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
       camera.position.copy(_t).add(_v.set(0, 0.2, 0)).addScaledVector(_dir, 0.45);
       camera.lookAt(_v.copy(camera.position).add(_dir));
-      camera.rotateZ(-this.P.pR * 0.7 - this.P.pZ * 0.5);
+      if (!player.reduceMotion) camera.rotateZ(-this.P.pR * 0.7 - this.P.pZ * 0.5);
       this.mesh.visible = false;
     } else {
       this.mesh.visible = true;
@@ -1085,12 +1085,12 @@ export class IronSuit {
       if (camera.position.y < gh) camera.position.y = gh;
       camera.lookAt(target);
     }
-    if (this.shake > 0) {
+    if (!player.reduceMotion && this.shake > 0) {
       const s = this.shake * this.shake * 0.35;
       camera.position.x += rand(-s, s); camera.position.y += rand(-s, s); camera.position.z += rand(-s, s);
     }
     const wantFov = (this.helmetView ? 70 : 60) + clamp((speed - 15) * 0.18, 0, 14) + (this.boosting && st === 'flying' ? 4 : 0);
-    this.fov = damp(this.fov, wantFov, 3, dt);
+    this.fov = damp(this.fov, player.reduceMotion ? (this.helmetView ? 70 : 60) : wantFov, 3, dt);
     camera.fov = this.fov;
     camera.updateProjectionMatrix();
   }

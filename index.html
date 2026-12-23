@@ -21,6 +21,7 @@
   <link rel="stylesheet" href="/src/style.css" />
   <link rel="stylesheet" href="/src/touch.css" />
   <link rel="stylesheet" href="/src/planner.css" />
+  <link rel="stylesheet" href="/src/campus.css" />
 </head>
 <body>
   <canvas id="game" tabindex="-1" aria-label="3D campus"></canvas>
@@ -35,18 +36,28 @@
   </div>
 
   <div id="titleMenu" class="hidden">
-    <div class="title">SMU&nbsp;&nbsp;SIMULATOR</div>
-    <div class="subtitle">THE HILLTOP · DALLAS, TEXAS</div>
-    <button id="btnPlay" class="pill primary">PLAY</button>
-    <button id="btnQuick" class="pill hidden">JUMP STRAIGHT IN</button>
-    <button id="btnAbout" class="linkish">About &amp; credits</button>
+    <div class="titleLockup">
+      <div class="campusMark" aria-hidden="true">
+        <svg viewBox="0 0 116 56" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
+          <path d="M58 2v5m-3 5V7h6v5M40 28a18 16 0 0 1 36 0M51 23q2-10 7-11 5 1 7 11M32 34l26-12 26 12H32zm3 3h46M33 51h50m-55 3h60"/>
+          <path d="M38 37v14m6-14v14m6-14v14m6-14v14m5-14v14m6-14v14m6-14v14m6-14v14M31 36H11l-5 5h25m54 0h25l-5-5H85M9 41v11h21m56 0h21V41M14 44v5m6-5v5m6-5v5m64-5v5m6-5v5m6-5v5"/>
+        </svg>
+      </div>
+      <h1>SMU <span>SIMULATOR</span></h1>
+      <div class="titleLocation">The Hilltop &nbsp; / &nbsp; Dallas, TX</div>
+    </div>
+    <div class="titleActions">
+      <button id="btnPlay" class="pill primary">Play <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
+      <button id="btnQuick" class="pill hidden">Jump straight in</button>
+      <button id="btnAbout" class="linkish">About &amp; credits</button>
+    </div>
     <div class="fanNote">Fan-made · Not affiliated with or endorsed by Southern Methodist University</div>
   </div>
   <div id="titleCaption" class="hidden"></div>
 
   <div id="customize" class="setupPanel hidden" role="dialog" aria-labelledby="custTitle">
     <div class="stepHead"><h2 id="custTitle">CHARACTER</h2><span class="steps" aria-label="Step 1 of 2"><i class="on"></i><i></i></span></div>
-    <label class="nameRow">NAME <input id="custName" maxlength="16" placeholder="You" /></label>
+    <label class="nameRow">NAME <input id="custName" autocomplete="off" maxlength="16" placeholder="You" /></label>
     <div id="customRows" class="setupBody"></div>
     <div class="setupFoot">
       <button id="btnCustomBack" class="pill small">BACK</button>
@@ -73,13 +84,13 @@
 
   <!-- HUD -->
   <div id="hud" class="hidden">
-    <div id="minimapWrap">
+    <div id="minimapWrap" role="button" tabindex="0" aria-label="Open campus map">
       <canvas id="minimap" width="340" height="340"></canvas>
       <div id="areaName"></div>
       <div id="areaSub"></div>
     </div>
     <div id="clock"><div id="clockTime">--:--</div><div id="clockWx">&nbsp;</div></div>
-    <button id="btnSettings" title="Settings (Esc)">⚙</button>
+    <button id="btnSettings" title="Settings (Esc)" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h10m4 0h4M3 17h4m4 0h10"/><circle cx="15" cy="7" r="2.5"/><circle cx="9" cy="17" r="2.5"/></svg></button>
 
     <div id="gamesPanel">
       <button class="gameBtn" id="weekButton" aria-haspopup="dialog"><kbd>J</kbd><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18M8 15l3 3 5-5"/></svg><span id="weekLabel">Planner</span></button>
@@ -95,7 +106,7 @@
       <button id="btnGiveUp" class="pill small">× GIVE UP</button>
     </div>
 
-    <div id="prompt" class="hidden"><kbd id="promptKey">T</kbd><span id="promptText"></span></div>
+    <button id="prompt" class="hidden"><kbd id="promptKey">T</kbd><span id="promptText"></span></button>
     <div id="offer" class="hidden">
       <div id="offerText"></div>
       <div class="row"><button id="offerYes" class="pill primary small">ACCEPT</button><button id="offerNo" class="pill small">NOT NOW</button></div>
@@ -118,7 +129,7 @@
     <div id="chat">
       <div id="chatLog"></div>
       <input id="chatInput" class="hidden" maxlength="120" placeholder="Say something…" />
-      <div id="chatBtn">CAMPUS CHAT <kbd>Enter</kbd></div>
+      <button id="chatBtn">CAMPUS CHAT <kbd>Enter</kbd></button>
     </div>
     <div id="bubbles"></div>
     <div id="touch" class="hidden">
@@ -213,6 +224,7 @@
     </label>
     <label class="check"><input type="checkbox" id="setShadows" checked /> Shadows</label>
     <label class="check"><input type="checkbox" id="setNames" checked /> Name tags</label>
+    <label class="check"><input type="checkbox" id="setMotion" /> Reduce motion</label>
     <label>Sound volume <input type="range" id="setVolume" min="0" max="1" step="0.05" /></label>
     <label>Mouse sensitivity <input type="range" id="setSens" min="0.3" max="2.5" step="0.1" value="1" /></label>
     <div class="controls">
