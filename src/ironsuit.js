@@ -1,3 +1,4 @@
+import { audio, output } from './audio.js';
 import { say } from './lite.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
@@ -160,8 +161,7 @@ class Particles {
 /** Procedural suit sounds: armour clanks, servo whine, repulsor roar and the sonic boom. */
 class IronAudio {
   ctx() {
-    if (this._ctx === undefined) { try { this._ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch { this._ctx = null; } }
-    if (this._ctx?.state === 'suspended') this._ctx.resume();
+    this._ctx = audio();
     return this._ctx;
   }
   noise() {
@@ -173,7 +173,7 @@ class IronAudio {
     }
     return this._noise;
   }
-  out(vol) { const g = this._ctx.createGain(); g.gain.value = vol; g.connect(this._ctx.destination); return g; }
+  out(vol) { const g = this._ctx.createGain(); g.gain.value = vol; g.connect(output()); return g; }
   tone(dest, type, f0, f1, dur, vol, t) {
     const c = this._ctx, o = c.createOscillator(), g = c.createGain();
     o.type = type; o.frequency.setValueAtTime(f0, t); if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
@@ -246,7 +246,7 @@ class IronAudio {
       const master = c.createGain(); master.gain.value = 0;
       rumble.connect(lp).connect(master);
       hissSrc.connect(hp).connect(hiss).connect(master);
-      master.connect(c.destination);
+      master.connect(output());
       rumble.start(); hissSrc.start();
       this.L = { lp, hp, hiss, master };
     }

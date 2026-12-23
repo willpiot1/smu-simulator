@@ -101,10 +101,10 @@ export class NPCs {
     n.from = n.to; n.to = next;
   }
 
-  nearest(pos, maxD) {
+  nearest(pos, maxD, forTag = false) {
     let best = null, bd = maxD;
     for (const n of this.list) {
-      if (n.mode === 'hidden' || n.mode === 'scripted') continue; // the marching band keeps marching
+      if (n.mode === 'hidden' || n.mode === 'scripted' || (forTag && (n.host || Math.abs(n.pos.y - pos.y) > 3))) continue; // the marching band keeps marching
       const d = Math.hypot(n.pos.x - pos.x, n.pos.z - pos.z);
       if (d < bd) { bd = d; best = n; }
     }
@@ -121,12 +121,12 @@ export class NPCs {
     this.world.collide(n.pos, 0.35);
     const gh = this.world.groundHeight(n.pos.x, n.pos.z);
     if (gh > n.pos.y + 0.6) { n.pos.x = ox; n.pos.z = oz; }
-    n.pos.y = gh;
+    else n.pos.y = gh;
     const want = Math.atan2(dx, dz);
     let a = want - n.yaw; a = Math.atan2(Math.sin(a), Math.cos(a));
     n.yaw += a * Math.min(1, dt * 8);
     n.curSpeed = Math.hypot(n.pos.x - ox, n.pos.z - oz) / Math.max(dt, 1e-4);
-    return d - step;
+    return Math.hypot(tx - n.pos.x, tz - n.pos.z);
   }
 
   update(dt, playerPos, t, game) {

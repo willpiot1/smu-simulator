@@ -1,3 +1,4 @@
+import { audio, output } from './audio.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { pick, release, say } from './lite.js';
@@ -310,7 +311,8 @@ export class Helicopter {
     if (!on) { if (this.snd) this.snd.master.gain.value = 0; return; }
     if (this.snd) return;
     try {
-      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const ctx = audio();
+      if (!ctx) return;
       const len = ctx.sampleRate * 2, buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
       let last = 0;
       for (let i = 0; i < len; i++) { last = (last + 0.04 * (Math.random() * 2 - 1)) / 1.04; d[i] = last * 3.2; } // brown noise
@@ -325,7 +327,7 @@ export class Helicopter {
       const master = ctx.createGain(); master.gain.value = 0;
       src.connect(lp).connect(chop).connect(master);
       whine.connect(whineLp).connect(whineG).connect(master);
-      master.connect(ctx.destination);
+      master.connect(output());
       src.start(); lfo.start(); whine.start();
       this.snd = { ctx, lfo, whine, master };
     } catch { this.snd = null; }

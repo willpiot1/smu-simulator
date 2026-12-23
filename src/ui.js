@@ -6,7 +6,7 @@ import { REPLIES } from './npcs.js';
 const $ = (id) => document.getElementById(id);
 const store = {
   get(k, d) { try { const v = localStorage.getItem('smusim.' + k); return v ? JSON.parse(v) : d; } catch { return d; } },
-  set(k, v) { try { localStorage.setItem('smusim.' + k, JSON.stringify(v)); } catch { /* ignore */ } },
+  set(k, v) { try { localStorage.setItem('smusim.' + k, JSON.stringify(v)); return true; } catch { return false; } },
 };
 export { store };
 
@@ -192,11 +192,19 @@ export class UI {
   }
   banner(text, small = '') {
     const el = $('banner');
-    el.innerHTML = `${text}${small ? `<small>${small}</small>` : ''}`;
+    el.textContent = text;
+    if (small) { const detail = document.createElement('small'); detail.textContent = small; el.append(detail); }
     el.classList.remove('hidden');
     el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
     clearTimeout(this.bannerT);
     this.bannerT = setTimeout(() => el.classList.add('hidden'), 3200);
+  }
+  reward(text) {
+    const el = $('reward');
+    el.textContent = text;
+    el.classList.remove('hidden');
+    clearTimeout(this.rewardT);
+    this.rewardT = setTimeout(() => el.classList.add('hidden'), 2600);
   }
   showOffer(text, yes, no) {
     $('offerText').textContent = text;
@@ -246,13 +254,14 @@ export class UI {
       if (e.key === 'Enter') { const v = inp.value.trim(); this.closeChat(); if (v) onSend(v); }
       if (e.key === 'Escape') this.closeChat();
     };
-    inp.onblur = () => { if (this.touch && this.chatOpen) this.closeChat(); }; // the keyboard was put away
+    inp.onblur = () => { if (this.chatOpen) this.closeChat(); }; // the keyboard was put away
   }
   closeChat() {
     this.chatOpen = false;
     $('chatInput').classList.add('hidden');
     $('chatInput').blur();
     $('chatLog').classList.remove('open');
+    this.onChatClose?.();
   }
   randomReply() { return REPLIES[Math.floor(Math.random() * REPLIES.length)]; }
 
@@ -358,6 +367,7 @@ export class UI {
     // NPC dots
     g.fillStyle = 'rgba(40,40,60,0.55)';
     for (const n of npcs.list) {
+      if (n.mode === 'hidden') continue;
       if (Math.abs(n.pos.x - player.pos.x) > 170 || Math.abs(n.pos.z - player.pos.z) > 170) continue;
       g.beginPath(); g.arc(n.pos.x, n.pos.z, 1.6, 0, Math.PI * 2); g.fill();
     }

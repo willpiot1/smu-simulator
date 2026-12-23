@@ -12,9 +12,10 @@ const ICON = {
   iron: '<path d="M6 4h12l1.500 7-2 6-3.500 4h-4l-3.500-4-2-6zM8 11l3 1M16 11l-3 1M10 17h4"/>',
 };
 
-export function touchUI({ ui, input, playing, pause, openMap, openChat }) {
+export function touchUI({ ui, input, playing, overlay, openPlanner, pause, openMap, openChat }) {
   document.body.classList.add('touch');
   const hud = $('hud'), touch = $('touch');
+  hud.append($('weekButton'));
   hud.prepend(touch); // under everything else, so the stick area never swallows a tap meant for a button
   touch.classList.remove('hidden');
   touch.prepend(el('div', { id: 'stickZone' }));
@@ -59,13 +60,13 @@ export function touchUI({ ui, input, playing, pause, openMap, openChat }) {
   hud.append(menu);
   const sheet = el('div', { id: 'sheet', class: 'hidden' }), box = el('div', { class: 'sheetBox', role: 'dialog', 'aria-label': 'Menu' });
   sheet.append(box); document.body.append(sheet);
-  const show = (on) => { sheet.classList.toggle('hidden', !on); input.enabled = !on && playing(); };
+  const show = (on) => { sheet.classList.toggle('hidden', !on); overlay(on); };
   const row = (icon, title, sub, go) => {
     const b = el('button', { class: 'sheetRow' }, `${svg(ICON[icon])}<span><b>${title}</b><small>${sub}</small></span>`);
     b.onclick = () => { show(false); go(); }; box.append(b); return b;
   };
   row('map', 'Campus map', 'Search, set a waypoint, fast travel', openMap);
-  const games = [row('tour', 'Hilltop Tour', 'Race to every landmark', () => $('btnTour').click()), row('horse', 'Find Peruna', 'The mascot is loose on campus', () => $('btnPeruna').click())];
+  const games = [row('pass', 'Student planner', 'Meet classmates and plan your week', openPlanner), row('tour', 'Hilltop Tour', 'Race to every landmark', () => $('btnTour').click()), row('horse', 'Find Peruna', 'The mascot is loose on campus', () => $('btnPeruna').click())];
   const pass = row('pass', 'Campus Passport', '', () => $('btnPassport').click());
   row('chat', 'Say something', 'Nearby students answer', openChat);
   row('gear', 'Settings', 'Time, weather, season, character', pause);
@@ -81,5 +82,5 @@ export function touchUI({ ui, input, playing, pause, openMap, openChat }) {
   $('minimapWrap').addEventListener('click', openMap);
   $('prompt').addEventListener('pointerdown', (e) => { e.preventDefault(); input.pressed.add($('promptKey').textContent === 'T' ? 'KeyT' : ''); });
   $('btnGiveUp').textContent = '×'; $('btnGiveUp').setAttribute('aria-label', 'Give up');
-  return { ride };
+  return { ride, get open() { return !sheet.classList.contains('hidden'); }, close: () => show(false) };
 }

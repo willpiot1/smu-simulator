@@ -1,3 +1,4 @@
+import { audio, output } from './audio.js';
 import * as THREE from 'three';
 import { buildFir, firRadius, starGeometry, luminaria } from './holiday.js';
 import { makePerson, animatePerson, makePony, animatePony, randomLook, cheer } from './characters.js';
@@ -17,17 +18,6 @@ export const gameDaySeason = (d = dallasDate()) => d.getDay() === 6 && d.getMont
 export const lightsSeason = (d = dallasDate()) => (d.getMonth() === 10 && d.getDate() >= 20) || d.getMonth() === 11;
 
 // ---------------------------------------------------------------- shared audio
-let actx = null;
-function audio() {
-  if (!actx) {
-    try {
-      actx = new (window.AudioContext || window.webkitAudioContext)();
-      const wake = () => actx.state === 'suspended' && actx.resume();
-      addEventListener('pointerdown', wake); addEventListener('keydown', wake);
-    } catch { actx = null; }
-  }
-  return actx;
-}
 let noiseBuf = null;
 function noise(ctx) {
   if (noiseBuf) return noiseBuf;
@@ -44,7 +34,7 @@ function hit(ctx, when, { freq = 0, dur = 0.12, vol = 0.1, type = 'noise', lp = 
   if (type === 'noise') { src = ctx.createBufferSource(); src.buffer = noise(ctx); }
   else { src = ctx.createOscillator(); src.type = type; src.frequency.setValueAtTime(freq, when); if (sweep) src.frequency.exponentialRampToValueAtTime(sweep, when + dur); }
   const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = lp;
-  src.connect(f).connect(g).connect(ctx.destination);
+  src.connect(f).connect(g).connect(output());
   src.start(when); src.stop(when + dur + 0.05);
 }
 
@@ -439,7 +429,8 @@ export class CelebrationOfLights {
       for (let k = 0; k < 1500; k++) { // white mini lights tucked through the branches
         const u = 1 - Math.sqrt(R()), hy = 1.1 + u * (H - 1.7), rr = firRadius(hy, H, 3.9) * (0.72 + R() * 0.3), a = R() * 6.283; push(tx + Math.cos(a) * rr, ty + hy - 0.1, tz + Math.sin(a) * rr, warm, 0.9);
       }
-      this.world.addCircleCollider(tx, tz, 3.2, ty + H);
+      this.treeTop = ty + H;
+      this.treeCollider = this.world.addCircleCollider(tx, tz, 3.2, -Infinity);
       this.uniforms.uOrigin.value.copy(this.treePos);
       // carolers in a semicircle facing the Quad
       const looks = ['#1f4a2a', '#c8102e', '#2b3a5c', '#7a1022', '#f4f4f0', '#354ca1'];
@@ -520,6 +511,7 @@ export class CelebrationOfLights {
   setActive(on) {
     if (on === this.active) return;
     this.active = on;
+    if (this.treeCollider) this.treeCollider.h = on ? this.treeTop : -Infinity;
     this.group.visible = on;
     this.npcs.setActive(this.extras, on);
   }

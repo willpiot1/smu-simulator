@@ -20,9 +20,10 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/src/style.css" />
   <link rel="stylesheet" href="/src/touch.css" />
+  <link rel="stylesheet" href="/src/planner.css" />
 </head>
 <body>
-  <canvas id="game"></canvas>
+  <canvas id="game" tabindex="-1" aria-label="3D campus"></canvas>
 
   <!-- Boot / title -->
   <div id="boot">
@@ -81,6 +82,7 @@
     <button id="btnSettings" title="Settings (Esc)">⚙</button>
 
     <div id="gamesPanel">
+      <button class="gameBtn" id="weekButton" aria-haspopup="dialog"><kbd>J</kbd><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18M8 15l3 3 5-5"/></svg><span id="weekLabel">Planner</span></button>
       <button class="gameBtn" id="btnTour"><kbd>H</kbd> HILLTOP TOUR SPEEDRUN</button>
       <button class="gameBtn" id="btnPeruna"><kbd>P</kbd> FIND PERUNA</button>
       <button class="gameBtn passBtn" id="btnPassport"><kbd>L</kbd> CAMPUS PASSPORT <b id="passCount">0/16</b></button>
@@ -98,7 +100,8 @@
       <div id="offerText"></div>
       <div class="row"><button id="offerYes" class="pill primary small">ACCEPT</button><button id="offerNo" class="pill small">NOT NOW</button></div>
     </div>
-    <div id="banner" class="hidden"></div>
+    <div id="banner" class="hidden" role="status"></div>
+    <div id="reward" class="hidden" role="status"></div>
     <div id="areaTitle" aria-live="polite"><div class="atName"></div><div class="atSub"></div></div>
     <div id="placeCard" class="hidden"><div class="pcStamp"></div><div class="pcName"></div><div class="pcBlurb"></div></div>
     <div id="webReticle" class="hidden"></div>
@@ -128,11 +131,32 @@
     </div>
   </div>
 
+  <dialog id="planner" aria-labelledby="weekTitle">
+    <div class="weekPanel">
+      <header>
+        <div class="weekTop"><span id="weekNumber"></span><span id="weekLevel"></span></div>
+        <h2 id="weekTitle"></h2>
+        <button id="weekClose" aria-label="Close planner" autofocus>×</button>
+        <div id="weekStats"></div>
+        <div class="weekNav">
+          <button id="weekToday">Plan</button><button id="weekRecord">Weekbook</button>
+          <span id="weekEnergy"></span><span id="weekCash"></span>
+        </div>
+      </header>
+      <div id="weekScroll">
+        <p id="weekWarning" hidden>Storage unavailable. This week will last for this session only.</p>
+        <div id="weekMessage" role="status"></div>
+        <div id="weekBody"></div>
+      </div>
+    </div>
+  </dialog>
+
   <div id="settings" class="hidden">
     <h2>SETTINGS</h2>
     <label>Time of day
       <select id="setTime">
         <option value="real">Live Dallas time</option>
+        <option value="planner">Follow planner</option>
         <option value="dawn">Dawn</option>
         <option value="morning">Morning</option>
         <option value="noon">Noon</option>
@@ -189,6 +213,7 @@
     </label>
     <label class="check"><input type="checkbox" id="setShadows" checked /> Shadows</label>
     <label class="check"><input type="checkbox" id="setNames" checked /> Name tags</label>
+    <label>Sound volume <input type="range" id="setVolume" min="0" max="1" step="0.05" /></label>
     <label>Mouse sensitivity <input type="range" id="setSens" min="0.3" max="2.5" step="0.1" value="1" /></label>
     <div class="controls">
       <b>Controls</b><br />
@@ -199,7 +224,7 @@
       C: helicopter (W/S fly, A/D turn, Space climb, Q descend, Shift boost, V aerial view, C land)<br />
       I: Iron Man suit (Space take off, W fly, A/D turn, Space/Q up/down, Shift afterburner, V helmet view, I land / suit down)<br />
       T: challenge someone to tag · H: Hilltop Tour · P: Find Peruna · L: Campus Passport<br />
-      Enter: campus chat · Esc: settings
+      J: student planner · Enter: campus chat · Esc: settings
     </div>
     <div class="linkRow"><button id="btnEditChar" class="linkish">Edit character &amp; world</button><button id="btnAbout2" class="linkish">About &amp; credits</button></div>
     <div class="row">
@@ -258,7 +283,7 @@
       <li>Surface scans and small props: <a href="https://polyhaven.com/" target="_blank" rel="noopener">Poly Haven</a> (CC0). People built from <a href="http://www.makehumancommunity.org/" target="_blank" rel="noopener">MakeHuman</a> data (CC0).</li>
       <li>3D engine: <a href="https://threejs.org/" target="_blank" rel="noopener">three.js</a> (MIT).</li>
     </ul>
-    <p class="small">Privacy: no accounts, cookies or analytics. Your character, settings and best times are saved only in this browser.
+    <p class="small">Privacy: no accounts, cookies or analytics. Your character, settings, planner, passport and best times are saved only in this browser.
       Live weather is fetched from Open-Meteo for SMU's location; campus chat is local to your game.</p>
     <button id="btnAboutClose" class="pill primary">CLOSE</button>
   </div>

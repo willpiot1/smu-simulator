@@ -1,21 +1,12 @@
 import * as THREE from 'three';
 import { makePony, animatePony } from './characters.js';
 
-let actx = null;
-export function beep(freq = 660, dur = 0.12, type = 'sine', vol = 0.08) {
-  try {
-    actx ||= new (window.AudioContext || window.webkitAudioContext)();
-    const o = actx.createOscillator(), g = actx.createGain();
-    o.type = type; o.frequency.value = freq;
-    g.gain.setValueAtTime(vol, actx.currentTime);
-    g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + dur);
-    o.connect(g).connect(actx.destination);
-    o.start(); o.stop(actx.currentTime + dur);
-  } catch { /* no audio */ }
-}
-const fanfare = () => [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => beep(f, 0.18, 'triangle', 0.09), i * 120));
+import { beep, chime } from './audio.js';
+
+const fanfare = () => chime([523, 659, 784, 1046]);
 export function fmtTime(s) {
-  const m = Math.floor(s / 60), r = s - m * 60;
+  const tenths = Math.max(0, Math.round(s * 10));
+  const m = Math.floor(tenths / 600), r = (tenths % 600) / 10;
   return `${m}:${r.toFixed(1).padStart(4, '0')}`;
 }
 const best = {
@@ -55,13 +46,13 @@ class Tag {
       for (const off of [0, 0.5, -0.5, 1.0, -1.0, 1.5, -1.5, 2.2, -2.2]) {
         const a = away + off;
         const tx = n.pos.x + Math.sin(a) * 3, tz = n.pos.z + Math.cos(a) * 3;
-        if (!this.world.solidAt(tx, 1, tz) && !this.world.solidAt(n.pos.x + Math.sin(a) * 1.5, 1, n.pos.z + Math.cos(a) * 1.5)) { dir = a; break; }
+        if (!this.world.solidAt(tx, n.pos.y + 1, tz) && !this.world.solidAt(n.pos.x + Math.sin(a) * 1.5, n.pos.y + 1, n.pos.z + Math.cos(a) * 1.5)) { dir = a; break; }
       }
       n.fleeDir = n.fleeDir === undefined ? dir : n.fleeDir + Math.atan2(Math.sin(dir - n.fleeDir), Math.cos(dir - n.fleeDir)) * Math.min(1, dt * 6);
       const sp = d < 12 ? 6.1 : 3.5;
       this.npcs.steer(n, n.pos.x + Math.sin(n.fleeDir) * 5, n.pos.z + Math.cos(n.fleeDir) * 5, sp, dt);
     }
-    if (d < 1.15 && this.swapCool <= 0) {
+    if (d < 1.15 && Math.abs(p.y - n.pos.y) < 2 && this.swapCool <= 0) {
       this.swapCool = 1.6;
       if (this.it === 'player') { this.it = 'npc'; this.npcFreeze = 1.5; this.npcs.say(n, 'Hey! Ok, ok…', 2); this.ui.banner(`Tagged ${n.name}! Now run!`); }
       else { this.it = 'player'; this.player.frozen = 1.2; this.npcs.say(n, 'Tag, you’re it!', 2); this.ui.banner(`${n.name} got you — you're it!`); }
@@ -73,10 +64,11 @@ class Tag {
       const won = this.it === 'npc';
       if (won) { fanfare(); n.cheer = 0; this.ui.banner('You win! 🐎', `${n.name} was it when time ran out`); this.npcs.say(n, 'Rematch. Tomorrow. Flagpole.', 4); }
       else { beep(220, 0.4, 'sawtooth', 0.05); n.cheer = 2.5; this.ui.banner(`${n.name} wins`, 'You were it when time ran out'); this.npcs.say(n, 'Pony up, loser! 😄', 4); }
+      this.won = won;
       this.end();
     }
   }
-  end() { this.npc.mode = this.npc.homeMode || 'walk'; this.npc.fleeDir = undefined; this.player.noBike = false; this.done = true; }
+  end() { this.player.frozen = 0; this.npc.mode = this.npc.homeMode || 'walk'; this.npc.fleeDir = undefined; this.player.noBike = false; this.done = true; }
   cancel() { this.end(); }
   markers() { return [{ x: this.npc.pos.x, z: this.npc.pos.z, color: this.it === 'npc' ? '#ffd84a' : '#ff4d6d', r: 4 }]; }
   isIt(n) { return n === this.npc && this.it === 'npc'; }
@@ -114,14 +106,13 @@ class Tour {
     this.cps.forEach((c, i) => {
       if (c.done) return;
       const d = Math.hypot(p.x - c.x, p.z - c.z);
-      if (d < nd) { nd = d; nearestI = i; }
-      if (d < 7.5) {
+      if (d < 7.5 && Math.abs(p.y - this.beams[i].position.y) < 5) {
         c.done = true;
         this.beams[i].visible = false;
         beep(1046, 0.15, 'triangle', 0.09);
         const left = this.cps.filter((q) => !q.done).length;
         this.ui.banner(`✓ ${c.name}`, left ? `${left} to go` : '');
-      }
+      } else if (d < nd) { nd = d; nearestI = i; }
     });
     this.beams.forEach((b, i) => { b.children[1].rotation.y = t; b.children[0].material.opacity = 0.18 + Math.sin(t * 3 + i) * 0.06; });
     this.ui.gameTimer(fmtTime(this.t));
@@ -133,10 +124,17 @@ class Tour {
       fanfare();
       this.ui.banner(`Tour complete · ${fmtTime(this.t)}`, rec ? 'NEW PERSONAL BEST' : `Best ${fmtTime(prev)}`);
       for (const n of this.npcs.list) if (Math.hypot(n.pos.x - p.x, n.pos.z - p.z) < 25) n.cheer = 2;
+      this.won = true;
       this.end();
     }
   }
-  end() { this.beams.forEach((b) => this.scene.remove(b)); this.done = true; }
+  end() {
+    for (const b of this.beams) {
+      this.scene.remove(b);
+      for (const m of b.children) { m.geometry.dispose(); m.material.dispose(); }
+    }
+    this.done = true;
+  }
   cancel() { this.end(); }
   markers() { return this.cps.filter((c) => !c.done).map((c) => ({ x: c.x, z: c.z, color: '#ff3355', r: 4, ring: true })); }
 }
@@ -149,11 +147,12 @@ class Peruna {
     this.busy = true;
     this.t = 0;
     this.pony = makePony();
+    this.best = best.get('peruna');
     this.scene.add(this.pony);
     const p = this.player.pos;
     const node = this.world.randomNode(Math.random, [p.x, p.z], [180, 380]);
     const [x, z] = this.world.graph.nodes[node];
-    this.n = { pos: new THREE.Vector3(x, 0, z), from: node, to: node, yaw: 0, curSpeed: 0, mode: 'game' };
+    this.n = { pos: new THREE.Vector3(x, this.world.groundHeight(x, z), z), from: node, to: node, yaw: 0, curSpeed: 0, mode: 'game' };
     this.npcs.pickNext(this.n);
     this.stamina = 8;
     this.hintT = 0;
@@ -165,6 +164,12 @@ class Peruna {
   controls() { return false; }
   update(dt, t) {
     this.t += dt;
+    if (this.caught !== undefined) {
+      animatePony(this.pony, 0, dt);
+      this.caught -= dt;
+      if (this.caught <= 0) this.end();
+      return;
+    }
     const p = this.player.pos, n = this.n;
     const d = Math.hypot(p.x - n.pos.x, p.z - n.pos.z);
     let speed;
@@ -175,7 +180,7 @@ class Peruna {
       let dir = away;
       for (const off of [0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8]) {
         const a = away + off;
-        if (!this.world.solidAt(n.pos.x + Math.sin(a) * 3, 0.8, n.pos.z + Math.cos(a) * 3)) { dir = a; break; }
+        if (!this.world.solidAt(n.pos.x + Math.sin(a) * 3, n.pos.y + 0.8, n.pos.z + Math.cos(a) * 3)) { dir = a; break; }
       }
       speed = 6.3;
       this.npcs.steer(n, n.pos.x + Math.sin(dir) * 5, n.pos.z + Math.cos(dir) * 5, speed, dt);
@@ -199,21 +204,21 @@ class Peruna {
       this.hintArea = this.world.areaAt(n.pos.x, n.pos.z).name;
     }
     this.ui.gameTimer(fmtTime(this.t));
-    const b = best.get('peruna');
+    const b = this.best;
     this.ui.gameHint(d < 45 ? `Peruna spotted! ${Math.round(d)} m${this.stamina <= 0 ? ' · he’s winded!' : ''}` : `Last seen near ${this.hintArea}${b ? ` · best ${fmtTime(b)}` : ''}`);
-    if (d < 1.9) {
+    if (d < 1.9 && Math.abs(p.y - n.pos.y) < 2) {
       const prev = best.get('peruna');
       const rec = !prev || this.t < prev;
       if (rec) best.set('peruna', this.t);
       fanfare();
       this.ui.banner(`You caught Peruna! Pony up! 🐎`, `${fmtTime(this.t)}${rec ? ' · NEW PERSONAL BEST' : ''}`);
       for (const q of this.npcs.list) if (Math.hypot(q.pos.x - p.x, q.pos.z - p.z) < 30) q.cheer = 2.5;
+      this.won = true;
       this.caught = 3;
       this.busy = false;
     }
-    if (this.caught !== undefined) { this.caught -= dt; if (this.caught <= 0) this.end(); }
   }
-  end() { this.scene.remove(this.pony); this.done = true; }
+  end() { this.scene.remove(this.pony); this.pony.userData.mesh.skeleton.dispose(); this.done = true; }
   cancel() { this.end(); }
   markers() {
     const d = Math.hypot(this.player.pos.x - this.n.pos.x, this.player.pos.z - this.n.pos.z);
@@ -235,7 +240,10 @@ export class Games {
   isIt(n) { return this.current?.isIt?.(n); }
   markers() { return this.current?.markers() || []; }
   start(kind, arg, arg2) {
-    if (this.current) this.current.cancel();
+    const { player, ui } = this.ctx;
+    if (this.current || !['tag', 'tour', 'peruna'].includes(kind)) return;
+    if (player.flying || player.iron.active) return ui.banner('Land and suit down first', 'Start a challenge on the ground');
+    if (kind === 'tag' && (!arg || arg.mode === 'hidden' || arg.host)) return;
     this.ctx.ui.hideOffer();
     this.offer = null;
     this.current = kind === 'tag' ? new Tag(this.ctx, arg, arg2) : kind === 'tour' ? new Tour(this.ctx) : new Peruna(this.ctx);
@@ -251,6 +259,7 @@ export class Games {
     const { player, npcs, ui } = this.ctx;
     if (this.current) {
       this.current.update(dt, t);
+      if (this.current.won && !this.current.rewarded) { this.current.rewarded = true; this.onWin?.(this.current.kind); }
       if (this.current.done) { this.current = null; ui.gameEnd(); }
       if (input.hit('KeyH') || input.hit('KeyP')) ui.banner('Finish or give up first', 'Hold on, one game at a time');
       ui.prompt(null);
@@ -258,7 +267,11 @@ export class Games {
     }
     if (input.hit('KeyH')) return this.start('tour');
     if (input.hit('KeyP')) return this.start('peruna');
-    const near = npcs.nearest(player.pos, 4.5);
+    if (this.offer && ((this.offerTime -= dt) <= 0 || this.offer.mode === 'hidden' || player.flying || player.iron.active)) {
+      this.offer = null; ui.hideOffer();
+    }
+    if (player.flying || player.iron.active) { ui.prompt(null); return; }
+    const near = npcs.nearest(player.pos, 4.5, true);
     if (near && !this.offer) {
       ui.prompt('T', `Challenge ${near.name} to tag`);
       if (input.hit('KeyT')) {
@@ -270,12 +283,12 @@ export class Games {
     this.offerCool -= dt;
     if (this.offerCool <= 0 && !this.offer) {
       this.offerCool = 70 + Math.random() * 60;
-      const n = npcs.nearest(player.pos, 14);
+      const n = npcs.nearest(player.pos, 14, true);
       if (n) {
         this.offer = n;
         npcs.say(n, 'Hey! Tag? You’re it first 😈', 5);
         ui.showOffer(`${n.name} challenges you to tag`, () => this.start('tag', n, true), () => { this.offer = null; });
-        setTimeout(() => { if (this.offer === n) { this.offer = null; ui.hideOffer(); } }, 9000);
+        this.offerTime = 9;
       }
     }
   }

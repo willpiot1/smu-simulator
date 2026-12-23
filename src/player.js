@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { makePerson, animatePerson, makeBike, makeScooter, SCOOTER_BRANDS } from './characters.js';
+import { disposePerson } from './people.js';
 import { WebSwinger } from './webswing.js';
 import { Helicopter } from './helicopter.js';
 import { IronSuit } from './ironsuit.js';
-import { beep } from './games.js';
+import { beep, footfall } from './audio.js';
 import { say } from './lite.js';
 
 export class Input {
@@ -18,16 +19,16 @@ export class Input {
     this.stick = { x: 0, y: 0 };
     this.enabled = true;
     addEventListener('keydown', (e) => {
-      if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+      if (!this.enabled || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
       if (!this.keys.has(e.code)) this.pressed.add(e.code);
       this.keys.add(e.code);
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
-    addEventListener('blur', () => { this.keys.clear(); this.rightDown = false; this.webTouchHeld = false; });
     let last = null, touchId = null, gap = 0;
     const fingers = new Map(), spread = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); };
     canvas.addEventListener('pointerdown', (e) => {
+      if (!this.enabled) return;
       if (e.pointerType === 'mouse' && e.button === 2) {
         this.rightDown = true;
         return;
@@ -72,7 +73,7 @@ export class Input {
       knob.style.transform = `translate(${x * 40}px, ${y * 40}px)`;
     };
     pad.addEventListener('pointerdown', (e) => {
-      if (e.target.id !== 'stickZone' || sid !== null) return;
+      if (!this.enabled || e.target.id !== 'stickZone' || sid !== null) return;
       e.preventDefault(); sid = e.pointerId; e.target.setPointerCapture(sid);
       center = [Math.max(62, e.clientX), Math.min(innerHeight - 62, e.clientY)];
       Object.assign(stick.style, { left: `${center[0] - 56}px`, top: `${center[1] - 56}px`, bottom: 'auto' }); stick.classList.add('on');
@@ -85,14 +86,23 @@ export class Input {
       Object.assign(stick.style, { left: '', top: '', bottom: '' });
     };
     for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(t, end);
+    this.reset = () => {
+      this.keys.clear(); this.endFrame(); fingers.clear();
+      this.dragging = this.rightDown = this.webTouchHeld = false;
+      if (sid !== null) end({ pointerId: sid });
+    };
+    addEventListener('blur', this.reset);
     const tWeb = document.getElementById('tWeb');
     if (tWeb) {
       tWeb.addEventListener('pointerdown', (e) => { e.stopPropagation(); this.webTouchHeld = true; tWeb.setPointerCapture(e.pointerId); });
       const webUp = () => { this.webTouchHeld = false; };
       tWeb.addEventListener('pointerup', webUp);
       tWeb.addEventListener('pointercancel', webUp);
+      tWeb.addEventListener('lostpointercapture', webUp);
     }
   }
+  get enabled() { return this._enabled; }
+  set enabled(on) { this._enabled = on; if (!on) this.reset?.(); }
   down(...codes) { return this.enabled && codes.some((c) => this.keys.has(c)); }
   hit(code) { return this.enabled && this.pressed.has(code); }
   webHeld() { return this.enabled && (this.keys.has('KeyF') || this.rightDown || this.webTouchHeld); }
@@ -124,6 +134,10 @@ export class Player {
     this.sens = 1;
     this.steerLean = 0;
     this._wasWebHeld = false;
+    this.stepDistance = 0;
+    this.cameraTarget = new THREE.Vector3();
+    this.cameraDir = new THREE.Vector3();
+    this.cameraProbe = new THREE.Vector3();
     this.setLook(look);
 
     this.bike = makeBike();
@@ -219,7 +233,7 @@ export class Player {
   }
 
   setLook(look) {
-    if (this.model) this.scene.remove(this.model);
+    if (this.model) { this.scene.remove(this.model); disposePerson(this.model); }
     this.look = look;
     this.model = makePerson(look);
     this.model.userData.riding = this.vehicle === 'bike';
@@ -287,6 +301,8 @@ export class Player {
     this.web.release(this.vel3, new THREE.Vector2(Math.sin(this.yaw), Math.cos(this.yaw)), false);
     this.web.airAcro = false;
     this.pos.set(x, this.world.groundHeight(x, z), z);
+    this.grounded = true;
+    this.followY = null;
     if (yaw !== undefined) { this.yaw = yaw; this.camYaw = yaw; }
     this.speed = 0;
     this.vel.set(0, 0);
@@ -399,6 +415,7 @@ export class Player {
 
     const swinging = this.web.active || this.web.zipping;
     const before = this.pos.clone();
+    const onGround = this.grounded;
 
     if (swinging) {
       // ----- 3D Spider-Man Web-Swinging / Web-Zip Physics -----
@@ -505,6 +522,13 @@ export class Player {
       this.vel3.set(this.vel.x, this.vy, this.vel.y);
     }
 
+    if (this.grounded && !this.riding && !swinging) {
+      this.stepDistance += Math.hypot(this.pos.x - before.x, this.pos.z - before.z);
+      if (!onGround || this.stepDistance > Math.min(1.8, 0.65 + this.speed * 0.16)) {
+        footfall(this.world.lawnAt(this.pos.x, this.pos.z) > 0, onGround ? Math.min(1, this.speed / 4) : 1.45);
+        this.stepDistance = 0;
+      }
+    }
     if (this.frozen > 0) this.frozen -= dt;
 
     // place player model & vehicle

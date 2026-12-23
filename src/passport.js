@@ -1,3 +1,4 @@
+import { chime } from './audio.js';
 import { pointInPoly } from './world.js';
 import { store } from './ui.js';
 
@@ -35,7 +36,8 @@ function edgeDist(x, z, pts) {
 export class Passport {
   constructor(world, landmarks, ui) {
     this.world = world; this.ui = ui;
-    this.stamps = store.get('passport', {});
+    const stamps = store.get('passport', {});
+    this.stamps = stamps && typeof stamps === 'object' && !Array.isArray(stamps) ? stamps : {};
     this.target = null; this.current = null; this.t = 0;
     this.list = [];
     for (const e of ENTRIES) {
@@ -85,6 +87,7 @@ export class Passport {
       store.set('passport', this.stamps);
       if (this.target === e) this.target = null;
       this.chime(this.count === this.total);
+      this.onStamp?.(e);
     }
     card.querySelector('.pcName').textContent = e.name;
     card.querySelector('.pcBlurb').textContent = e.blurb;
@@ -98,18 +101,7 @@ export class Passport {
     if (isNew && this.count === this.total) setTimeout(() => this.ui.banner('Hilltop Historian!', `You stamped all ${this.total} landmarks. Pony up!`), 1200);
   }
 
-  chime(big) {
-    try {
-      this.actx ||= new (window.AudioContext || window.webkitAudioContext)();
-      const ctx = this.actx, notes = big ? [523, 659, 784, 1046, 1318] : [784, 1046];
-      notes.forEach((f, i) => {
-        const o = ctx.createOscillator(), g = ctx.createGain(), t0 = ctx.currentTime + i * 0.11;
-        o.type = 'triangle'; o.frequency.value = f;
-        g.gain.setValueAtTime(0.07, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.5);
-        o.connect(g).connect(ctx.destination); o.start(t0); o.stop(t0 + 0.55);
-      });
-    } catch { /* no audio */ }
-  }
+  chime(big) { chime(big ? [523, 659, 784, 1046, 1318] : [784, 1046], 0.5); }
 
   markers() {
     return this.target ? [{ x: this.target.x, z: this.target.z, color: '#2f7bff', r: 5, ring: true }] : [];
@@ -130,7 +122,8 @@ export class Passport {
         const got = this.stamps[e.id];
         const b = document.createElement('button');
         b.className = 'stamp' + (got ? ' got' : '') + (this.target === e ? ' target' : '');
-        b.innerHTML = `<span class="ring"><span class="nm"></span>${got ? `<span class="dt">${got}</span>` : '<span class="dt">NOT YET VISITED</span>'}</span>`;
+        b.innerHTML = '<span class="ring"><span class="nm"></span><span class="dt"></span></span>';
+        b.querySelector('.dt').textContent = got || 'NOT YET VISITED';
         b.querySelector('.nm').textContent = e.name;
         b.title = got ? e.blurb : 'Set a waypoint on your minimap';
         b.onclick = () => {

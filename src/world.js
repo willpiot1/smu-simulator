@@ -146,7 +146,9 @@ export class World {
     return col;
   }
   addCircleCollider(x, z, r, h = 999) {
-    this.insertCollider({ type: 'circle', x, z, r, h, minx: x - r, maxx: x + r, minz: z - r, maxz: z + r });
+    const col = { type: 'circle', x, z, r, h, minx: x - r, maxx: x + r, minz: z - r, maxz: z + r };
+    this.insertCollider(col);
+    return col;
   }
   near(x, z) {
     const c = this.cell;
@@ -170,7 +172,8 @@ export class World {
       if (pos.y > col.h - 0.2) continue;
       if (col.type === 'circle') {
         const dx = pos.x - col.x, dz = pos.z - col.z, d = Math.hypot(dx, dz), m = col.r + r;
-        if (d < m && d > 1e-6) { pos.x = col.x + (dx / d) * m; pos.z = col.z + (dz / d) * m; hit = true; }
+        if (d < 1e-6) { pos.x = col.x + m; hit = true; }
+        else if (d < m) { pos.x = col.x + (dx / d) * m; pos.z = col.z + (dz / d) * m; hit = true; }
         continue;
       }
       if (pos.x < col.minx - r || pos.x > col.maxx + r || pos.z < col.minz - r || pos.z > col.maxz + r) continue;

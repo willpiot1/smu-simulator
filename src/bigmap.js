@@ -93,11 +93,13 @@ export class BigMap {
     $('bigmap').classList.toggle('hidden', !on);
     if (on) {
       this.player = player;
+      this.fly = this.sel = null;
+      $('bmCard').classList.add('hidden');
       this.resize();
       this.view.x = player.pos.x; this.view.z = player.pos.z;
       this.clampView();
       $('bmSearch').value = '';
-      this.showResults([]);
+      this.resetSearch();
     } else {
       $('bmSearch').blur();
     }
@@ -115,7 +117,7 @@ export class BigMap {
       moved = 0;
       if (ptrs.size === 2) {
         const [a, b] = [...ptrs.values()];
-        pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), s: this.view.s };
+        pinch = { d: Math.max(1, Math.hypot(a[0] - b[0], a[1] - b[1])), s: this.view.s };
       }
       $('bmSearch').blur();
     });
@@ -158,6 +160,7 @@ export class BigMap {
 
     const inp = $('bmSearch');
     let results = [], hi = 0;
+    this.resetSearch = () => { results = []; hi = 0; this.showResults([]); };
     inp.addEventListener('input', () => { results = this.places.search(inp.value); hi = 0; this.showResults(results, hi); });
     inp.addEventListener('keydown', (e) => {
       e.stopPropagation();
@@ -196,6 +199,8 @@ export class BigMap {
       if (sx >= L.x0 - 4 && sx <= L.x1 + 4 && sy >= L.y0 - 4 && sy <= L.y1 + 4) return this.select(L.p, false);
     }
     const [x, z] = this.toWorld(sx, sy);
+    const [west, north, east, south] = this.world.data.bounds;
+    if (x < west || x > east || z < north || z > south) return;
     // a named building or zone?
     for (const n of this.world.named) {
       if (x < n.minx || x > n.maxx || z < n.minz || z > n.maxz || !pointInPoly(x, z, n.pts)) continue;

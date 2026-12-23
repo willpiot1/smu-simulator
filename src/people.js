@@ -11,7 +11,7 @@ import hairUrl from './assets/people/hair.webp';
 const skinUrls = import.meta.glob('./assets/people/skin_*.webp', { eager: true, import: 'default' });
 
 let pack = null;
-const geos = new Map(), texs = new Map(), mats = [];
+const geos = new Map(), texs = new Map();
 
 function tex(url, srgb) {
   let t = texs.get(url);
@@ -40,8 +40,8 @@ export async function loadPeople() {
 
 const HEAD = 2, SPINE = 1;
 /** A surface of revolution / swept solid turned into a part, bound to one bone. pal picks the hat's main (0) or trim (1) colour. */
-function solid(geo, bone, pal = 0) {
-  const g = geo.index ? geo : geo.toNonIndexed(), P = g.attributes.position, N = g.attributes.normal, v = P.count;
+function solid(g, bone, pal = 0) {
+  const P = g.attributes.position, N = g.attributes.normal, v = P.count;
   const out = { v, pos: new Int16Array(v * 3), nor: new Int8Array(v * 3), part: new Uint8Array(v).fill(9), uv: new Uint16Array(v * 2), si: new Uint8Array(v * 4), sw: new Uint8Array(v * 4), lod: [] };
   for (let i = 0; i < v; i++) {
     for (let k = 0; k < 3; k++) { out.pos[i * 3 + k] = Math.round(P.array[i * 3 + k] * 16384); out.nor[i * 3 + k] = Math.round(N.array[i * 3 + k] * 127); }
@@ -237,7 +237,6 @@ ${SUIT}`)
 #endif`);
   };
   m.customProgramCacheKey = () => 'person2';
-  mats.push(m);
   return m;
 }
 

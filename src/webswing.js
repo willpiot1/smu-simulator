@@ -1,9 +1,10 @@
+import { audio, output } from './audio.js';
 import * as THREE from 'three';
 
-let actx = null;
 function playThwip(isZip = false) {
   try {
-    actx ||= new (window.AudioContext || window.webkitAudioContext)();
+    const actx = audio();
+    if (!actx) return;
     const now = actx.currentTime;
     // Crisp high-frequency noise burst ("thwip!")
     const dur = isZip ? 0.14 : 0.11;
@@ -23,7 +24,7 @@ function playThwip(isZip = false) {
     const gain = actx.createGain();
     gain.gain.setValueAtTime(0.16, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
-    noise.connect(filter).connect(gain).connect(actx.destination);
+    noise.connect(filter).connect(gain).connect(output());
     noise.start(now);
 
     // Subtle snappy whip tone
@@ -34,7 +35,7 @@ function playThwip(isZip = false) {
     osc.frequency.exponentialRampToValueAtTime(190, now + dur);
     og.gain.setValueAtTime(0.06, now);
     og.gain.exponentialRampToValueAtTime(0.001, now + dur);
-    osc.connect(og).connect(actx.destination);
+    osc.connect(og).connect(output());
     osc.start(now);
     osc.stop(now + dur);
   } catch { /* ignore audio errors */ }
