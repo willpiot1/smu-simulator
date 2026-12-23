@@ -101,6 +101,7 @@ export class BigMap {
       $('bmSearch').value = '';
       this.resetSearch();
     } else {
+      this.resetGesture();
       $('bmSearch').blur();
     }
     this.onToggle?.(on);
@@ -111,10 +112,11 @@ export class BigMap {
     const c = this.canvas;
     const ptrs = new Map();
     let moved = 0, pinch = null;
+    this.resetGesture = () => { ptrs.clear(); moved = 0; pinch = null; };
     c.addEventListener('pointerdown', (e) => {
       c.setPointerCapture(e.pointerId);
       ptrs.set(e.pointerId, [e.clientX, e.clientY]);
-      moved = 0;
+      moved = ptrs.size === 1 ? 0 : 10;
       if (ptrs.size === 2) {
         const [a, b] = [...ptrs.values()];
         pinch = { d: Math.max(1, Math.hypot(a[0] - b[0], a[1] - b[1])), s: this.view.s };
@@ -146,6 +148,7 @@ export class BigMap {
     };
     c.addEventListener('pointerup', up);
     c.addEventListener('pointercancel', up);
+    c.addEventListener('lostpointercapture', up);
     c.addEventListener('wheel', (e) => { e.preventDefault(); this.zoomAt(Math.exp(-e.deltaY * 0.0016), e.clientX, e.clientY); }, { passive: false });
     c.addEventListener('contextmenu', (e) => e.preventDefault());
     $('bmIn').onclick = () => this.zoomAt(1.5);

@@ -5,7 +5,7 @@ import { WebSwinger } from './webswing.js';
 import { Helicopter } from './helicopter.js';
 import { IronSuit } from './ironsuit.js';
 import { beep, footfall } from './audio.js';
-import { say } from './lite.js';
+import { LITE, say } from './lite.js';
 
 export class Input {
   constructor(canvas) {
@@ -36,11 +36,12 @@ export class Input {
       }
       if (e.pointerType === 'touch') {
         fingers.set(e.pointerId, [e.clientX, e.clientY]);
+        canvas.setPointerCapture(e.pointerId);
         if (fingers.size === 2) { gap = spread(); this.dragging = false; return; } // second finger: pinch to zoom
         if (fingers.size > 2) return;
       }
       this.dragging = true; last = [e.clientX, e.clientY]; touchId = e.pointerId;
-      canvas.setPointerCapture(e.pointerId);
+      if (e.pointerType !== 'touch') canvas.setPointerCapture(e.pointerId);
     });
     canvas.addEventListener('pointermove', (e) => {
       if (fingers.has(e.pointerId)) {
@@ -54,7 +55,11 @@ export class Input {
       this.lastLook = performance.now() / 1000;
     });
     const up = (e) => {
-      fingers.delete(e.pointerId);
+      if (fingers.delete(e.pointerId) && fingers.size === 1) {
+        // Continue looking with the remaining finger, without a jump after a pinch.
+        [touchId, last] = fingers.entries().next().value;
+        this.dragging = true;
+      }
       if (e.pointerType === 'mouse' && e.button === 2) this.rightDown = false;
       if (e.pointerId === touchId) this.dragging = false;
     };
@@ -349,8 +354,8 @@ export class Player {
     const fwd = new THREE.Vector2(Math.sin(this.camYaw), Math.cos(this.camYaw));
     const right = new THREE.Vector2(Math.cos(this.camYaw), -Math.sin(this.camYaw));
 
-    // Update live web-swing anchor reticle preview
-    if (!this.noBike && !this.web.active && !this.web.zipping) {
+    // Touch hides the idle reticle. Attaching and zipping always aim afresh.
+    if (!LITE && !this.noBike && !this.web.active && !this.web.zipping) {
       this.web.updateTarget(this.pos, fwd);
     }
 

@@ -9,13 +9,19 @@
     "preview": "vite preview",
     "world": "python3 tools/build_world.py && .venv/bin/python tools/build_imagery.py && .venv/bin/python tools/build_terrain.py && .venv/bin/python tools/build_lidar.py && node tools/bake_roofs.mjs && python3 tools/build_traffic.py",
     "traffic": "python3 tools/build_traffic.py",
-    "standalone": "vite build --mode standalone && node tools/standalone.mjs"
+    "standalone": "vite build --mode standalone && node tools/standalone.mjs",
+    "test": "node --test --test-concurrency=1 test/*.test.mjs",
+    "profile": "node tools/profile.mjs"
   },
   "dependencies": {
     "three": "^0.170.0"
   },
   "devDependencies": {
+    "linkedom": "^0.18.15",
     "straight-skeleton": "^3.0.0",
     "vite": "^6.0.0"
+  },
+  "allowScripts": {
+    "esbuild@0.25.12": true
   }
 }

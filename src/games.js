@@ -68,7 +68,13 @@ class Tag {
       this.end();
     }
   }
-  end() { this.player.frozen = 0; this.npc.mode = this.npc.homeMode || 'walk'; this.npc.fleeDir = undefined; this.player.noBike = false; this.done = true; }
+  end() {
+    this.player.frozen = 0;
+    if (this.npc.mode !== 'hidden') this.npc.mode = this.npc.homeMode || 'walk';
+    this.npc.fleeDir = undefined;
+    this.player.noBike = false;
+    this.done = true;
+  }
   cancel() { this.end(); }
   markers() { return [{ x: this.npc.pos.x, z: this.npc.pos.z, color: this.it === 'npc' ? '#ffd84a' : '#ff4d6d', r: 4 }]; }
   isIt(n) { return n === this.npc && this.it === 'npc'; }
@@ -258,6 +264,14 @@ export class Games {
   update(dt, t, input) {
     const { player, npcs, ui } = this.ctx;
     if (this.current) {
+      // A seasonal extra can disappear if its event is switched off in Settings.
+      if (this.current.npc?.mode === 'hidden') {
+        this.current.cancel();
+        this.current = null;
+        ui.gameEnd();
+        ui.banner('Tag ended', 'Your opponent left the event');
+        return;
+      }
       this.current.update(dt, t);
       if (this.current.won && !this.current.rewarded) { this.current.rewarded = true; this.onWin?.(this.current.kind); }
       if (this.current.done) { this.current = null; ui.gameEnd(); }
@@ -267,7 +281,7 @@ export class Games {
     }
     if (input.hit('KeyH')) return this.start('tour');
     if (input.hit('KeyP')) return this.start('peruna');
-    if (this.offer && ((this.offerTime -= dt) <= 0 || this.offer.mode === 'hidden' || player.flying || player.iron.active)) {
+    if (this.offer && ((this.offerTime -= dt) <= 0 || this.offer.mode === 'hidden' || this.offer.pos.distanceToSquared(player.pos) > 45 ** 2 || player.flying || player.iron.active)) {
       this.offer = null; ui.hideOffer();
     }
     if (player.flying || player.iron.active) { ui.prompt(null); return; }

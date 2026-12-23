@@ -55,6 +55,8 @@ export class WebSwinger {
     this.zipping = false; // currently performing a web-zip
     this.zipTimer = 0;
     this.anchor = new THREE.Vector3();
+    this.previewPos = new THREE.Vector3();
+    this.previewDir = new THREE.Vector2();
     this.targetAnchor = null; // live preview anchor for HUD reticle
     this.targetIsReal = false;
     this.ropeLen = 25;
@@ -166,6 +168,12 @@ export class WebSwinger {
 
   /** Update live target preview for the HUD reticle when not currently swinging. */
   updateTarget(pos, fwdXZ) {
+    // The preview comes from static geometry. Reuse it while the aim is stationary.
+    if (this.targetAnchor && this.previewHand === this.hand &&
+        this.previewPos.distanceToSquared(pos) < 0.04 && this.previewDir.distanceToSquared(fwdXZ) < 0.0001) return;
+    this.previewPos.copy(pos);
+    this.previewDir.copy(fwdXZ);
+    this.previewHand = this.hand;
     const res = this.findAnchor(pos, fwdXZ, -this.hand);
     this.targetAnchor = res.point;
     this.targetIsReal = res.real;

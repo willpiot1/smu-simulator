@@ -9,8 +9,13 @@ import { terrainHeight } from './terrain.js';
 // Campus events: Game Day on the Boulevard / Ford Stadium, and the Celebration of Lights on the Main Quad.
 
 /** Today's date in Dallas, whatever the viewer's time zone. */
-export function dallasDate() {
-  return new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Chicago' }));
+export function dallasDate(instant = Date.now()) {
+  // Avoid parsing locale-formatted date strings, which varies between phone browsers.
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Chicago', day: 'numeric', month: 'numeric', year: 'numeric',
+  }).formatToParts(instant);
+  const get = (type) => Number(parts.find((p) => p.type === type).value);
+  return new Date(get('year'), get('month') - 1, get('day'), 12);
 }
 /** Home-game Saturdays: every Saturday from September through November. */
 export const gameDaySeason = (d = dallasDate()) => d.getDay() === 6 && d.getMonth() >= 8 && d.getMonth() <= 10;

@@ -1,10 +1,18 @@
 import T from './data/terrain.json';
 
 // USGS 3DEP bare-earth elevation (tools/build_terrain.py): metres relative to the ground at Dallas Hall.
-const bytes = Uint8Array.from(atob(T.cm), (c) => c.charCodeAt(0));
-const cm = new Int16Array(bytes.buffer);
-const H = new Float32Array(cm.length);
-for (let i = 0; i < cm.length; i++) H[i] = cm[i] / 100;
+// Convert the little-endian centimetres directly. Array.from on the decoded
+// string builds a large temporary sequence on memory-constrained phones.
+function decodeHeights(encoded) {
+  const raw = atob(encoded);
+  const heights = new Float32Array(raw.length / 2);
+  for (let i = 0; i < heights.length; i++) {
+    const cm = raw.charCodeAt(2 * i) | (raw.charCodeAt(2 * i + 1) << 8);
+    heights[i] = (cm >= 0x8000 ? cm - 0x10000 : cm) / 100;
+  }
+  return heights;
+}
+const H = decodeHeights(T.cm);
 const { x0, z0, step, nx, nz } = T;
 
 /** Bilinear terrain height at (x, z). Outside the grid the edge value is extended. */

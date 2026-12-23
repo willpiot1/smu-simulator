@@ -246,6 +246,7 @@ export class UI {
     const b = document.createElement('b'); b.textContent = who + ': ';
     div.append(b, document.createTextNode(text));
     $('chatLog').appendChild(div);
+    setTimeout(() => div.classList.add('expired'), 12000);
     while ($('chatLog').children.length > 30) $('chatLog').firstChild.remove();
   }
   openChat(onSend) {
@@ -272,11 +273,14 @@ export class UI {
   randomReply() { return REPLIES[Math.floor(Math.random() * REPLIES.length)]; }
 
   // ---------- bubbles & name tags ----------
-  updateLabels(camera, people, games) {
+  updateLabels(camera, people, games, me) {
     const W = innerWidth, H = innerHeight;
     const seenB = new Set(), seenT = new Set();
     const v = new THREE.Vector3();
-    for (const p of people) {
+    for (let i = 0; i <= people.length; i++) {
+      const p = i < people.length ? people[i] : me;
+      if (!p.isPlayer && !p.model.visible) continue;
+      const key = p.id ?? p.key;
       const d = camera.position.distanceTo(p.pos);
       if (d > 60) continue;
       v.set(p.pos.x, p.pos.y + 2.05, p.pos.z).project(camera);
@@ -284,19 +288,19 @@ export class UI {
       const x = (v.x * 0.5 + 0.5) * W, y = (-v.y * 0.5 + 0.5) * H;
       if (x < -100 || x > W + 100 || y < -100 || y > H + 100) continue;
       if (p.bubbleT > 0 && d < 45) {
-        let el = this.bubbleEls.get(p.key);
-        if (!el) { el = document.createElement('div'); el.className = 'bubble'; $('bubbles').appendChild(el); this.bubbleEls.set(p.key, el); }
+        let el = this.bubbleEls.get(key);
+        if (!el) { el = document.createElement('div'); el.className = 'bubble'; $('bubbles').appendChild(el); this.bubbleEls.set(key, el); }
         if (el._t !== p.bubble) { el.innerHTML = ''; const s = document.createElement('span'); s.className = 'who'; s.textContent = p.name; el.append(s, document.createTextNode(p.bubble)); el._t = p.bubble; }
         el.style.left = x + 'px'; el.style.top = (y - 14) + 'px';
-        seenB.add(p.key);
+        seenB.add(key);
       } else if (this.showNames && d < 28 && !p.isPlayer) {
-        let el = this.tagEls.get(p.key);
-        if (!el) { el = document.createElement('div'); el.className = 'tag'; $('bubbles').appendChild(el); this.tagEls.set(p.key, el); }
+        let el = this.tagEls.get(key);
+        if (!el) { el = document.createElement('div'); el.className = 'tag'; $('bubbles').appendChild(el); this.tagEls.set(key, el); }
         if (el.textContent !== p.name) el.textContent = p.name;
-        el.classList.toggle('it', !!games?.isIt?.(p.ref));
+        el.classList.toggle('it', !!games?.isIt?.(p));
         el.style.left = x + 'px'; el.style.top = y + 'px';
         el.style.opacity = String(Math.min(1, (28 - d) / 8));
-        seenT.add(p.key);
+        seenT.add(key);
       }
     }
     for (const [k, el] of this.bubbleEls) if (!seenB.has(k)) { el.remove(); this.bubbleEls.delete(k); }

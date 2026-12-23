@@ -130,9 +130,10 @@ export class NPCs {
   }
 
   update(dt, playerPos, t, game) {
+    this.frame = ((this.frame || 0) + 1) & 3;
     for (const n of this.list) {
-      const dp = Math.hypot(n.pos.x - playerPos.x, n.pos.z - playerPos.z);
-      const far = dp > 220;
+      const distanceSq = (n.pos.x - playerPos.x) ** 2 + (n.pos.z - playerPos.z) ** 2;
+      const far = distanceSq > 220 ** 2;
       if (n.mode === 'hidden') { n.model.visible = false; continue; }
       n.model.visible = !far;
       if (game && game.controls(n)) {
@@ -145,13 +146,18 @@ export class NPCs {
           n.mode = n.homeMode = 'walk'; n.home = n.pose = null; n.from = n.to = b;
         }
       } else if (n.mode === 'walk') {
-        if (n.pause > 0) { n.pause -= dt; n.curSpeed = 0; }
+        // Accumulate actual wall time for distant walkers. Spread steering over
+        // four frames without making an offscreen walk four times faster.
+        const step = (n.pending || 0) + dt;
+        if (far && step < 0.2 && ((n.id + this.frame) & 3)) { n.pending = step; continue; }
+        n.pending = 0;
+        if (n.pause > 0) { n.pause -= step; n.curSpeed = 0; }
         else {
           const [tx, tz] = this.world.graph.nodes[n.to];
           const [fx, fz] = this.world.graph.nodes[n.from];
           // walk slightly to one side of the path so people pass each other
           const ex = tx - fx, ez = tz - fz, el = Math.hypot(ex, ez) || 1;
-          const left = this.steer(n, tx - (ez / el) * n.side, tz + (ex / el) * n.side, n.speed, far ? Math.min(dt * 4, 0.5) : dt);
+          const left = this.steer(n, tx - (ez / el) * n.side, tz + (ex / el) * n.side, n.speed, step);
           if (left < 0.4) {
             this.pickNext(n);
             if (Math.random() < 0.04) n.pause = 2 + Math.random() * 5;
@@ -167,7 +173,7 @@ export class NPCs {
 
       // idle chatter near the player
       n.cool -= dt;
-      if (n.cool < 0 && dp < 16 && !game?.busy) {
+      if (n.cool < 0 && distanceSq < 16 ** 2 && !game?.busy) {
         const lines = n.lines || LINES;
         if (Math.random() < (n.lines ? 0.6 : 0.35)) this.say(n, lines[Math.floor(Math.random() * lines.length)]);
         n.cool = 18 + Math.random() * 30;

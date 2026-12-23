@@ -111,7 +111,9 @@ button:active { scale: .97; }
   body:not(.touch) #chat { bottom: 70px; }
   body:not(.touch) #prompt { bottom: 126px; }
 }
-body.touch #clock { padding: 0; background: none; }
+body.touch #clock { padding: 0; background: none; max-width: calc(100vw - var(--l) - var(--r) - 144px); white-space: nowrap; }
+body.touch #clockWx { overflow: hidden; text-overflow: ellipsis; }
+body.touch #weekButton { max-width: calc(100vw - var(--l) - var(--r) - 144px); }
 body.touch #clockWx { margin: 0; }
 body.touch #hud::before { content: ''; position: absolute; inset: 0 0 auto; height: calc(var(--t) + 102px);
   background: linear-gradient(#081a38ae, #081a3861 61%, transparent); z-index: -2; }
@@ -146,6 +148,7 @@ body.touch .tbtn:active { scale: .94; }
   body.touch .setupFoot .pill { font-size: 12px; }
 }
 body.reduceMotion *, body.reduceMotion *::before, body.reduceMotion *::after { animation: none !important; transition: none !important; }
+#chatLog:not(.open) .msg.expired { opacity: 0; }
 body.reduceMotion #areaTitle.show { opacity: 1; }
 body.reduceMotion #boot.fade { display: none; }
 @media (prefers-reduced-motion: reduce) { #boot .bootPhoto, #bootFill { animation: none; transition: none; } }

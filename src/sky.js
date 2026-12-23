@@ -50,6 +50,10 @@ export const TIME_PRESETS = {
   night: (s) => Math.max(s.set + 2.5, 21.5),
 };
 
+const dallasClock = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'America/Chicago', hour: 'numeric', minute: 'numeric', second: 'numeric', hourCycle: 'h23',
+});
+
 export class Sky {
   constructor(scene, renderer) {
     this.scene = scene;
@@ -196,15 +200,21 @@ export class Sky {
 
   /** Hours (0-24) in Dallas. */
   dallasHours() {
-    if (this.timeMode in TIME_PRESETS) return TIME_PRESETS[this.timeMode](sunTimes());
-    if (this.timeMode !== 'real') return Number(this.timeMode);
-    const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', hour: 'numeric', minute: 'numeric', second: 'numeric', hour12: false }).formatToParts(new Date());
-    const get = (t) => Number(parts.find((p) => p.type === t)?.value || 0);
-    return (get('hour') % 24) + get('minute') / 60 + get('second') / 3600;
+    if (Object.hasOwn(TIME_PRESETS, this.timeMode)) return TIME_PRESETS[this.timeMode](sunTimes());
+    if (typeof this.timeMode === 'number') return this.timeMode;
+    // Traffic, sun and HUD all read the same second, including across DST changes.
+    const now = Date.now(), second = Math.floor(now / 1000);
+    if (second !== this.clockSecond) {
+      const parts = dallasClock.formatToParts(now);
+      const get = (t) => Number(parts.find((p) => p.type === t).value);
+      this.clockHours = get('hour') + get('minute') / 60 + get('second') / 3600;
+      this.clockSecond = second;
+    }
+    return this.clockHours;
   }
   clockText() {
     const h = this.dallasHours();
-    let hh = Math.floor(h), mm = Math.floor((h - hh) * 60);
+    let hh = Math.floor(h), mm = Math.floor(h * 60 + 1e-8) % 60;
     const ampm = hh >= 12 ? 'PM' : 'AM';
     hh = hh % 12 || 12;
     return `${hh}:${String(mm).padStart(2, '0')} ${ampm}`;

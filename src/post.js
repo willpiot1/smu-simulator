@@ -48,6 +48,8 @@ export class Post {
     const size = renderer.getDrawingBufferSize(new THREE.Vector2());
     const rt = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: 4 });
     this.composer = new EffectComposer(renderer, rt);
+    // The explicit target is already sized in physical pixels.
+    this.composer.setPixelRatio(1);
     this.composer.addPass(new RenderPass(scene, camera));
     this.ao = new LeafSafeGTAO(scene, camera, size.x, size.y);
     this.ao.updateGtaoMaterial({ radius: 1.6, distanceExponent: 1.6, thickness: 2.5, scale: 1.25, samples: 8 });
@@ -58,7 +60,7 @@ export class Post {
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
     this.composer.addPass(new ShaderPass(GradeShader));
-    this.ao.setSize(size.x / 2, size.y / 2); // AO at half resolution: ~7x cheaper, visually the same
+    this.ao.setSize(Math.ceil(size.x / 2), Math.ceil(size.y / 2)); // AO at half resolution: ~7x cheaper, visually the same
   }
   setQuality(q) {
     this.quality = q;
@@ -67,11 +69,11 @@ export class Post {
     this.ao.enabled = q === 'high';
     this.bloom.enabled = q !== 'low';
   }
-  setSize(w, h) {
+  setSize() {
     if (!this.composer) return;
-    this.composer.setSize(w, h);
-    const pr = this.renderer.getPixelRatio();
-    this.ao.setSize((w * pr) / 2, (h * pr) / 2);
+    const { x, y } = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+    this.composer.setSize(x, y);
+    this.ao.setSize(Math.ceil(x / 2), Math.ceil(y / 2));
   }
   render(night) {
     const sh = this.renderer.shadowMap; sh.autoUpdate = false; sh.needsUpdate = true; // once a frame: the ambient-occlusion pass must not redraw it

@@ -20,7 +20,9 @@ export default defineConfig(({ mode }) => {
     build: {
       assetsInlineLimit: standalone ? 100_000_000 : 4096,
       cssCodeSplit: false,
-      chunkSizeWarningLimit: 6000,
+      // The offline module contains the base64 imagery, textures and geometry.
+      // Budget the complete file separately in tools/standalone.mjs.
+      chunkSizeWarningLimit: standalone ? 24_000 : 6000,
       sourcemap: false,
       rollupOptions: standalone
         ? { output: { inlineDynamicImports: true } }

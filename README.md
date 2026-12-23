@@ -5,18 +5,39 @@ built from real OpenStreetMap data with three.js.
 
 ## Run it
 
-**Easiest:** double-click `SMU Simulator.html`, or `index.html`, which forwards to it. It's a single self-contained file, so you don't need a server. You do need internet for the font and live weather.
+Use Node 20.19 or newer. After installing dependencies, run `npm run standalone` once to generate `SMU Simulator.html`. Double-click that file to play without a server. The custom font and live weather need internet access.
 
-**For development:**
+For local development, run
 
 ```bash
-npm install
+npm ci
 npm run dev
 ```
 
 Then open http://localhost:5173 (or the port Vite prints).
 
 After changing code, run `npm run standalone` to regenerate `SMU Simulator.html`. `npm run build` produces a static site in `dist/` that you can host anywhere (Netlify, Vercel, GitHub Pages, Cloudflare Pages).
+
+## Play a Hilltop week
+
+Press **J** or tap the planner under the clock. Cam is waiting on the Main Quad. Choose a meetup for the morning, afternoon or evening. Track a classmate on the map or use **View on map** and **Travel here**. Choices spend a block and can cost energy or cash. Take a break to recharge.
+
+Meet the same classmate twice for a project and five times for a finale. Open the **Weekbook** to check goals, perks and memories. Finishing a week keeps your XP, best score and earned perks. The planner saves in this browser and advances only when you make a choice or confirm a break. Set time to **Follow planner** to sync the sky to your schedule.
+
+On a phone, hold it upright. Drag on the lower left to move, push farther to run, drag on the right to look and pinch to zoom. Tap the travel button to switch modes. The top-right menu opens challenges, chat, the passport and settings.
+
+## Local checks
+
+Run each command separately. Both build modes write to `dist/`, so run the web build last to keep the web assets there.
+
+```bash
+npm test
+npm run profile
+npm run standalone
+npm run build
+```
+
+Tests run in Node using the game modules, Three.js scene objects and a simulated DOM. The profile reports median and 95th percentile CPU times for Dallas time, planner offers and heavy traffic at the phone quality setting. It excludes rendering, GPU work and audio playback.
 
 ## Publish on Netlify
 
@@ -89,12 +110,15 @@ The share preview image is `public/og.jpg`. On Netlify builds its URL is made ab
 | --- | --- |
 | WASD / arrows | Move |
 | 1 / 2 / 3 / 4 | Walk / bike / e-scooter / helicopter |
+| J / L | Student planner / Campus Passport |
 | M | Campus map (/ to search, M or Esc to close) |
 | Shift | Sprint |
 | Space | Jump |
 | Drag mouse | Look around |
 | Scroll | Zoom |
-| E | Hop on/off your bike |
+| E / R | Use a nearby scooter or bike / summon a scooter |
+| F or right-click / G | Hold to swing / zip |
+| C / V | Board or land the helicopter / change flight view |
 | I | Suit up as Iron Man (Space take off, W fly, A/D turn, Space/Q up/down, Shift afterburner, V helmet view, I land / suit down) |
 | T | Challenge a nearby student to tag |
 | H / P | Start the Hilltop Tour / Find Peruna |
@@ -117,6 +141,9 @@ npm run world
 ```
 
 ## Code map
+
+- `src/activities.js`, `src/week.js` and `src/planner.js` define the event decks, weekly state transitions, classmate markers and planner UI.
+- `src/audio.js` shares one gesture-activated audio context. `src/preferences.js` restores settings and character choices.
 
 - `tools/build_world.py`: converts OSM data into compact local-meter geometry.
 - `src/world.js`: roads, water, collision grid, area names, footpath graph.

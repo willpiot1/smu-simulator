@@ -1,4 +1,5 @@
 import { initAudio, pauseAudio, setVolume } from './audio.js';
+import { preferences, savedLook } from './preferences.js';
 import { Planner } from './planner.js';
 import { period } from './week.js';
 import { touchUI } from './touch.js';
@@ -42,9 +43,9 @@ if (!hasWebGL2) {
   $('noWebGL').classList.remove('hidden');
   throw new Error('WebGL 2 unavailable');
 }
-const coarse0 = matchMedia('(pointer: coarse)').matches;
+const coarse = LITE;
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: !RECOVERING, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, RECOVERING ? 1 : coarse0 ? 1.5 : 2));
+renderer.setPixelRatio(Math.min(devicePixelRatio, RECOVERING ? 1 : coarse ? 1.5 : 2));
 canvas.addEventListener('webglcontextlost', (e) => {
   e.preventDefault();
   ui.banner('Graphics reset by the browser', 'Reload the page to keep playing');
@@ -59,17 +60,15 @@ const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.3, 90
 let post = null;
 addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight);
-  post?.setSize(innerWidth, innerHeight);
+  post?.setSize();
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
 });
 
-const coarsePointer = matchMedia('(pointer: coarse)').matches;
-const settings = Object.assign({ volume: 0.7, gameDay: 'auto', lights: 'auto', time: 'real', wx: 'real', season: 'live', shadows: !coarsePointer, names: true, sens: 1, quality: coarsePointer ? 'low' : 'high', traffic: 'real' }, store.get('settings', {}));
-settings.time = { 8: 'morning', 13: 'noon', 18.6: 'golden', 21.5: 'night' }[settings.time] || settings.time; // older saves stored hours
-const returning = !!store.get('look', null);
+const settings = preferences(store.get('settings', null), coarse);
+const returning = savedLook(store.get('look', null));
 if (LITE) { settings.quality = 'low'; if (RECOVERING) settings.shadows = false; $('setQuality').closest('label').remove(); } // the other levels need more memory than a phone allows
-let look = store.get('look', null) || randomLook();
+let look = returning || randomLook();
 let playerName = store.get('name', '');
 
 async function boot() {
@@ -91,10 +90,10 @@ async function boot() {
   await frame();
   const sky = new Sky(scene, renderer);
   post = new Post(renderer, scene, camera);
-  const grass = coarse0 ? null : new Grass(scene, world, landmarks);
+  const grass = coarse ? null : new Grass(scene, world, landmarks);
   const scooters = new Scooters(scene, world, landmarks);
-  const npcs = new NPCs(scene, world, matchMedia('(pointer: coarse)').matches ? (RECOVERING ? 14 : 34) : 100, landmarks.benchSpots);
-  const traffic = new Traffic(scene, world, { coarse: matchMedia('(pointer: coarse)').matches });
+  const npcs = new NPCs(scene, world, coarse ? (RECOVERING ? 14 : 34) : 100, landmarks.benchSpots);
+  const traffic = new Traffic(scene, world, { coarse });
   ui.traffic = traffic;
   const player = new Player(scene, world, look, landmarks, scooters);
   player.ui = ui;
@@ -132,7 +131,6 @@ function start(S) {
   let flowFrom = 'title'; // where the Character → World setup was opened from
   let t = 0;
   const clock = new THREE.Clock();
-  const coarse = matchMedia('(pointer: coarse)').matches;
 
   const playing = () => mode === 'play' && input.enabled;
   const systemMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -190,7 +188,10 @@ function start(S) {
   $('setSeason').onchange = (e) => { settings.season = e.target.value; applySettings(); };
   $('setNames').onchange = (e) => { settings.names = e.target.checked; applySettings(); };
   if ($('setQuality')) $('setQuality').onchange = (e) => { settings.quality = e.target.value; applySettings(); };
-  $('setSens').oninput = (e) => { settings.sens = Number(e.target.value); applySettings(); };
+  $('setSens').oninput = (e) => {
+    player.sens = settings.sens = Number(e.target.value);
+    store.set('settings', settings);
+  };
   $('setGameDay').onchange = (e) => { settings.gameDay = e.target.value; applySettings(); };
   $('setLights').onchange = (e) => { settings.lights = e.target.value; applySettings(); };
   $('setTraffic').onchange = (e) => { settings.traffic = e.target.value; applySettings(); };
@@ -270,7 +271,7 @@ function start(S) {
   goStep('title');
 
   // World step: pick a time of day, weather and season, and watch the campus change behind the panel
-  const fmtHours = (h) => { h = ((h % 24) + 24) % 24; let hh = Math.floor(h); const mm = Math.floor((h - hh) * 60); const ap = hh >= 12 ? 'PM' : 'AM'; hh = hh % 12 || 12; return `${hh}:${String(mm).padStart(2, '0')} ${ap}`; };
+  const fmtHours = (h) => { h = ((h % 24) + 24) % 24; let hh = Math.floor(h); const mm = Math.floor(h * 60 + 1e-8) % 60; const ap = hh >= 12 ? 'PM' : 'AM'; hh = hh % 12 || 12; return `${hh}:${String(mm).padStart(2, '0')} ${ap}`; };
   const chips = (id, items, key) => {
     const box = $(id);
     box.innerHTML = '';
@@ -340,6 +341,10 @@ function start(S) {
     }
   };
   $('prompt').onclick = () => { if (playing()) input.pressed.add('KeyT'); };
+  // Return keyboard control to travel and jump after a HUD action.
+  $('hud').addEventListener('click', (e) => {
+    if (playing() && e.target.closest('button')) canvas.focus({ preventScroll: true });
+  });
   $('btnTour').onclick = () => games.start('tour');
   $('btnPeruna').onclick = () => games.start('peruna');
   $('btnGiveUp').onclick = () => games.giveUp();
@@ -421,7 +426,7 @@ function start(S) {
   };
 
   // ----- loop -----
-  let first = true, hudT = 0;
+  let first = true, hudT = 0, miniT = 0;
   // Embedded in a page and scrolled away: stop simulating and drawing until it is back in view.
   let onScreen = true;
   new IntersectionObserver((es) => { onScreen = es[es.length - 1].isIntersecting; }).observe(canvas);
@@ -429,13 +434,13 @@ function start(S) {
   const pace = { t: 0, n: 0, last: performance.now(), min: 1, warm: 0 };
   const keepPace = () => {
     const now = performance.now(), ms = now - pace.last; pace.last = now;
-    if (ms > 400 || document.hidden || mode === 'paused' || bigmap.open) { pace.t = pace.n = 0; return; } // tab switch or stall, not load
+    if (ms > 400 || document.hidden || mode === 'paused' || bigmap.open || planner.open || passport.open || ui.touch?.open) { pace.t = pace.n = 0; return; } // tab switch or stall, not load
     if ((pace.warm += ms) < 4000) return;
     pace.t += ms; pace.n++;
     if (pace.t < 2500) return;
     const avg = pace.t / pace.n, pr = renderer.getPixelRatio(); pace.t = pace.n = 0;
     if (avg < 24) return;
-    if (pr > pace.min + 0.01) { renderer.setPixelRatio(Math.max(pace.min, pr * (avg > 40 ? 0.65 : 0.8))); renderer.setSize(innerWidth, innerHeight); post.setSize(innerWidth, innerHeight); pace.warm = 2500; }
+    if (pr > pace.min + 0.01) { renderer.setPixelRatio(Math.max(pace.min, pr * (avg > 40 ? 0.65 : 0.8))); renderer.setSize(innerWidth, innerHeight); post.setSize(); pace.warm = 2500; }
     else if (post.quality === 'high' && avg > 30) { post.setQuality('medium'); pace.warm = 2500; }
   };
   const loop = () => {
@@ -500,25 +505,30 @@ function start(S) {
     me.bubbleT -= dt;
     me.name = playerName || 'You';
 
-    if (mode === 'play' || mode === 'paused') {
+    if (mode === 'play') {
+      camera.updateMatrixWorld();
       hudT -= dt;
       if (hudT <= 0) {
         hudT = 0.25;
         ui.setArea(world.areaAt(player.pos.x, player.pos.z), t, world.inCampus(player.pos.x, player.pos.z));
         if (waypoint && Math.hypot(waypoint.x - player.pos.x, waypoint.z - player.pos.z) < 14) { ui.banner('You made it', waypoint.name); setWaypoint(null); }
         ui.setClock(sky.clockText(), sky.weatherText());
-        ui.setRideHint(player);
+        if (!coarse) ui.setRideHint(player);
         planner.refresh();
       }
       ui.updateAbilities(player, camera);
       ui.updateTravel(player);
-      const markers = [...games.markers(), ...passport.markers(), ...planner.markers(), ...(waypoint ? [{ x: waypoint.x, z: waypoint.z, color: '#ffb400', r: 5 }] : [])];
-      ui.drawMinimap(player, npcs, markers, t);
+      // Redrawing the map and its dots needn't be tied to the display refresh rate.
+      miniT -= dt;
+      if (miniT <= 0) {
+        miniT = 1 / 20;
+        const markers = [...games.markers(), ...passport.markers(), ...planner.markers()];
+        if (waypoint) markers.push({ ...waypoint, color: '#ffb400', r: 5 });
+        ui.drawMinimap(player, npcs, markers, player.reduceMotion ? 0 : t);
+      }
       if (beam.visible) beam.material.opacity = player.reduceMotion ? 0.4 : 0.4 + Math.sin(t * 2.5) * 0.12;
-      const people = npcs.list.filter((n) => n.model.visible).map((n) => ({ key: n.id, name: n.name, pos: n.pos, bubble: n.bubble, bubbleT: n.bubbleT, ref: n }));
-      people.push(me);
-      ui.updateLabels(camera, people, games);
-    } else ui.updateLabels(camera, [], null);
+      ui.updateLabels(camera, npcs.list, games, me);
+    }
 
     post.render(sky.night);
     input.endFrame();
