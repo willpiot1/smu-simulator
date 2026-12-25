@@ -3,7 +3,19 @@
 const base = self.registration.scope;
 const prefix = 'smu-phone:' + base;
 const cacheName = prefix + version;
-const shell = new URL('index.html', base).href;
+// Cache the directory URL itself: hosts such as Cloudflare Pages redirect
+// index.html to ./ with a 308, and Safari refuses a navigation response that
+// a service worker serves from a redirect. index.html stays a navigation alias.
+const shell = base;
+const indexShell = new URL('index.html', base).href;
+
+// Rebuild a followed-redirect response so response.redirected is false.
+async function cleanResponse(res) {
+  if (res && res.redirected) {
+    return new Response(await res.arrayBuffer(), { status: res.status, statusText: res.statusText, headers: res.headers });
+  }
+  return res;
+}
 const urls = new Set(files.map(path => new URL(path, base).href));
 
 self.addEventListener('install', event => event.waitUntil((async () => {
@@ -17,7 +29,12 @@ self.addEventListener('install', event => event.waitUntil((async () => {
       await cache.add(new Request(url, { cache: 'force-cache', credentials: 'same-origin' }));
     }
   }
-  await Promise.all([cache.add(new Request(shell, { cache: 'no-cache' })), fill(), fill(), fill()]);
+  async function shellCache() {
+    const res = await cleanResponse(await fetch(new Request(base, { cache: 'no-cache', credentials: 'same-origin' })));
+    if (!res || !res.ok) throw new Error('App shell unavailable');
+    await cache.put(shell, res);
+  }
+  await Promise.all([shellCache(), fill(), fill(), fill()]);
   await self.skipWaiting();
 })()));
 
@@ -31,10 +48,10 @@ self.addEventListener('activate', event => event.waitUntil((async () => {
 self.addEventListener('fetch', event => {
   const req = event.request;
   if (req.method !== 'GET' || req.headers.has('range')) return;
-  const nav = req.mode === 'navigate' && [base, shell].includes(req.url.split(/[?#]/, 1)[0]);
+  const nav = req.mode === 'navigate' && [base, indexShell].includes(req.url.split(/[?#]/, 1)[0]);
   if (!nav && !urls.has(req.url)) return;
   event.respondWith((async () => {
-    const response = await caches.match(nav ? shell : req.url, { cacheName });
-    return response || fetch(req);
+    const response = await caches.match(nav ? shell : req.url, { cacheName }) || await fetch(req);
+    return nav ? cleanResponse(response) : response;
   })());
 });
