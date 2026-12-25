@@ -1,3 +1,4 @@
+import { buildOverlook } from './overlook.js';
 import { lowerLevel } from './lowerLevel.js';
 import * as T from 'three';
 import { mergeParts } from './mergeParts.js';
@@ -11,7 +12,10 @@ export function buildCommons({world,group,Y,Z,solid,materials}) {
   // to the courtyard glass. z=0 is the sightline to the main stair.
   const room=new T.Group();
   room.name='Justin B. Cox Family Commons';
-  group.add(room);
+  // Leave the rooms in the scene when the opaque end suites occlude
+  // the campus. Keep the same transform and phone geometry packing.
+  room.position.copy(group.position);
+  world.scene.add(room);
   const M=finishes();
   const {stone,milk,plaster,gold,iron,floor,upper,glow,reveal,brick,shade}=M;
   const batches=new Map(), seats=[],doors=[],flights=[];
@@ -47,9 +51,12 @@ export function buildCommons({world,group,Y,Z,solid,materials}) {
   const patch=(x,z,l,w,h)=>world.addHeightPatch(x,x+l,Z+z,Z+z+w,()=>Y+h);
   const area=(x,z,w,d)=>[[x,Z+z],[x+w,Z+z],[x+w,Z+z+d],[x,Z+z+d]];
   const lower=lowerLevel(world);
-  const inside=p=>lower.contains(p.x,p.y,p.z) || p.x>82.7&&p.x<108.56&&Math.abs(p.z-Z)<(p.x<87.96?12.35:20.9)&&p.y<Y+11.6;
+  // The sole line of sight to campus from the atrium. Include the complete
+  // west glazing and its surrounds, so rotation never reveals a missing bay.
+  const windows=new T.Box3(new T.Vector3(82,Y-1,Z-13),new T.Vector3(88.8,Y+11.5,Z+13));
+  const inside=p=>lower.contains(p.x,p.y,p.z) || p.x>82.7&&p.x<108.56&&Math.abs(p.z-Z)<(p.x<87.96?12.35:p.y>Y+3.5?33.6:20.9)&&p.y<Y+11.6;
   const overhead=(x,z)=>x>=88 && (Math.abs(z)>=14.65||x>101.35&&Math.abs(z)>1.67);
-  world.cox.commons={zone:area(83,-20.8,25.4,41.6),inside,seats,
+  world.cox.commons={room,zone:area(83,-20.8,25.4,41.6),inside,seats,
     approach(p) {
       if(inside(p)) return 1;
       if(p.x>=82.7 || p.y>Y+3) return 0;
@@ -60,6 +67,10 @@ export function buildCommons({world,group,Y,Z,solid,materials}) {
     bodyHeight(p) {
       if(lower.stair(p.x,p.z))return lower.bodyHeight(p);
       const z=Math.abs(p.z-Z);
+      if(p.x>98.26 && p.x<100.04 && z>3.44 && z<5.01){
+        const h=Y+.034+Math.min(4,(5.015-z)/.35)*.154;
+        if(Math.abs(p.y-h)<.09)return h;
+      }
       if(z<1.8) for(const {start,end,dx,base,rise,w} of flights) {
         if(p.x<start-dx/2 || p.x>end || z>w/2) continue;
         const h=Y+base+Math.min(p.x-start+dx/2,end-start)*rise/dx;
@@ -69,27 +80,41 @@ export function buildCommons({world,group,Y,Z,solid,materials}) {
     },
     stairWeight(p) {
       if(lower.stair(p.x,p.z))return lower.view(p);
+      if(p.x>98.26 && p.x<100.04 && Math.abs(p.z-Z)<5)return 1;
       if (p.x<94.7 || p.x>106.55 || Math.abs(p.z-Z)>1.73) return 0;
       return T.MathUtils.smoothstep(p.x,94.7,95.7)*(1-T.MathUtils.smoothstep(p.x,105.3,106.55));
     },
     // Ease the follow view onto the slope before crossing the low
     // soffit. At the landing the player's normal orbit is restored.
     stairView(p) {
-      return T.MathUtils.smoothstep(p.x,94.12,99.02)*(1-T.MathUtils.smoothstep(p.x,102.35,106.4))*
-        (1-T.MathUtils.smoothstep(Math.abs(p.z-Z),.95,2.04));
+      const lateral=T.MathUtils.smoothstep(p.x,97.82,98.48)*(1-T.MathUtils.smoothstep(p.x,99.92,100.47))*
+        (1-T.MathUtils.smoothstep(Math.abs(p.z-Z),2.8,5.46));
+      return Math.max(lateral,T.MathUtils.smoothstep(p.x,94.12,99.02)*(1-T.MathUtils.smoothstep(p.x,102.35,106.4))*
+        (1-T.MathUtils.smoothstep(Math.abs(p.z-Z),.95,2.04)));
     },
     blocksCamera(p){
       const y=p.y-Y,z=p.z-Z;
+      if(Math.abs(z)>20.78&&y>level) return y>(z<0?8.12:11.01);
+      if(Math.abs(z)<3.64 && p.x>98 && p.x<100.1 && y>3.23 && y<5.24)return true;
       return (overhead(p.x,z)&&y<level+.18&&y>level-.56) ||
         (Math.abs(z)<1.75&&p.x>=97.3&&p.x<99.31&&y>3.32&&y<5.27) ||
         (p.x<88.35 && p.x>87.6&&y>3.04) || (p.x<88&&y>6.8);
     },
-    update(pos,cam,dt,sky) {
+    update(pos,cam,dt,sky,frustum) {
       lower.update(pos,cam);
       if(inside(cam)) sky.rain.visible=false;
-      room.visible=Math.abs(cam.x-92)<121&&Math.abs(cam.z-Z)<103;
+      room.visible=world.root.visible && Math.abs(cam.x-92)<121&&Math.abs(cam.z-Z)<103;
+      if(inside(cam) && Math.abs(cam.z-Z)>21.12 && cam.y>Y+level &&
+         Math.abs(pos.z-Z)>20.46 && inside(pos)) world.root.visible=false;
       if(!room.visible) return;
-      skyPanel.color.setRGB(1.18,1.52,1.82).multiplyScalar(1-.982*sky.night);
+      if(frustum && inside(pos) && inside(cam) && cam.x>89 && !frustum.intersectsBox(windows))
+        world.root.visible=false;
+      for(const [sign,wing] of wings) {
+        wing.visible=inside(cam) && cam.y>Y+3.15 && sign*(cam.z-Z)>-20.9;
+      }
+      skyPanel.color.setRGB(1.88,2.27,2.68).multiplyScalar(1-.982*sky.night);
+      daylight.color.copy(skyPanel.color);
+      frost.opacity=.52-.48*sky.night;
       const dist=Math.hypot(pos.x-83.1,pos.z-Z);
       // Keep the leaves apart until the trailing camera has cleared the glass.
       const through=dist<6.3&&(pos.x-83.3)*(cam.x-83.3)<=0 && Math.abs(cam.z-Z)<1.65;
@@ -135,20 +160,26 @@ export function buildCommons({world,group,Y,Z,solid,materials}) {
   block(108.45,0,1.05,42);
   // The overlook wraps around both ends. The floor below is still
   // accessible. Use the feet height to distinguish the two walks.
-  world.addHeightPatch(88,108.2,Z-21,Z+21,(x,z,y)=>
+  world.addHeightPatch(88,108.2,Z-33.5,Z+33.5,(x,z,y)=>
     y!=null && y>Y+level-.87 && overhead(x,z-Z)?Y+level:null);
   for(const s of [-1,1]) {
     box(upper,98.19,4.22,17.73*s,20.3,.36,6.16);
     box(upper,104.81,4.22,8.15*s,6.92,.36,13);
-    if(s>0) {
-      box(plaster,98.15,5.67,20.84,20.46,11.52,.44);
-      block(98.24,20.86,20.57,.59);
+    for(const [x,w] of [[95.66,15.42],[107.17,2.46]]){
+      box(plaster,x,7.92,s*20.84,w,7.04,.44);
+      block(x,s*20.84,w,.53,11.5,4.34);
+    }
+    box(plaster,104.66,9.46,s*20.84,2.58,4,.44);
+    block(104.66,s*20.84,2.58,.46,11.46,7.43);
+    box(plaster,98.15,3.725,s*20.84,20.46,1.35,.44);
+    block(98.24,s*20.86,20.57,.53,4.4,3.05);
+    if(s>0){
+      box(plaster,98.15,1.525,20.84,20.46,3.05,.44);
+      block(98.24,20.86,20.57,.59,3.05);
     } else {
-      box(plaster,98.15,7.24,-20.84,20.46,8.38,.44);
-      block(98.24,-20.86,20.57,.59,11.5,3);
       for(const [x,l] of [[90.36,4.88],[102.36,12.12]]) {
         box(plaster,x,1.52,-20.84,l,3.06,.44);
-        block(x,-20.84,l,.56);
+        block(x,-20.84,l,.56,3.05);
       }
     }
     // Upper corridor with a dropped ceiling and panelled piers.
@@ -218,7 +249,19 @@ export function buildCommons({world,group,Y,Z,solid,materials}) {
     }
     label(s>0?'FAMILY OVERLOOK LOBBY':'FINCHER MEMORIAL BUILDING',cx,3.82,z-s*.332,4.63,.29,a);
     if(s>0) label('BISTRO',cx,2.98,z-.336,1.38,.27,a);
-    else label('CLASSROOMS   •   LOWER LEVEL',cx,2.98,z+.336,4.61,.30,a);
+    else {
+      // Glazed wall of the international study room. Keep the gap in
+      // the centre open for the path to the lower level.
+      for(const d of sides){
+        const x=cx+d*2.3;
+        const glass=new T.MeshBasicMaterial({transparent:true,color:0xabcde5,opacity:.12,depthWrite:false,side:T.DoubleSide});
+        panel(glass,x,1.35,z,2.1,2.63,0);
+        for(const y of [.112,2.29,2.63])box(milk,x,y,z,2.16,.094,.16);
+        for(const dx of [-1.07,.17,1.04])box(milk,x+d*dx,1.356,z,.091,2.67,.17);
+        block(x,z,2.16,.136,2.71);
+      }
+      box(milk,cx,2.29,z,2.51,.094,.16);
+    }
     rail(cx-r,z,cx+r,z,level);
     block(cx,z,6.8,.37,5.55,3.99);
     block(cx,z,6.8,.53,4.34,2.65);
@@ -226,11 +269,11 @@ export function buildCommons({world,group,Y,Z,solid,materials}) {
 
   // Three incised stone bays and three brick upper openings on each
   // side of the curved stair. Rails are visible from both floors.
-  const velvet=M.finish('#324a69','textile');
+  const velvet=M.finish('#273f72','banquette');
   for(const s of sides) {
     for(let i=0;i<3;i++) {
       const z=s*(5.97+3.33*i);
-      box(plaster,102.94,1.99,z,.34,4.01,3.52);
+      box(M.ink,102.94,1.99,z,.34,4.01,3.32);
       box(glow,101.91,3.632,z,.93,.051,.072);
       box(M.walnut,101.96,1.84,z,1.06,.077,1.55);
       box(iron,102.37,2.26,z,.062,.59,.98);
@@ -242,8 +285,14 @@ export function buildCommons({world,group,Y,Z,solid,materials}) {
       }
       box(stone,101.75,.57,z,1.46,1.1,3.34);
       box(milk,101.76,3.89,z,1.4,.48,3.36);
+      box(glow,101.22,3.594,z,.076,.045,1.58);
+      box(plaster,101.812,6.061,z+1.665*s,.112,3.22,1.644);
+      box(plaster,101.815,7.881,z,.11,.461,3.331);
+      box(milk,101.83,4.492,z,.152,.182,3.333);
       block(101.83,z,1.54,3.36,4.4);
       box(brick,101.52,9.51,z,.47,3.85,3.38);
+      for(const d of sides)box(milk,101.61,6.09,z+.828*d,.636,3.086,.097);
+      box(milk,101.61,7.618,z,.66,.093,1.72);
       rail(101.26,z-.81,101.26,z+.81,4.39);
       rail(101.09,z-.81,101.09,z+.81,1.13);
       block(101.52,z,.51,3.34,8,4);
@@ -257,6 +306,10 @@ export function buildCommons({world,group,Y,Z,solid,materials}) {
     for(let i=0;i<=3;i++) {
       const z=s*(4.305+3.33*i);
       box(brick,101.52,6.03,z,.47,3.22,1.66);
+      if(i<3){
+        box(gold,102.002,6.65,z,.13,.115,.196);
+        for(const d of sides)cyl(glow,102.02,6.65+d*.143,z,.066,.143);
+      }
       box(stone,101.86,2.06,z,1.69,4.1,1.66);
       for(let k=0;k<7;k++) box(reveal,101.009,k*.53+.42,z,.03,.025,1.65);
     }
@@ -284,26 +337,69 @@ export function buildCommons({world,group,Y,Z,solid,materials}) {
   };
   const radius=4.18,cut=Math.asin(1.77/radius);
   for(const s of sides) {
-    const start=s>0?-pi/2+cut:-pi;
-    arc(stone,radius,1.82,3.64,start,pi/2-cut);
-    for(let i=0;i<7;i++) arc(reveal,radius+.014,.47+i*.525,.027,start,pi/2-cut);
-    for(let j=0;j<8;j++) {
-      const a=cut+(pi/2-cut)*(j+.5)/8;
-      const x=101.5-(radius-.27)*Math.cos(a),z=s*(radius-.27)*Math.sin(a);
-      box(stone,x,1.88,z,.44,3.76,.61,s*a);
-      block(x,z,.61,.58,4.28);
+    // 03:14–03:18 in the section view: two lateral openings below
+    // the drum meet the first landing before the enclosed flight.
+    for(const [lo,hi] of [[cut,.706],[1.226,pi/2]]) {
+      const start=s>0?-pi/2+lo:-pi/2-hi;
+      arc(stone,radius,1.67,3.34,start,hi-lo);
+      for(let i=0;i<6;i++) arc(reveal,radius+.014,.47+i*.525,.027,start,hi-lo);
+      for(let j=0;j<4;j++) {
+        const a=lo+(hi-lo)*(j+.5)/4;
+        const x=101.5-(radius-.19)*Math.cos(a),z=s*(radius-.19)*Math.sin(a);
+        box(stone,x,1.72,z,.343,3.44,.39,s*a);
+        block(x,z,.37,.395,4.28);
+      }
     }
+    // Recessed panels, pilaster returns, and paired little ground lights.
+    for(const a of [cut,.706,1.226]) {
+      const x=101.5-4.185*Math.cos(a),z=s*4.185*Math.sin(a);
+      box(milk,x,2.08,z,.103,4.16,.119,s*a);
+    }
+    for(const a of [.566,1.349]) {
+      const x=101.5-4.38*Math.cos(a),z=s*4.38*Math.sin(a);
+      cyl(iron,x,.04,z,.147,.012);cyl(glow,x,.049,z,.11,.011);
+    }
+    // Short flights open onto both study areas.
+    const u=99.15;
+    for(let j=0;j<4;j++){
+      const z=s*(4.665-j*.35), h=.034+.154*(j+1);
+      box(stone,u,h/2,z,1.749,h,.35);
+      box(milk,u,h-.019,z+s*.019,1.75,.038,.371);
+      box(reveal,u,h-.051,z+s*.181,1.75,.016,.015);
+      patch(u-.875,z-.175,1.75,.35,h);
+    }
+    box(stone,u,.325,s*2.58,1.75,.65,1.72);
+    patch(u-.875,s*2.58-.86,1.75,1.73,.65);
+    for(const dx of [-.864,.864]){
+      const x=u+dx;
+      box(stone,x,1.685,s*2.46,.16,3.37,1.48);
+      block(x,s*2.46,.16,1.48,4.21);
+      for(let i=0;i<6;i++)box(reveal,x,.46+i*.48,s*2.46,.174,.023,1.45);
+      block(x,s*3.995,.065,1.63,1.73);
+      beam(gold,[x,1.04,s*4.92],[x,1.68,s*3.41],.038);
+      beam(gold,[x,1.68,s*3.41],[x,1.68,s*2.66],.038);
+      for(const [z,h] of [[4.81,1.08],[3.42,1.68]])beam(iron,[x,.046,s*z],[x,h,s*z],.028);
+    }
+    box(plaster,u,3.35,s*2.53,1.9,.133,1.93);
+    cyl(glow,u,3.268,s*2.51,.084,.043);
+    box(stone,100.4,1.73,2.85*s,.76,3.46,2.11);
+    block(100.4,2.85*s,.76,2.11,4.3);
     const x=97.76;
     box(stone,x,1.95,s*1.94,.69,3.92,.43);
     box(milk,x-.39,2.09,s*1.94,.097,4.1,.37);
     block(x,1.94*s,.84,.45,8.1);
-    box(stone,99.86,2.07,s*1.79,4.38,4.14,.22);
-    block(101.45,1.755*s,7.34,.18,5.48);
-    const cx=98.73,z=2.39*s;
+    box(stone,100.97,2.07,s*1.79,2.22,4.14,.22);
+    block(102.51,1.755*s,5.18,.18,5.48);
+    for(let k=0;k<7;k++)box(reveal,100.94,.52+k*.48,s*1.667,2.15,.024,.047);
+    const cx=98.58,z=2.1*s;
+    box(plaster,101.26,9.91,s*2.29,.18,1.76,1.25);
+    box(reveal,101.14,9.91,s*2.29,.101,1.55,1.09);
+    for(let k=-1;k<=1;k++)box(milk,101.068,9.91,s*2.29+k*.291,.062,1.6,.033);
+    for(let k=-2;k<=2;k++)box(milk,101.068,9.91+k*.294,s*2.29,.062,.032,1.09);
     cyl(plaster,cx,7.87,z,.45,6.86,.412,44);
     for(const [y,r,h] of [[4.51,.59,.21],[4.67,.542,.12],[4.8,.486,.14],[11.15,.51,.17],[11.31,.57,.19]]) cyl(milk,cx,y,z,r,h);
     block(cx,z,.9,.91,11.5,4.01);
-    rail(101.63,s*1.54,105.25,s*1.54,2.46,level);
+    rail(101.63,s*1.54,105.25,s*1.54,1.96,level);
     cyl(iron,105.25,level+.53,s*1.54,.044,1.09);
     beam(gold,[105.25,level+1.07,s*1.54],[105.19,level+1.07,s*1.81],.035);
     beam(iron,[105.25,level+.94,s*1.54],[105.19,level+.94,s*1.81],.027);
@@ -312,18 +408,17 @@ export function buildCommons({world,group,Y,Z,solid,materials}) {
     box(milk,101.58,9.78,s*2.96,.46,3.38,1.28);
   }
   arc(stone,radius,3.83,1.02,-pi,pi);
+  for(const [r,y,h] of [[4.18,11.28,.4],[4.3,11.05,.09],[4.39,11.17,.11],[4.26,10.96,.068]])
+    arc(milk,r,y,h,-pi,pi);
+  box(milk,101.18,9.91,0,.18,1.76,1.25);
+  box(reveal,101.06,9.91,0,.101,1.55,1.09);
+  for(let k=-1;k<=1;k++)box(milk,100.983,9.91,k*.291,.06,1.58,.033);
+  for(let k=-2;k<=2;k++)box(milk,100.983,9.91+k*.294,0,.06,.033,1.09);
   for(const [r,y,h] of [[4.23,4.09,.14],[4.38,4.29,.21],[4.4,4.42,.08]]) arc(milk,r,y,h,-pi,pi);
   box(plaster,98.55,3.82,0,1.43,.57,3.86);
   // The curved parapet caps the drum. Cut its return short above the
   // stairs to preserve more than two metres of clear height at every tread.
   arc(milk,4.215,3.378,.11,-pi,pi);
-  for(let i=0;i<44;i++){
-    const a=(i-21.5)*pi/44, c=Math.cos(a), t=Math.sin(a);
-    box(stone,101.5-3.77*c,3.89,3.77*t,.78,1.03,.318,a);
-    box(milk,101.5-3.91*c,4.38,3.91*t,.85,.15,.311,a);
-    box(milk,101.5-3.04*c,4.14,3.04*t,.94,.52,.282,a);
-
-  }
   // Solid half-round guard with continuous inside and outside faces.
   function guard(m,y,r,h,width) {
     const g=new T.Shape();
@@ -332,6 +427,9 @@ export function buildCommons({world,group,Y,Z,solid,materials}) {
     g.closePath();
     geom(m,new T.ExtrudeGeometry(g,{depth:h,bevelEnabled:false,curveSegments:44}).rotateX(-pi/2).translate(101.5,y,0));
   }
+  guard(stone,3.342,4.147,.981,.726);
+  guard(milk,4.31,4.317,.137,1.051);
+  guard(milk,3.958,3.417,.445,.938);
   guard(stone,4.335,2.58,.854,.221);
   guard(milk,5.162,2.636,.114,.333);
   guard(milk,4.393,2.611,.143,.299);
@@ -340,9 +438,8 @@ export function buildCommons({world,group,Y,Z,solid,materials}) {
     block(103.62,s*1.81,3.14,.068,5.51,4);
     box(stone,101.79,4.75,s*1.76,.52,.87,.41);
     box(milk,101.79,5.19,s*1.76,.54,.105,.52);
-    box(stone,100.14,4.04,s*2.83,2.38,.69,2.34);
-    box(stone,100.66,4.12,2.95*s,1.94,.51,2.48);
-    box(milk,100.64,4.41,2.95*s,1.95,.104,2.52);
+    box(stone,100.66,4.12,2.76*s,1.86,.51,1.96);
+    box(milk,100.64,4.39,2.77*s,1.95,.104,2.02);
     box(plaster,101.22,4.89,3.1*s,.4,.95,2.36);
     box(milk,101.22,5.36,3.1*s,.61,.12,2.4);
     box(plaster,101.51,6.57,4.01*s,.56,4.54,.79);
@@ -363,15 +460,15 @@ export function buildCommons({world,group,Y,Z,solid,materials}) {
     }
   }
   run(95.86,4,.37,.034,.154,3.55);
-  box(stone,97.8,.325,0,.92,.65,3.52); patch(97.34,-1.76,.92,3.52,.65);
-  run(98.26,22,.32,.65,(level-.65)/22,3.32);
+  box(stone,98.56,.325,0,2.44,.65,3.52); patch(97.34,-1.76,2.44,3.52,.65);
+  run(99.78,20,.276,.65,(level-.65)/20,3.32);
   box(upper,106.88,4.21,0,3.16,.38,3.32); patch(105.3,-1.66,3.16,3.32,level);
   for(const s of sides) {
     block(96.68,s*1.71,1.81,.085,1.76);
     for(const x of [95.91,97.39]) beam(iron,[x,x<96?.052:.65,s*1.71],[x,x<96?1.14:1.72,s*1.71],.032);
     beam(gold,[95.74,1.07,s*1.71],[97.51,1.77,s*1.71],.046);
-    beam(gold,[97.51,1.77,s*1.71],[98.26,1.72,s*1.57],.044);
-    beam(gold,[98.26,1.72,s*1.57],[101.72,3.58,s*1.57],.044);
+    beam(gold,[97.51,1.77,s*1.71],[98.18,1.72,s*1.57],.044);
+    beam(gold,[99.77,1.72,s*1.57],[101.72,3.1,s*1.57],.044);
   }
   shade(96.29,0,2.6,5.11,.36);
   // Deep window reveals above the entrance vestibule. Align the divisions
@@ -392,40 +489,49 @@ export function buildCommons({world,group,Y,Z,solid,materials}) {
     box(plaster,88.61,3.61,4.88*j,.069,.29,.91);
     for(let u=-2;u<=2;u++)box(reveal,88.65,3.61+u*.046,4.88*j,.021,.024,.85);
   }
-  box(milk,88.19,7.7,0,.86,1.24,25.55);
+
   box(milk,88.22,11.24,0,.91,.45,25.4);
   box(plaster,85.46,3.52,0,4.87,.26,24.1);
   for(let k=-2;k<=2;k++) {
     const z=k*4.88;
-    box(plaster,88.22,8.19,z,.78,.23,4.2);
-    for(const side of sides) {
-      box(milk,88.2,9.57,z+side*2.06,.77,3.16,.18);
-      box(milk,88.2,5.6,z+side*2.06,.76,3.18,.17);
+    for(const s of sides){
+      box(milk,88.23,7.6,z+2.026*s,.83,7.01,.18);
+      box(plaster,88.59,7.61,z+2.138*s,.243,6.94,.127);
+      for(const y of [4.26,10.97])box(milk,88.49,y,z+2.44*s,.53,.186,.86);
     }
-    for(let j=-4;j<=4;j++) {
-      box(plaster,88.58,9.67,z+.49*j,.11,2.93,j%4?.035:.088);
-      box(plaster,88.12,5.61,z+.49*j,.11,3.04,j%4?.035:.088);
+    // 03:08: the windows read as one tall light with a shallow transom
+    // and two strong mullions, not two equal storeys.
+    for(let j=-5;j<=5;j++){
+      box(milk,88.575,7.64,z+j*.386,.091,6.96,Math.abs(j)===3?.103:.024);
     }
-    for(const y of [4.97,5.85,6.73,9.17,10.13])box(plaster,y>8?88.58:88.11,y,z,.119,.046,4.09);
-    box(milk,88.25,8.18,z,.86,.17,4.12);
+    for(let j=1;j<=8;j++)box(milk,88.578,4.154+.768*j,z,.108,j===7?.15:.026,4.04);
+    box(milk,88.42,9.53,z,.34,.17,4.04);
+    box(milk,88.51,4.179,z,.49,.099,4.09);
   }
-  // A high diffuse clerestory above the shallow glass pavilion.
-  const skyPanel=new T.MeshBasicMaterial();
-  for(let j=-2;j<=2;j++) box(skyPanel,88.51,9.57,j*4.88,.032,3.36,4.22);
-
-
+  // The rear of the cornice and slate roof are just behind this
+  // clerestory. A luminous pane screens them, leaving the trees visible below.
+  const skyPanel=new T.MeshBasicMaterial({vertexColors:true});
+  const frost=new T.MeshBasicMaterial({color:0xccedff,transparent:true,depthWrite:false,opacity:.48});
+  for(let j=-2;j<=2;j++) {
+    const g=new T.PlaneGeometry(4.22,4.23,1,3);
+    const colors=[];
+    for(const v of [[1,1,1],[.91,.99,1],[.78,.87,.97],[.59,.69,.84]])colors.push(...v,...v);
+    g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+    geom(skyPanel,g.rotateY(pi/2).translate(88.513,9.096,j*4.88));
+    panel(frost,88.509,5.577,j*4.88,4.16,2.816,pi/2);
+  }
   function chandelier(x,y,z,r,ceiling,n) {
     cyl(gold,x,ceiling-.07,z,.31,.14);
     cyl(gold,x,y+(ceiling-y)*.83,z,.028,(ceiling-y)*.34);
     cyl(gold,x,y+(ceiling-y)*.66,z,r*.13,.125);
-    for(const [dy,size] of [[0,.078],[-.096,.026],[.096,.026]]) {
+    for(const [dy,size] of [[0,.048],[-.072,.019],[.072,.019]]) {
       geom(gold,new T.TorusGeometry(r,size,8,72).rotateX(pi/2).translate(x,y+dy,z));
     }
-    geom(gold,new T.CylinderGeometry(r,r,.19,80,1,true).translate(x,y,z));
+    geom(gold,new T.CylinderGeometry(r,r,.145,80,1,true).translate(x,y,z));
     for(let j=0;j<n;j++) {
       const a=j*2*pi/n, u=x+r*Math.cos(a), v=z+r*Math.sin(a);
       if(j%3===0) beam(gold,[x,y+(ceiling-y)*.66,z],[u,y+.06,v],.011);
-      cyl(gold,u,y,v,.112,.19);
+      cyl(gold,u,y,v,.092,.146);
       cyl(gold,u,y+.291,v,.085,.017);
       for(let k=1;k<5;k++){
         const b=a+k*pi*2/n/5;
@@ -435,7 +541,7 @@ export function buildCommons({world,group,Y,Z,solid,materials}) {
       cyl(glow,u,y-.142,v,.081,.088,.081,16);
     }
   }
-  for(const z of [-8.65,0,8.65]) chandelier(93.78,7.49,z,1.62,11.42,18);
+  for(const z of [-8.65,0,8.65]) chandelier(93.78,7.83,z,1.51,11.42,15);
   for(const z of [-12.74,-5.05,5.05,12.74]) chandelier(104.52,7.48,z,1.04,8.12,12);
   for(const z of [-17.84,17.84]) chandelier(94.5,7.32,z,1.17,8.13,12);
   for(const z of [-9.76,-4.88,0,4.88,9.76]) chandelier(85.65,2.88,z,.61,3.39,9);
@@ -446,11 +552,22 @@ export function buildCommons({world,group,Y,Z,solid,materials}) {
   }
   for(const x of [98,99.03]) cyl(glow,x,3.508,0,.076,.06);
   furnish({M,box,beam,cyl,panel,block,label,geom,level,seats});
-  for(const [m,list] of batches) {
-    const g=mergeParts(list);
-    const mesh=new T.Mesh(g,m);
-    mesh.receiveShadow=true;
-    mesh.castShadow=!m.isMeshBasicMaterial&&!m.transparent;
-    room.add(mesh);
+  const wings=new Map(), daylight=new T.MeshBasicMaterial();
+  function flush(side) {
+    const target=side?new T.Group():room;
+    if(side){
+      target.name=side>0?'Event Hall':'Lounge and Boardroom';
+      wings.set(side,target);
+      room.add(target);
+    }
+    for(const [m,list] of batches) {
+      const mesh=new T.Mesh(mergeParts(list),m);
+      mesh.receiveShadow=true;
+      mesh.castShadow=!m.isMeshBasicMaterial&&!m.transparent;
+      target.add(mesh);
+    }
+    batches.clear();
   }
+  flush();
+  buildOverlook({M,box,cyl,beam,block,geom,label,chandelier,level,flush,daylight});
 }

@@ -1,3 +1,4 @@
+import {southWing} from './southWing.js';
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { rooms,center,rows,floorY,levelAt } from './classrooms.js';
@@ -160,7 +161,7 @@ export function buildLectureWing(world,root,seats,flights) {
   box(plaster,75.5,3.67,313.59,51.3,.16,5.21,0,'ceiling');
   wall(49.95,313.59,.24,5.4);
   wall(101.06,313.59,.24,5.4);
-  wall(71.42,316.26,42.85,.22);
+
   wall(98.73,316.26,4.64,.22);
   for(const z of [311.68,315.46]){
     box(oak,75.49,3.47,z,51,.31,.94,0,'wood');
@@ -170,7 +171,7 @@ export function buildLectureWing(world,root,seats,flights) {
     const x=51.8+j*2.8;
     tube(steel,x,3.55,313.58,.144,.085);
     tube(white,x,3.499,313.58,.119,.03,'lamp');
-    if(x<92.5)box(oak,x,1.72,316.09,2.783,3.5,.137,0,'wood');
+
   }
   for(const r of rooms){
     const x=center(r);
@@ -189,20 +190,9 @@ export function buildLectureWing(world,root,seats,flights) {
       box(ink,x+s*1.47,1.76,310.743,.224,1.01,.036);
       box(steel,x+s*1.61,1.01,310.69,.958,.068,.068,0,'metal');
     }
-    if(x<85) {
-      shadow(x,0,315.42,7.44,1.45,.74);
-      round(blue,x,.69,315.82,4.88,1.03,.26);
-      round('#557494',x,.431,315.48,4.82,.164,.78);
-      box(ink,x,.19,315.51,4.69,.38,.62);
-      block(x,315.54,4.9,.94,0,1.08);
-      panel(screens.get(r),x,2.19,315.99,3.08,1.62,pi);
-    }
   }
-  // Recessed wayfinding and paired upholstered reading benches.
+  // The former bench wall now opens onto the southern teaching rooms.
   const leaf=new T.SphereGeometry(.5,6,5);
-  const guide=placard('COX    /    LOWER LEVEL','B01   CASE     B02   LEADERSHIP     B03   STRATEGY');
-  panel(guide,86.7,1.95,315.974,4.8,1.30,pi);
-  box(ink,86.7,1.95,316.003,4.89,1.39,.047);
   for(const x of [51.28,63.75,67.25,81.55,86.23,100.04]) {
     box(steel,x,.33,311.69,.575,.61,.575,0,'metal');
     block(x,311.69,.56,.58,0,1.38);
@@ -386,8 +376,13 @@ export function buildLectureWing(world,root,seats,flights) {
       part(gray,-.373,.242,v+.21,.14,.018,.018);
     }
   }
-  for(const r of rooms) {
+  function begin(r) {
     group=new T.Group();group.name=r.id+' · '+r.name;root.add(group);halls.push({room:r,group});
+  }
+  southWing({box,round,tube,wall,opening,block,shadow,lamp,item,panel,placard,screenTexture,
+    taskChair,seats,begin,finish,add:mesh=>group.add(mesh),shell:()=>{ group=root; }});
+  for(const r of rooms) {
+    begin(r);
     const w=r.right-r.left,x=center(r),large=r===rooms[1];
     wall(x,294,w,.28);
     for(const s of [-1,1]){

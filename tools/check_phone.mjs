@@ -25,7 +25,7 @@ try {
     page.setDefaultTimeout(150000);
     page.on('pageerror', err => errors.push(err.message));
     page.on('console', msg => { if (msg.type() === 'error' && /webgl|shader|three\.js/i.test(msg.text())) errors.push(msg.text()); });
-    page.on('requestfailed', req => { if (req.url().startsWith(url)) errors.push(req.url()); });
+    page.on('requestfailed', req => { if (req.url().startsWith(url.split('#')[0])) errors.push(req.url()); });
     await page.route(/googleapis|gstatic|open-meteo/, r => r.fulfill({ contentType: 'text/css', body: '' }));
     // Exercise a tap before the game bundle has even arrived on the cold visit.
     let release;
@@ -45,6 +45,10 @@ try {
       await page.locator('#btnQuick').tap();
     }
     await page.waitForFunction(() => !document.querySelector('#boot') && document.querySelector('#tJump')?.offsetWidth);
+    if (new URL(url).hash==='#cox') {
+      await page.waitForFunction(() => document.querySelector('#areaName').textContent.includes('Cox Family Commons'));
+      console.log('Free Roam opened in the Commons.');
+    }
     await page.waitForFunction(() => navigator.serviceWorker.controller !== null, null, { polling: 250 });
     assert.equal(await page.evaluate(() => navigator.serviceWorker.controller.scriptURL),
       new URL('phone-worker.js',url).href);

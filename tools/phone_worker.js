@@ -31,7 +31,7 @@ self.addEventListener('activate', event => event.waitUntil((async () => {
 self.addEventListener('fetch', event => {
   const req = event.request;
   if (req.method !== 'GET' || req.headers.has('range')) return;
-  const nav = req.mode === 'navigate' && [base, shell].includes(req.url.split('?')[0]);
+  const nav = req.mode === 'navigate' && [base, shell].includes(req.url.split(/[?#]/, 1)[0]);
   if (!nav && !urls.has(req.url)) return;
   event.respondWith((async () => {
     const response = await caches.match(nav ? shell : req.url, { cacheName });

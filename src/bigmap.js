@@ -1,5 +1,5 @@
 import { drawLowerMap, reached } from './indoorMap.js';
-import { contains, roomAt } from './classrooms.js';
+import { contains, roomAt, southAt } from './classrooms.js';
 import { drawDirections } from './directions.js';
 import { toPts, pointInPoly, displayName } from './world.js';
 
@@ -201,9 +201,9 @@ export class BigMap {
   clickAt(sx, sy) {
     if (this.showPlan) {
       const [x,z] = this.toWorld(sx,sy);
-      const room = roomAt(x);
-      if (room && z>=294 && z<=316.2) {
-        const name = z<311 ? room.id : 'Cox Lower Level';
+      const room = z>316.2 ? southAt(x) : roomAt(x);
+      if (room && z>=294 && z<=330.2) {
+        const name = z<311 || z>316.2 ? room.id : 'Cox Lower Level';
         return this.select(this.places.list.find(p => p.entry?.lower && p.name.startsWith(name)),false);
       }
     }

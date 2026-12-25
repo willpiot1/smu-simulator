@@ -83,9 +83,10 @@ export class NPCs {
       n.commons=true;
       return n;
     };
+    const shirts=['#405281','#b68d70','#ece9e3','#393943','#891e35','#225451','#759abc','#292c38','#c8102e','#e2d2b2','#6c7488'];
     for(const [i,[x,z,y,yaw,pose]] of this.world.cox.commons.seats.entries()) {
       if(lite&&i%3) continue;
-      const n=student(x,z,yaw);
+      const n=student(x,z,yaw,'idle',{shirt:shirts[(i*7+Math.floor(x))%shirts.length]});
       n.pos.y=-8.23+y; n.pose=pose;
     }
     // Keep the two directions on opposite sides of the main stair.
@@ -96,8 +97,8 @@ export class NPCs {
       n.route=stair; n.corner=s===1?1:5; n.speed=1.12;
     }
     const route=[[89.76,-11],[89.91,-2],[89.89,7],[89.93,13.51],[94.5,13.77],
-      [98.68,13.46],[98.73,5],[98.54,4.04],[96.26,3.02],[94.95,1.74],
-      [94.84,-2.08],[96.37,-3.16],[98.47,-4.18],[98.72,-13.38],[95.3,-13.65],[90.13,-13.35]]
+      [98.02,13.46],[98.02,5.39],[97.19,4.47],[96.26,3.02],[94.95,1.74],
+      [94.84,-2.08],[96.37,-3.16],[97.8,-4.98],[98.02,-13.38],[95.3,-13.65],[90.13,-13.35]]
       .map(([x,z])=>[x,z+351]);
     for(const k of lite?[0,8]:[0,2,4,7,11,13]){
       const [x,z]=route[k], [a,b]=route[k+1];
@@ -270,7 +271,7 @@ export class NPCs {
   update(dt, playerPos, t, game) {
     for (const n of this.list) {
       const dp = Math.hypot(n.pos.x - playerPos.x, n.pos.z - playerPos.z);
-      if(!n.lowerRoom&&playerPos.y < -11 && !this.world.root.visible) {
+      if(!n.lowerRoom && !this.world.root.visible && (playerPos.y < -11 || !n.commons)) {
         n.model.visible=false;n.bubbleT=0;continue;
       }
       if(n.lowerRoom) {

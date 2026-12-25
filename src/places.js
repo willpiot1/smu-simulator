@@ -1,4 +1,4 @@
-import {rooms, center, floorY} from './classrooms.js';
+import {rooms, southRooms, center, floorY} from './classrooms.js';
 import { displayName, subtitleFor } from './world.js';
 
 /** Searchable list of every named place: campus landmarks, buildings, areas and streets. */
@@ -47,10 +47,35 @@ export class Places {
     }
     if(world.lower) {
       const add=(name,x,z,yaw,sub)=>byName.set(name,{name,x,z,size:14,sub,kind:'landmark',campus:true,entry:{lower:true,arrival:[x,z,yaw,floorY]}});
-      add('Cox Lower Level',94.55,313.86,-Math.PI/2,'Underground · Classrooms B01 to B03');
+      add('Cox Lower Level',94.55,313.86,-Math.PI/2,'Underground · Classrooms B01 to B06');
+      for(const r of southRooms) add(r.id+' · '+r.name,center(r),317.43,0,'Cox · Lower level · '+r.topic);
       for(const r of rooms) add(r.id+' · '+r.name,center(r),309.93,Math.PI,'Cox · Lower level classroom · '+r.topic);
     }
+    this.fincher={};
+    if(world.cox?.commons) {
+      for(const [key,name,x,z,yaw] of [
+        ['event','Cox Event Hall',104.66,372.98,0],
+        ['lounge','Cox Lounge',104.66,328.74,Math.PI],
+        ['board','Cox Boardroom',96.61,328.49,Math.PI],
+        ['commons','Arnold Commons',89.8,351,Math.PI/2],
+        ['study','Cox Global Study Room',94.55,335.07,Math.PI/2]
+      ]) {
+        const upstairs=key!=='study' && key!=='commons';
+        const room={name,x,z,size:9,kind:'landmark',campus:true,major:true,
+          sub:upstairs?'Fincher · Overlook level':'Fincher · Commons level',
+          entry:{fincher:upstairs?'upper':key,arrival:[x,z,yaw,upstairs?-3.83:-8.196]}};
+        byName.set(name,room);
+        this.fincher[key]=room;
+      }
+    }
     this.list = [...byName.values()];
+  }
+
+  fincherArea(p) {
+    if (!this.world.cox?.commons.inside(p)) return;
+    if (p.y>-4.6 && p.z>371.94) return this.fincher.event;
+    if (p.y>-4.6 && p.z<330.06) return p.x>98.62?this.fincher.lounge:this.fincher.board;
+    if (p.y<-5.1 && p.z<336.2 && p.z>330.47) return this.fincher.study;
   }
 
   /** Best matches for a typed query, campus places first. */

@@ -121,6 +121,20 @@ export function interiorMaterials() {
               float spotlit=exp(-2.*arc*arc-3.*pow(abs(mod(P.x-74.5+.71,1.422)-.71),2.));
               L+=vec3(1.,.8,.68)*.94*spotlit*smoothstep(3.,4.,P.y);
             }
+          }else if(P.z>316.34 && P.x<92.7) {
+            float center=P.x<65.?57.5:P.x<83.?74.:87.85;
+            float span=P.x<65.?7.5:P.x<83.?9.:4.85;
+            float edge=abs(span-abs(P.x-center));
+            float dist=abs(330.-P.z);
+            float cove=exp(-edge*1.2)*exp(-.82*abs(P.y-3.8));
+            float task=exp(-.82*abs(P.y-1.1));
+            L+=vec3(1.,.78,.47)*cove*(center==74.?4.3:1.83);
+            if(center==57.5) {
+              L+=vec3(.25,.51,1.)*task*exp(-.49*dist)*1.56;
+              L+=vec3(.21,.35,.82)*task*exp(-2.*abs(mod(P.z-318.42,1.96)-.98))*.71;
+            }
+            if(center==87.85) L+=vec3(1.,.94,.8)*smoothstep(2.58,4.45,P.y)*1.29;
+            L*=.95+.10*spot;
           }else{
             float along=abs(mod(P.x+1.4,2.8)-1.4);
             float cone=exp(-1.3*along*along);

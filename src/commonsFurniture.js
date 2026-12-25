@@ -90,7 +90,7 @@ export function furnish({M,box,beam,cyl,panel,block,label,geom,level,seats}) {
   const {wood,walnut,gold,iron,ink,shade,glow,plaster,milk,stone,finish}=M;
   const news=display(1400,440,overview),board=display(256,1024,directory), ticker=display(512,300,market);
   const silver=finish('#b4b6b9','metal',.43,.35), red=finish('#991a35'),blue=finish('#213d62');
-  const fabric=['#53535a','#a48832','#759694','#393835'].map(c=>finish(c));
+  const fabric=finish('#96897e','carpet');
   for(const j of [-2,-1,1,2]) {
     const z=j*4.88-Math.sign(j)*1.52;
     box(iron,88.58,1.48,z,.21,2.8,.71);
@@ -106,6 +106,10 @@ export function furnish({M,box,beam,cyl,panel,block,label,geom,level,seats}) {
     box(wood,x,y+.797,z+s*.28,.49,.44,.057);
     box(up?ink:walnut,x,y+.794,z+s*.244,.418,.375,.021);
     box(up?ink:walnut,x,y+.794,z+s*.315,.418,.375,.021);
+    for(const d of [-1,1]){
+      box(walnut,x+d*.244,y+.694,z,.039,.044,.529);
+      box(walnut,x+d*.244,y+.555,z-.2*s,.033,.254,.041);
+    }
     shade(x,z,.86,.84,.63,up);
   }
   function desk(x,z,w,y,id) {
@@ -149,34 +153,129 @@ export function furnish({M,box,beam,cyl,panel,block,label,geom,level,seats}) {
     desk(104.53,9.72*s,3.28,level,2+s);
     desk(94.76,18.19*s,4.72,level,7+s);
   }
-  function cushion(m,x,y,z,l,h,w,r=.078) {
-    geom(m,new RoundedBoxGeometry(l,h,w,2,r).translate(x,y,z));
-    M.stamp(x,y,z,l,h,w);
-  }
-  // Clusters of upholstered club chairs and low brass-legged tables.
-  for(const s of [-1,1]) for(const x of [92.06,96.45]) {
-    const z=s*10.87;
-    box(walnut,x,.44,z,2.12,.083,1.07);
-    box(blue,x-.42,.51,z+.18,.35,.052,.26,.14);
-    box(milk,x-.43,.547,z+.15,.327,.02,.236,-.07);
-    cyl(milk,x+.5,.563,z-.12,.044,.153,.056);
-    cyl(iron,x+.5,.647,z-.12,.061,.025);
-    for(const a of [-1,1])for(const b of [-1,1])box(gold,x+a*.88,.226,z+b*.455,.036,.42,.036);
-    block(x,z,2.5,3.96,1);
-    shade(x,z,3.91,4.61,.42);
-    for(const side of [-1,1]) for(const dx of [-.61,.61]){
-      const u=x+dx,v=z+side*1.41;
-      const mat=fabric[(side+s+(dx>0?1:0)+(x>94?1:0)+4)%4];
-      box(iron,u,.19,v,.78,.29,.72);
-      cushion(mat,u,.348,v,.94,.22,.88);
-      cushion(mat,u,.48,v-.063*side,.73,.114,.69,.057);
-      cushion(mat,u,.749,v+side*.36,.924,.68,.23,.11);
-      cushion(mat,u,.816,v+side*.23,.65,.52,.14);
-      for(const q of [-1,1]) cushion(mat,u+q*.408,.54,v,.16,.51,.813);
-      shade(u,v,1.39,1.5,.67);
-      if(side*s<0&&dx<0) seats.push([u,v-.215*side,.034,side>0?pi:0,'lounge']);
+  // The film shows white four-tops down the centre, and small oak
+  // worktops along the patterned bench (03:36, 03:40).
+  const whiteTop=new T.Shape();
+  whiteTop.moveTo(-.61,-.59);
+  whiteTop.lineTo(.61,-.59); whiteTop.quadraticCurveTo(.82,-.59,.82,-.38);
+  whiteTop.lineTo(.82,.38); whiteTop.quadraticCurveTo(.82,.59,.61,.59);
+  whiteTop.lineTo(-.61,.59); whiteTop.quadraticCurveTo(-.82,.59,-.82,.38);
+  whiteTop.lineTo(-.82,-.38); whiteTop.quadraticCurveTo(-.82,-.59,-.61,-.59);
+  const top=new T.ExtrudeGeometry(whiteTop,{depth:.037,bevelThickness:.009,bevelSize:.01,bevelSegments:2,curveSegments:6}).rotateX(-pi/2);
+  for(const s of [-1,1]){
+    for(const x of [92,96.15]) for(const d of [8.11,11.84]){
+      const z=d*s;
+      geom(milk,top.clone().translate(x,.752,z));
+      cyl(iron,x,.407,z,.074,.72); cyl(iron,x,.068,z,.38,.062,.312);
+      shade(x,z,2.32,2.39,.54);
+      block(x,z,1.76,2.36,1.02);
+      for(const dx of [-.395,.395])for(const q of [-1,1]){
+        const u=x+dx, v=z+q*.895;
+        chair(u,.034,v,q,false);
+        if((q===s)===(d<9) && (dx>0)===(x<94)){
+          seats.push([u,v-q*.074,.034,q>0?pi:0,'study']);
+          box(ink,u,.815,z+q*.284,.422,.024,.265);
+          box(silver,u,.945,z+q*.155,.42,.273,.019);
+          panel(ticker,u,.945,z+q*.169,.391,.24,q>0?0:pi);
+          cyl(s>0?blue:red,u+.239,.923,z+q*.38,.049,.26,.047,12);
+          cyl(iron,u+.239,1.065,z+q*.38,.043,.024,.041,12);
+        }
+      }
+      box(milk,x-.14,.813,z-.198*s,.286,.014,.206,d*.42);
+      box(blue,x-.14,.828,z-.213*s,.157,.011,.014,d*.32);
     }
+    for(let j=0;j<6;j++){
+      const z=s*(6.37+1.31*j);
+      box(wood,99.49,.785,z,.936,.055,1.057);
+      cyl(iron,99.49,.392,z,.066,.742);
+      cyl(iron,99.49,.071,z,.252,.068,.204);
+      shade(99.59,z,1.85,1.66,.6);
+      block(99.53,z,1.06,1.05,.89);
+      if((j+(s>0?1:0))%3!==0){
+        seats.push([100.24,z,.034,-pi/2,'study']);
+        box(iron,99.68,.834,z,.286,.02,.443);
+        box(silver,99.54,.966,z,.024,.282,.437);
+        panel(ticker,99.556,.966,z,.404,.246,pi/2);
+        box(milk,99.31,.822,z+.133,.269,.013,.19,.21);
+        box(ink,99.28,.832,z+.139,.161,.01,.012,.34);
+      }
+    }
+    // Waterfall ends and inlaid carpet at the overlook window desks.
+    for(const z of [5.96,9.72,13.04]){
+      if(z!==9.72)desk(104.53,z*s,3.28,level,Math.round(z)+s);
+      for(const side of [-1,1])box(walnut,104.53+side*1.601,level+.38,z*s,.078,.748,1.31);
+    }
+    box(fabric,104.12,level+.003,s*9.52,4.76,.006,10.16);
   }
+
+  // Recessed metal lettering on each rusticated wall.
+  const sign=display(600,216,(g,w,h)=>{
+    g.textAlign='center';g.font='91px Georgia';
+    g.shadowBlur=6;g.shadowOffsetY=6;g.shadowColor='#3c2e28';g.fillStyle='#bcb7af';
+    g.fillText('ARNOLD',w/2,86);g.fillText('COMMONS',w/2,191);
+  });
+  sign.transparent=true;sign.depthWrite=false;
+  for(const s of [-1,1])panel(sign,100.98,2.966,s*7.635,1.546,.557);
+
+  // Glazed international study area, behind the arch (03:34 and 04:01).
+  // Tall transom, continuous chair rail, and folded pennants on projecting poles.
+  for(const x of [90.89,97.94,101.85,105.77])
+    desk(x,-17.89,x<95?2.53:2.67,.034,Math.round(x));
+  box(fabric,98.48,.038,-17.85,18.57,.008,5.46);
+  for(const y of [.21,2.33,2.46,3.81]){
+    box(milk,107.91,y,-17.86,.146,.071,5.51);
+    box(milk,102.05,y,-20.48,11.52,.072,.197);
+  }
+  for(let i=0;i<9;i++) box(milk,97.63+1.22*i,1.27,-20.464,.061,2.105,.211);
+  const flags=[['#00553f','#f6f4ea','#ab1f33'],['#103e82','#fafffc','#b52d38'],
+    ['#113a82','#f8eae0','#113a82'],['#111a27','#c31228','#f0b72a'],
+    ['#d42138','#fff7ef','#d42138'],['#1e915e','#fff6e3','#f29034'],
+    ['#ebbd1d','#163d7f','#c92735'],['#df293b','#fff6e3','#153986']];
+  const cloth=display(768,128,g=>{
+    flags.forEach((colors,i)=>colors.forEach((c,j)=>{
+      g.fillStyle=c;
+      if([2,3,6,7].includes(i))g.fillRect(i*96,j*42.67,96,43);
+      else g.fillRect(i*96+j*32,0,32,128);
+    }));
+  });
+  cloth.color.setRGB(.68,.64,.62);cloth.side=T.DoubleSide;cloth.vertexColors=true;
+  for(let i=0;i<17;i++) {
+    const x=97.62+i*.584;
+    beam(gold,[x,3.65,-20.38],[x-.32,3.65,-19.82],.014);
+    const flag=new T.PlaneGeometry(.597,.977,10,4);
+    const {position,uv}=flag.attributes,colors=[];
+    for(let j=0;j<position.count;j++){
+      const u=uv.getX(j), v=uv.getY(j), a=u*11.5+i*2.81;
+      position.setZ(j,.048*Math.cos(a)*(.97-v*.77));
+      position.setY(j,position.getY(j)+.033*Math.sin(a)*(1-v));
+      const t=.64+.27*Math.sin(a)+.15*v;
+      colors.push(t,t,t);
+      uv.setX(j,(i%8+.02+u*.96)/8);
+    }
+    flag.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+    geom(cloth,flag.rotateY(-1.02).translate(x-.16,3.153,-20.1));
+  }
+  const relief=display(1024,460,(g,w,h)=>{
+    g.fillStyle='#9a6c3d';g.shadowColor='#523922';g.shadowBlur=4;g.shadowOffsetY=4;
+    const land=[
+      [45,64,95,41,169,51,185,37,239,57,275,95,255,113,242,104,215,147,188,155,158,190,140,181,143,204,173,209,190,227,161,221,120,185,96,113,71,81,34,94],
+      [185,222,212,212,237,229,257,230,279,252,303,260,294,302,276,310,246,357,225,398,233,424,208,411,205,357,213,312,182,280,171,250],
+      [255,26,336,20,314,79,293,100,276,72],
+      [401,160,392,146,426,120,434,93,458,75,474,98,495,91,515,63,549,71,590,38,633,50,691,25,712,39,812,50,862,74,828,82,812,109,784,125,780,152,744,186,718,199,696,214,703,248,686,237,652,189,633,212,613,243,584,183,551,172,545,205,490,169,468,143,446,157,423,144],
+      [425,163,464,172,498,181,519,218,541,213,511,256,515,290,476,354,454,349,438,287,442,261,423,242,387,242,374,212,392,179],
+      [755,320,793,304,824,284,847,301,861,280,890,339,873,372,844,380,833,359,812,352,775,365,763,361],
+      [724,252,765,233,773,262,756,275],[803,258,837,259,871,277,838,275],
+      [916,401,940,366,938,391],[526,338,536,302,541,321],[811,171,824,135,827,153],[381,128,386,102,397,130]
+    ];
+    for(const p of land){
+      g.beginPath();
+      for(let i=0;i<p.length;i+=2)g.lineTo(p[i]+25,p[i+1]+9);
+      g.closePath();g.fill();
+    }
+  });
+  relief.transparent=true;relief.depthWrite=false;
+  panel(relief,107.84,1.29,-17.86,4.52,2.033);
+  label('GLOBAL  BUSINESS',107.83,3.07,-17.86,3.28,.31);
   // Bistro counter and the warm recess behind the end arch.
   box(walnut,94.61,1.87,20.48,9.61,3.7,.19);
   box(wood,94.5,.564,18.42,7.46,1.13,.91);
@@ -214,6 +313,10 @@ export function furnish({M,box,beam,cyl,panel,block,label,geom,level,seats}) {
       cyl(milk,u,y+.03+h*.54,20.06,.073,.038,.073,12);
     }
   }
+  function cushion(m,x,y,z,l,h,w,r=.078) {
+    geom(m,new RoundedBoxGeometry(l,h,w,2,r).translate(x,y,z));
+    M.stamp(x,y,z,l,h,w);
+  }
   // Espresso machine, nested cups, point of sale and pastry cabinet.
   cushion(iron,96.84,1.44,18.46,1.13,.48,.57,.068);
   box(silver,96.84,1.51,18.17,1.08,.19,.03);
@@ -247,7 +350,7 @@ export function furnish({M,box,beam,cyl,panel,block,label,geom,level,seats}) {
     cyl(glow,x,2.56,18.3,.221,.043);
   }
   box(wood,94.55,3.36,-20.48,8.74,.79,.32);
-  label('B01    /    B02    /    B03',94.55,3.36,-20.308,3.55,.32,0);
+  label('LOWER LEVEL    •    B01 – B06',94.55,3.36,-20.308,3.55,.32,0);
   for(const s of [-1,1]){
     box(wood,94.55+s*3.06,1.5,-20.49,2.62,3.04,.32);
     box(gold,94.55+s*1.78,1.5,-20.28,.063,3.04,.08);
@@ -257,7 +360,7 @@ export function furnish({M,box,beam,cyl,panel,block,label,geom,level,seats}) {
   box(iron,108.01,6.18,0,.11,2.15,6.93);
   panel(display(1400,440,overview),107.945,6.18,0,6.81,2.01);
   const painting=display(512,614,campus);
-  for(const s of [-1,1]) for(const x of [94.55,104.66]){
+  for(const s of [-1,1]) for(const x of [94.55]){
     const z=s*20.54;
     box(walnut,x,6.12,z,1.89,2.21,.136);
     box(gold,x,6.12,z-s*.104,1.83,2.16,.094);

@@ -87,6 +87,7 @@ async function boot() {
   const world = new World(scene, data);
   await world.build(undefined, LITE ? frame : null);
   slim(world.root);
+  if (world.cox) slim(world.cox.commons.room);
   ui.bootProgress(0.8, 'Planting live oaks…');
   await frame();
   const landmarks = new Landmarks(scene, world);
@@ -210,6 +211,11 @@ function start(S) {
     if (coarse) player.yaw = player.camYaw;
     if (resumed) return;
     if (LITE) store.set('look', look);
+    if (location.hash === '#cox' && world.cox) {
+      player.teleport(...places.search('Arnold Commons')[0].entry.arrival);
+      ui.banner('SMU Cox School of Business', 'Overlook ahead · Study room and lower level to the left');
+      return;
+    }
     if (gameDay.active) ui.banner('It’s Game Day on the Hilltop!', 'Tailgate on the Boulevard, then catch Peruna’s touchdown run at Ford Stadium');
     else if (lights.active) ui.banner('Happy holidays from the Hilltop', 'The Celebration of Lights is on the Main Quad after dark' + say(' · L: Campus Passport', '', ' · D-pad ▾: Campus Passport'));
     else if (coarse) ui.banner('Welcome to the Hilltop', 'Drag to look around · Tap Walk to change rides');
@@ -277,7 +283,7 @@ function start(S) {
   scene.add(beam);
   const setWaypoint = (p) => {
     const arrival = p?.entry?.arrival;
-    waypoint = p && { x: arrival?.[0] ?? p.x, z: arrival?.[1] ?? p.z, name: p.name, lower: p.entry?.lower };
+    waypoint = p && { x: arrival?.[0] ?? p.x, z: arrival?.[1] ?? p.z, name: p.name, lower: p.entry?.lower, fincher: p.entry?.fincher };
     beam.visible = false;
   };
   bigmap.onToggle = (on) => { input.enabled = !on && mode === 'play'; if (on) player.iron.silence(); };
@@ -448,7 +454,7 @@ function start(S) {
     const focus = player.flying ? new THREE.Vector3(player.pos.x, world.groundHeight(player.pos.x, player.pos.z), player.pos.z) : player.pos;
     const scenic = mode === 'title' || (mode === 'world' && flowFrom === 'title');
     sky.update(dt, scenic ? (landmarks.dallasHallTop || player.pos) : focus, t, camera);
-    world.cox?.commons.update(player.pos,camera.position,dt,sky);
+    world.cox?.commons.update(player.pos,camera.position,dt,sky,frustum);
     grass?.update(camera.position, t, world.groundHeight(camera.position.x, camera.position.z));
     landmarks.group.visible=world.root.visible;
     if(!world.root.visible && grass) grass.mesh.visible=false;
@@ -471,7 +477,7 @@ function start(S) {
       hudT -= dt;
       if (hudT <= 0) {
         hudT = 0.25;
-        ui.setArea(world.lower?.area(player.pos) ?? world.areaAt(player.pos.x, player.pos.z), t, world.inCampus(player.pos.x, player.pos.z));
+        ui.setArea(world.lower?.area(player.pos) ?? places.fincherArea(player.pos) ?? world.areaAt(player.pos.x, player.pos.z), t, world.inCampus(player.pos.x, player.pos.z));
         if (reached(player.pos, waypoint)) { ui.banner('You made it', waypoint.name); setWaypoint(null); }
         ui.setClock(sky.clockText(), sky.weatherText());
         ui.setRideHint(player);

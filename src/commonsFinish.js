@@ -9,7 +9,7 @@ function floorMap() {
   canvas.width=768; canvas.height=1152;
   const ctx=canvas.getContext('2d');
   ctx.fillStyle='#fff'; ctx.fillRect(0,0,768,1152);
-  ctx.scale(768/28,1152/44); ctx.translate(-82,22);
+  ctx.scale(768/28,1152/70); ctx.translate(-82,35);
   const shadow=(x,z,l,w,strength=.44)=>{
     ctx.save(); ctx.translate(x,z); ctx.scale(l,w);
     const g=ctx.createRadialGradient(0,0,0,0,0,.8);
@@ -28,13 +28,13 @@ function floorMap() {
 // just outside each surface estimates how much of the hemisphere is
 // blocked by the nearby floor, soffits, columns and furniture.
 function occlusionVolume() {
-  const w=140,h=64,d=220;
+  const w=140,h=64,d=350;
   const data=new Uint8Array(w*h*d);
   const stamp=(x,y,z,l,t,b)=>{
     const min=(v,r)=>Math.max(0,Math.floor((v-r/2)*5));
     const max=(v,r,a)=>Math.min(a,Math.ceil((v+r/2)*5));
-    const i=min(x-82,l),j=min(y+.4,t),k=min(z+22,b);
-    const a=max(x-82,l,w),c=max(y+.4,t,h),e=max(z+22,b,d);
+    const i=min(x-82,l),j=min(y+.4,t),k=min(z+35,b);
+    const a=max(x-82,l,w),c=max(y+.4,t,h),e=max(z+35,b,d);
     const opacity=255*Math.min(1,l*5,t*5,b*5);
     for(let u=k;u<e;u++) for(let v=j;v<c;v++){
       const offset=w*(v+h*u);
@@ -62,13 +62,13 @@ export function finishes() {
       prev.call(this,sh,r);
       sh.uniforms.uLate=coxLights;
       sh.uniforms.uDensity={value:volume};
-      sh.uniforms.uPlan={value:floors[kind==='upper'?1:0].tex};
+      sh.uniforms.uPlan={value:floors[kind==='upper'||kind==='carpet'||kind==='parquet'||kind==='rug'?1:0].tex};
       const floor=kind==='floor'||kind==='upper';
       sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
         uniform float uLate;
         uniform highp sampler3D uDensity;
         float occ(vec3 p,float lod){
-          return textureLod(uDensity,(p-vec3(82.,-.4,-22.))/vec3(28.,12.8,44.),lod).r;
+          return textureLod(uDensity,(p-vec3(82.,-.4,-35.))/vec3(28.,12.8,70.),lod).r;
         }
         uniform sampler2D uPlan;
         float grain(vec2 q) {
@@ -81,7 +81,7 @@ export function finishes() {
           vec3 N=normalize((vec4(normal,0.)*viewMatrix).xyz);
           float z=abs(P.z), d=abs(P.x-88.);
           float day=1.-uLate;
-          float edge=min(20.6-z,108.-P.x);
+          float edge=min((z>20.75?33.45:20.65)-z,108.-P.x);
           float open=1.-smoothstep(13.8,16.7,z);
           float ledge=1.-smoothstep(99.,103.,P.x);
           float light=day*open*ledge;
@@ -132,6 +132,35 @@ export function finishes() {
             sun*=.67+.33*smoothstep(.0,.12,abs(mod(W.y+.44,.88)-.44));
             bounce+=sun*max(0.,dot(S,N))*directionalLights[0].color*.34;
           #endif
+          // Cool sky light on the carved limestone; narrow warm strips
+          // on the desk bays and the plaster face of the overlook.
+          float alcove=abs(mod(z-4.305,3.33)-1.665);
+          float lit=exp(-1.36*abs(P.x-101.31))*smoothstep(4.21,4.86,z)*open;
+          float lamp=exp(-4.6*abs(P.y-3.62))*(1.-smoothstep(.69,1.02,alcove));
+          bounce+=vec3(1.,.73,.38)*lit*lamp*2.75;
+          float wallLamp=exp(-1.86*abs(P.y-6.68)-4.3*pow(abs(1.665-alcove),2.));
+          bounce+=vec3(1.,.73,.45)*wallLamp*lit*3.;
+          bounce+=day*vec3(.03,.135,.268)*open*ledge*max(0.,.5-.5*N.x);
+          bounce+=vec3(1.,.72,.38)*exp(-abs(P.x-99.)*1.65-abs(z-2.64)*1.54-.77*abs(P.y-2.94));
+          if(P.y>4.4 && P.x>101.72 && z<20.58) {
+            float bay=abs(mod(z-4.305,3.33)-1.665);
+            float wall=exp(-1.7*abs(P.x-101.93));
+            bounce+=vec3(1.,.71,.39)*wall*3.3*exp(-1.94*abs(P.y-6.64)-3.93*pow(abs(1.665-bay),2.));
+          }
+          if(P.z< -15. && P.y<4.02) {
+            float u=mod(P.x-97.32,.584)-.292;
+            bounce+=vec3(.66,.74,1.13)*smoothstep(16.,20.,z)*exp(-abs(P.y-2.6))*(.25+.6*exp(-50.*u*u));
+          }
+          if (z>20.61 && P.y>4.37) {
+            float window=exp(-.24*min(108.-P.x,P.x-89.));
+            float rz=mod(z-21.36,2.88)-1.44;
+            float tableLight=exp(-.34*pow(abs(mod(P.x-90.26,5.51)-2.755),2.)
+              -.31*pow(abs(mod(z-21.56,5.64)-2.82),2.));
+            bounce=vec3(1.,.846,.74)*(.325+.174*N.y+.78*tableLight)
+              +day*window*vec3(.62,.81,1.)*(.64+.64*exp(-rz*rz))*(.93+.22*N.y);
+            if(P.z>0.) bounce+=vec3(1.,.79,.54)*exp(-abs(z-33.12)-1.5*abs(P.y-7.22)-2.6*pow(abs(mod(P.x-90.57,3.84)-1.92),2.))*3.4;
+            else bounce+=vec3(1.,.71,.41)*exp(-abs(P.y-5.9)*1.41-abs(z-31.86)-.97*min(abs(P.x-99.26),abs(P.x-106.78)))*2.37;
+          }
           vec2 texel=P.xz+P.y*vec2(.67,1.);
           vec3 albedo=diffuseColor.rgb;
           float ao=(.73+.27*smoothstep(0.,.65,P.y))*(.74+.26*smoothstep(.0,1.3,edge));
@@ -143,7 +172,7 @@ export function finishes() {
             float chips=grain(floor(q*87.));
             float visible=1.-smoothstep(.004,.015,max(px.x,px.y));
             albedo*=.964+.073*grain(floor(q))-.62*joint+visible*(.185*(chips-.45)-.29*step(.935,chips));
-            ao*=texture2D(uPlan,(P.xz-vec2(82.,-22.))/vec2(28.,44.)).r;
+            ao*=texture2D(uPlan,(P.xz-vec2(82.,-35.))/vec2(28.,70.)).r;
             // Reflected light from the tall western bays on satin limestone.
             vec3 ray=reflect(normalize((vec4(-vViewPosition,0.)*viewMatrix).xyz),N);
             vec3 hit=P+ray*((88.-P.x)/min(-.01,ray.x));
@@ -158,13 +187,42 @@ export function finishes() {
           ${kind==='stone'?`
             albedo*=.972+.056*grain(floor(texel*121.));
           `:''}
+          ${kind==='rug'?`
+            vec2 q=abs(P.xz-vec2(103.078,-26.91));
+            vec2 p=fract(q*2.+.5)-.5;
+            float diamond=abs(p.x)+abs(p.y);
+            float motif=sin(24.*diamond)*sin(14.*p.x)*sin(14.*p.y);
+            albedo*=.58+.29*grain(floor(q*186.))+.31*motif;
+            albedo+=vec3(.256,.129,.065)*(1.-smoothstep(.012,.054,abs(diamond-.29)));
+            albedo=mix(albedo,vec3(.038,.019,.041),.66*smoothstep(1.68,1.82,max(q.x-.427,q.y)));
+            ao*=texture2D(uPlan,(P.xz-vec2(82.,-35.))/vec2(28.,70.)).r;
+          `:''}
+          ${kind==='parquet'?`
+            vec2 tile=floor(P.xz*2.);
+            vec2 q=mod(tile.x+tile.y,2.)<1.?P.xz:P.zx;
+            vec2 plank=floor(q*vec2(2.,12.));
+            ao*=texture2D(uPlan,(P.xz-vec2(82.,-35.))/vec2(28.,70.)).r;
+            albedo*=.75+.34*grain(plank)+.11*grain(floor(q*vec2(12.,240.)));
+          `:''}
+          ${kind==='carpet'?`
+            vec2 q=P.xz*1.37;
+            albedo*=.72+.19*grain(floor(q))+.29*grain(floor(q*114.));
+            ao*=texture2D(uPlan,(P.xz-vec2(82.,-35.))/vec2(28.,70.)).r;
+          `:''}
+          ${kind==='banquette'?`
+            vec2 loop=mat2(.82,.57,-.57,.82)*P.zy*vec2(3.6,4.7);
+            vec2 f=abs(fract(loop)-.5);
+            float line=min(min(f.x,f.y),abs(f.x-f.y)*.7);
+            albedo+=vec3(.15,.19,.25)*(1.-smoothstep(.005,.022+fwidth(line),line))
+              *(1.-smoothstep(.01,.22,length(fwidth(loop))));
+          `:''}
           ${kind==='textile'?`
-            vec2 weave=P.zy*vec2(16.,19.);
+            vec2 weave=vec2(abs(N.x)>.65?P.z:P.x,abs(N.y)>.65?P.z:P.y)*vec2(61.,57.);
             float thread=sin(6.28*weave.x)*cos(6.28*weave.y);
-            albedo*=1.+.37*thread*(1.-smoothstep(.11,.56,length(fwidth(weave))));
+            albedo*=1.+.135*thread*(1.-smoothstep(.11,.56,length(fwidth(weave))));
           `:''}
           float density=.53*occ(P+N*.37,1.37)+.34*occ(P+N*.67,2.27)+.30*occ(P+N*1.28,3.34);
-          ao*=clamp(1.11-1.23*density,.38,1.);
+          ao*=clamp(1.062-1.39*density,.31,1.);
           outgoingLight=ao*(outgoingLight*${kind==='metal'?'.48':'.22'}+albedo*bounce);
           #include <opaque_fragment>`);
     };
@@ -172,9 +230,9 @@ export function finishes() {
   }
   const glow=new T.MeshBasicMaterial({color:new T.Color(6.3,4.07,2.26)});
   return {stamp,finish,glow,shade:(x,z,l,w,s,upper=false)=>floors[upper?1:0].shadow(x,z,l,w,s),
-    stone:finish('#e1d4c3','stone'), milk:finish('#fff8ec'),plaster:finish('#eee8e3'),
-    gold:finish('#ac783b','metal',.31,.68), iron:finish('#28242a','metal',.39,.44),
-    floor:finish('#d8c7b5','floor',.39),upper:finish('#c5b6a3','upper'),
+    stone:finish('#d9d3cd','stone'), milk:finish('#fff8ec'),plaster:finish('#eee8e3'),
+    gold:finish('#987546','metal',.31,.68), iron:finish('#28242a','metal',.39,.44),
+    floor:finish('#cfc5bf','floor',.39),upper:finish('#c5b6a3','upper'),
     wood:finish('#b48050','oak'), walnut:finish('#624431','oak'),ink:finish('#393435'),
-    reveal:finish('#a38e79'),brick:finish('#d7af97','brick')};
+    reveal:finish('#a38e79'),brick:finish('#b8a9a5','brick')};
 }

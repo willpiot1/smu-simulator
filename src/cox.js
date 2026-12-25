@@ -128,11 +128,16 @@ export function buildCox(world) {
   // Shell around the atrium. Keep a continuous roof for aerial travel.
   for(const sign of [-1,1]) {
     if(sign>0) {
-      box(brick,98.5,4.8,27.5,21,14.4,13);
+      box(brick,98.5,.84,27.5,21,6.54,13);
+      box(brick,98.5,11.76,27.5,21,.48,13);
+      for(const x of [88.25,108.75])box(brick,x,7.82,27.5,.5,7.46,13);
+      box(brick,98.5,7.82,33.82,21,7.46,.36);
       box(stone,98.5,-.9,27.55,21.2,2.86,13.1);
     } else {
       // The north wing encloses the stairwell.
-      box(brick,98.5,8.1,-27.5,21,7.8,13);
+      box(brick,98.5,10.27,-27.5,21,3.46,13);
+      for(const x of [88.25,108.75])box(brick,x,6.32,-27.5,.5,4.58,13);
+      box(brick,98.5,6.32,-33.82,21,4.58,.36);
       for(const x of [88.25,108.75]) {
         box(brick,x,1.38,-27.5,.5,5.65,13);
         box(stone,x,-.9,-27.55,.7,2.86,13.1);
@@ -140,7 +145,8 @@ export function buildCox(world) {
       box(brick,98.5,1.38,-33.8,21,5.65,.4);
       box(stone,98.5,-.9,-33.86,21.2,2.86,.48);
     }
-    solid(88,sign*27.5-6.5,21,13,12);
+    solid(88,sign*27.5-6.5,21,13,4.3);
+    solid(88,sign*27.5-6.5,21,13,12).minY=Y+(sign>0?11.3:8.3);
   }
   box(brick,108.72,4.8,0,.56,14.4,42);
   box(stone,108.8,-.9,0,.6,2.86,42);
@@ -167,7 +173,7 @@ export function buildCox(world) {
   }
   for(const s of [-1,1]) {
     for(const z of [s*19.15,s*31.45]) {
-      box(brick,95,14.1,z,3.6,6.6,1.2);
+      box(brick,95,14.55,z,3.6,5.7,1.2);
       box(stone,95,17.45,z,3.86,.35,1.46);
     }
     const end=face(98.5,s*34,s<0?pi:0);
@@ -220,7 +226,7 @@ export function buildCox(world) {
     }
     if(j) for(const side of [-1,1]) box(bronze,82.923,1.29,z+side*.14,.073,.61,.047);
   }
-  course(85.18,0,5.83,25.8,8.63);
+  course(85.11,0,5.69,25.8,8.63);
   box(stone,82.4,7.98,0,.64,1.02,25.5);
   text('JOSEPH WYLIE FINCHER MEMORIAL BUILDING',82.062,7.94,0,11.36,.48);
   for (const s of [-1,1]) {

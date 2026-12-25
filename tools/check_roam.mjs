@@ -7,7 +7,12 @@ import { existsSync } from 'node:fs';
 import { createServer } from 'vite';
 
 const lecture = {x:74.5,z:309.93,lower:true};
+const lab = {x:57.5,z:317.43,lower:true};
 const hall = {x:94.55,y:-15.216,z:313.7};
+assert(!reached({x:57.5,y:-15.216,z:309},lab),'Arrival through opposite door');
+assert(reached({x:57.5,y:-15.216,z:321},lab),'Arrival inside trading lab');
+assert.deepEqual(guide(null,{x:57.5,y:-15.216,z:324},lecture).path,
+  [[57.5,324],[57.5,317.42],[57.5,313.7],[74.5,313.7],[74.5,309.93]]);
 assert(!reached({...lecture,y:-8},lecture),'Arrival through ceiling');
 assert(!reached({...hall,x:74.5},lecture),'Arrival through classroom wall');
 assert(reached({...lecture,y:-15.216},lecture),'Arrival at B02');
@@ -327,7 +332,7 @@ try {
     input.keys.add('KeyW');
     function walk(x,z,y) {
       z+=351;
-      for(let i=0;i<480;i++){
+      for(let i=0;i<650;i++){
         const a=p.pos;
         if(Math.hypot(x-a.x,z-a.z)<.18) {
           if (Math.abs(a.y+8.23-y)>.19) throw Error('Wrong storey at '+[x,z,a.y]);
@@ -368,7 +373,20 @@ try {
     if (p.pos.x<106.74||Math.abs(p.pos.y+3.83)>.04) throw Error('Cannot reach upper landing');
     walk(106.92,16,4.4); walk(94.5,16,4.4); walk(106.92,16,4.4);
     walk(106.92,-16,4.4); walk(94.5,-16,4.4); walk(106.92,-16,4.4);
-    walk(106.92,0,4.4); walk(89.98,0,0);
+    // Walk through the overlook doors and across the full length of
+    // the event hall, then pass between reception and the board table.
+    walk(106.92,18.71,4.4);walk(104.66,18.71,4.4);walk(104.66,22.21,4.4);
+    walk(102.79,22.21,4.4);walk(102.79,32.39,4.4);walk(102.79,22.21,4.4);
+    walk(104.66,22.21,4.4);walk(104.66,18.71,4.4);walk(106.92,18.71,4.4);
+    walk(106.92,-18.71,4.4);walk(104.66,-18.71,4.4);walk(104.66,-22.51,4.4);
+    walk(105.85,-22.51,4.4);walk(105.85,-29.5,4.4);walk(105.85,-22.51,4.4);
+    walk(93.82,-22.51,4.4);walk(104.66,-22.51,4.4);walk(104.66,-18.71,4.4);
+    walk(106.92,-18.71,4.4);walk(106.92,0,4.4); walk(89.98,0,0);
+    // Both short lateral flights must reach the same landing as the
+    // centre steps and allow a full traverse through the drum.
+    walk(99.1,0,.65);
+    walk(99.1,5.32,0); walk(99.1,0,.65); walk(99.1,-5.32,0);
+    walk(99.1,0,.65); walk(89.98,0,0);
     walk(89.98,13.65,0); walk(94.5,13.65,0); walk(94.5,17.32,0);
     walk(94.5,13.65,0); walk(89.98,13.65,0); walk(89.98,0,0); walk(78,0,0);
     input.keys.delete('KeyW');
@@ -421,14 +439,31 @@ try {
       walk(edge,295.16);walk(edge,309.84);walk(x,309.84);
       walk(x,313.66);
     }
+    for(const [id,x,z,h] of [['B04',57.5,327.04,-.4],['B05',74,327.89,-1.28],['B06',87.85,327.46,0]]) {
+      walk(x,313.66);walk(x,317.43);
+      if(!world.lower.area(p.pos)?.name.startsWith(id))throw Error('Room name '+id);
+      walk(x,z);
+      if(Math.abs(p.pos.y+15.216-h)>.02)throw Error('Incorrect floor at '+id);
+      walk(x,313.66);
+    }
     walk(94.55,313.66);walk(94.55,336.9);
     if(Math.abs(p.pos.y+8.196)>.02)throw Error('Wrong floor on return');
     input.keys.delete('KeyW');
     console.log('Lower stair peak',peak);
-    for(const name of ['Cox Lower Level','B01','B02','B03']){
+    for(const name of ['Cox Lower Level','B01','B02','B03','B04','B05','B06']){
       const destination=places.search(name)[0];
       p.teleport(...destination.entry.arrival);
       if(!world.lower.area(p.pos)?.name.startsWith(name))throw Error('Map travel '+name);
+    }
+    for(const name of ['Cox Global Study Room','Cox Lounge','Cox Boardroom','Cox Event Hall']) {
+      const destination=places.search(name)[0];
+      p.teleport(...destination.entry.arrival);
+      if(places.fincherArea(p.pos)?.name!==name)throw Error('Fincher map travel '+name);
+      const cam=p.pos.clone();
+      cam.y+=1.64;
+      world.cox.commons.update(p.pos,cam,0,sky);
+      if(!world.cox.commons.room.visible)throw Error('Room hidden on arrival at '+name);
+      if(destination.entry.fincher==='upper' && world.root.visible)throw Error('Campus rendered behind '+name);
     }
     p.teleport(78,351,1.57);
     world.cox.commons.update(p.pos,p.pos,0,sky);

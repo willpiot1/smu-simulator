@@ -1,4 +1,4 @@
-import { rooms, center, roomAt, rows, axis, flights, steps, tread, contains } from './classrooms.js';
+import { rooms, southRooms, southAt, center, roomAt, rows, axis, flights, steps, tread, contains } from './classrooms.js';
 
 // A surface waypoint at the same x,z as a classroom must stay active while
 // the player is downstairs. Likewise, only crossing the room threshold
@@ -7,7 +7,12 @@ export function reached(p, goal) {
   if (!goal) return false;
   const below = contains(p.x, p.y, p.z);
   if (below !== !!goal.lower) return false;
+  if(goal.fincher==='upper') return p.y>-4.62 && p.y<.5 && p.x>=89 && p.x<=108 &&
+    (goal.z>351?p.z>371.94 && p.z<384.4:p.z<330.06 && p.z>317.6 && (p.x<98.62)===(goal.x<98.62));
+  if(goal.fincher==='study')return p.y<-5.1 && p.z<336.2 && p.z>330.47 && p.x>89 && p.x<108;
+  if(goal.fincher==='commons')return p.y<-5.1 && Math.hypot(p.x-goal.x,p.z-goal.z)<3.45;
   if (!below) return Math.hypot(goal.x-p.x, goal.z-p.z) < 14;
+  if (goal.z>316.2) return p.z>316.3 && southAt(p.x)===southAt(goal.x);
   if (goal.z >= 311) return p.z >= 311 && p.z < 316;
   return p.z < 310.95 && roomAt(p.x) === roomAt(goal.x);
 }
@@ -23,14 +28,27 @@ export function guide(world, p, goal) {
     if (p.z < 311 && roomAt(p.x)) {
       const x = center(roomAt(p.x));
       path.push([x,309.9], [x,corridor]);
+    } else if(p.z>316.2 && southAt(p.x)) {
+      const x=center(southAt(p.x));
+      path.push([x,317.42],[x,corridor]);
     } else if (p.z > 316 && goal.lower) {
       path.push([axis, corridor]);
     }
-    if (p.z < 316 || goal.lower) path.push([pin.x, corridor]);
+    if (p.z <= 316.2 || southAt(p.x) || goal.lower) path.push([pin.x, corridor]);
     path.push([pin.x, pin.z]);
     return {...pin, path};
   }
-  if (!goal.lower) return goal;
+  if (goal.fincher==='upper') {
+    if(!world.cox.commons.inside(p)) return {x:81,z:351};
+    const dir=goal.z>351?1:-1;
+    const path=[[p.x,p.z]];
+    if(p.y< -4.62 && p.x<95)path.push([89.79,351]);
+    if(p.y< -4.62 || Math.abs(p.z-351)<2)path.push([106.9,351]);
+    if(dir*(p.z-351)<20.9)path.push([106.9,351+dir*18.74],[104.66,351+dir*18.74]);
+    path.push([104.66,351+dir*22.2],[goal.x,goal.z]);
+    return {...goal,path};
+  }
+  if (!goal.lower && goal.fincher!=='study') return goal;
   if (!world.cox.commons.inside(p)) return {x:81, z:351};
   const path = [[p.x,p.z]];
   if (p.z > 338) {
@@ -38,6 +56,7 @@ export function guide(world, p, goal) {
     path.push([89.7,337.45]);
   }
   if (p.z > 336.5) path.push([axis,337.45]);
+  if(goal.fincher==='study')return {...goal,path:[...path,[goal.x,goal.z]]};
   path.push([axis,330.3]);
   return {x:axis, z:330.3, path};
 }
@@ -85,6 +104,17 @@ export function drawLowerMap(g, yaw) {
       }
     }
     label(x,302.4,r.id);
+  }
+  for (const r of southRooms) {
+    const x=center(r), w=r.right-r.left;
+    rect('#506172',r.left,316.2,w,14.1);
+    rect('#e6e4db',r.left+.26,316.46,w-.52,13.58);
+    rect(floor,x-1.1,316,2.2,.6);
+    for(const side of [-1,1]) {
+      for(const z of r.rows) rect(seat,x+(side>0?.85:1.8-w/2),z,w/2-2.65,.52);
+      if(!r.rise)for(const z of [319,322.7,326.4])rect(seat,x+side*2.26-.8,z,1.6,.9);
+    }
+    label(x,323.2,r.id);
   }
   label(axis,328.25,'UP');
 }
