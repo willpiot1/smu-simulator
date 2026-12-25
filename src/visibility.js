@@ -155,7 +155,7 @@ export function fillInstances(mesh, items, frustum, hidden) {
 function wallOcclusion(buildings) {
   const walls = [], active = [];
   for (const b of buildings) {
-    if (b.style !== 'campus' && b.style !== 'commons') continue;
+    if (b.style !== 'campus' && b.style !== 'commons' && !b.retail) continue;
     const lo = b.gmin+.25, hi = b.top-1;
     if (!(hi > lo+4)) continue;
     for (let i=0; i<b.pts.length; ++i) {

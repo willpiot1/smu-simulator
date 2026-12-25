@@ -51,6 +51,14 @@ export class Places {
       for(const r of southRooms) add(r.id+' · '+r.name,center(r),317.43,0,'Cox · Lower level · '+r.topic);
       for(const r of rooms) add(r.id+' · '+r.name,center(r),309.93,Math.PI,'Cox · Lower level classroom · '+r.topic);
     }
+    for (const s of world.shops?.shops || []) {
+      if (!s.name) continue;
+      if(s.name==='Bank of Texas') byName.delete('Bank Of Texas');
+      const sub=[s.number || '',s.street].join(' ').trim();
+      byName.set(s.name,{name:s.name,x:s.x,z:s.z,size:s.width,kind:'building',campus:false,sub,entry:{arrival:s.arrival}});
+    }
+    if (world.shops) byName.set('Snider Plaza',{name:'Snider Plaza',sub:'University Park · Shops and dining',
+      x:-309.1,z:-153.7,size:85,kind:'landmark',campus:false,entry:{arrival:[-305.53,-153.7,-Math.PI/2]}});
     this.fincher={};
     if(world.cox?.commons) {
       for(const [key,name,x,z,yaw] of [

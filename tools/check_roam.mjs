@@ -46,6 +46,50 @@ try {
   for (const id of ['btnPlay', 'btnCustomDone', 'btnEnter', 'activities', 'btnCoffee']) await page.locator('#' + id).click();
   await page.waitForFunction(() => window.__smu.games.current?.kind === 'coffee');
   assert.equal(await page.locator('#activities').getAttribute('aria-expanded'), 'false');
+  const shops = await page.evaluate(() => {
+    const {places,world,THREE,npcs}=window.__smu;
+    const issues=[];
+    const r=world.shops;
+    const total=r.shops.length;
+    const names=r.shops.filter(s=>s.name);
+    for(const s of r.shops) {
+      const [x,z,yaw]=s.arrival;
+      if (!s.backed && s.name!=='Burger House') issues.push('No shell '+s.name+' '+s.x+' '+s.z);
+      if(!s.name)continue;
+      const p=places.search(s.name)[0];
+      if (p?.name!==s.name||p.entry?.arrival!==s.arrival) issues.push('Map '+s.name);
+      const pos=new THREE.Vector3(x,world.groundHeight(x,z),z);
+      if (world.collide(pos,.35)) issues.push('Blocked '+s.name+' '+x+' '+z+' to '+pos.toArray());
+      if (world.areaAt(x,z)?.name!==s.name) issues.push('Area '+s.name);
+      if(Math.sin(yaw)*s.nx+Math.cos(yaw)*s.nz>-.999) issues.push('Facing '+s.name);
+      if(!world.solidAt(s.x,s.y0+1,s.z))issues.push('Wall '+s.name);
+    }
+    const routes=new Set();
+    for(const walker of npcs.list.filter(n=>n.mode==='shops')){
+      if(routes.has(walker.route))continue;
+      routes.add(walker.route);
+      const n={...walker,pos:walker.pos.clone()};
+      let corners=0;
+      for(let i=0;i<4500 && corners<n.route.length;i++){
+        const k=n.corner;
+        npcs.followCircuit(n,1/30);
+        if(k!==n.corner)corners++;
+      }
+      if(corners<n.route.length)issues.push('Blocked walking from '+n.route[0]+' at '+n.pos.toArray());
+    }
+    const t=performance.now();
+    r.update(new THREE.Vector3(-305,-6,-153));
+    const cost=performance.now()-t;
+    const visible=r.chunks.filter(b=>b.mesh?.visible);
+    const tris=visible.reduce((n,b)=>n+b.mesh.geometry.index.count/3,0);
+    r.update(new THREE.Vector3(0,2,0));
+    if(r.chunks.some(b=>b.mesh?.visible))issues.push('Shop batches visible at Dallas Hall');
+    return {total,names:names.length,issues,cost,blocks:visible.length,tris,routes:routes.size};
+  });
+  console.log('Storefront survey',shops);
+  assert.deepEqual(shops.issues,[]);
+  assert.equal(shops.routes,7);
+  assert(shops.names>=51 && shops.blocks>0 && shops.tris>0);
   const stops = await page.evaluate(() => {
     const { games, places, world } = window.__smu;
     return games.ctx.market.map(({name,x,z}) => ({

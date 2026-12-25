@@ -45,6 +45,18 @@ export function buildParking(world, group, trees) {
       }
     }
   }
+  // The short curbside row south of Bubba's is outside the lot polygons.
+  // Use the same pitch as the striping and keep the shops' approach clear.
+  if (world.shops) {
+    for (const [i,k,colour] of [[-72,'sedan','#424e56'],[-70,'hatch','#c7c2ae'],[-67,'suv','#822627'],[-66,'sedan','#b6bdbe'],[-61,'hatch','#253644']]) {
+      const x=-206.59,z=(i+.5)*2.77;
+      const west=terrainHeight(x-1.4,z),east=terrainHeight(x+1.4,z);
+      const y=(west+east)/2+.104;
+      q.setFromEuler(new THREE.Euler(-Math.atan2(west-east,2.8),-Math.PI/2,0,'YXZ'));
+      cars[k].push({m:new THREE.Matrix4().compose(V(x,y,z),q,one),c:new THREE.Color(colour)});
+      for(const s of [-1.34,0,1.34])world.addCircleCollider(x+s,z,.94,y+1.47);
+    }
+  }
   const glass = glassMaterial(), dark = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.15 }), plain = new THREE.MeshStandardMaterial({ roughness: 0.28, metalness: 0.25 }), darkFar = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.25 });
   const lamp = (c, back) => lampMaterial(new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.25, clearcoat: 1 }), back);
   for (const k in cars) {

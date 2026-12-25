@@ -70,6 +70,17 @@ export class NPCs {
     if (world.dedman) this.assignWalkers(recCircuits(),lite?[3,0,2]:[8,7,10],[1.35,1.44,1.58],'rec');
     if (world.cox) this.assignWalkers([coxWalk,terraceWalk,crowWalk],lite?[1,1,1]:[9,5,5],[1.33,1.48,1.46],'cox');
     if (world.cox) this.populateCommons(lite);
+    if (world.shops) {
+      // Keep a continuous passing lane between the displays and cafe tables.
+      // Reuse roaming students so this costs no additional rigs on phones.
+      const circuit=(x,z,to)=>[[x,z],[x,to],[x+.39,to+.45],[x+.69,to],[x+.69,z],[x+.32,z-.45]];
+      const routes=[circuit(-305.53,-212,-150),circuit(-211.65,-202,-181),
+        circuit(-277.68,-388,-354),circuit(-208.95,-225,-211),
+        circuit(-211.64,-296,-289),circuit(-308.75,-322,-261),
+        circuit(-240.33,105,121)];
+      this.assignWalkers(routes,lite?[2,1,1,1,1,0,0]:[5,3,3,1,2,4,2],
+        [1.27,1.36,1.42,1.21,1.39,1.49,1.28],'shops');
+    }
   }
 
   populateCommons(lite) {
@@ -288,7 +299,7 @@ export class NPCs {
       n.model.visible = !far;
       if (game && game.controls(n)) {
         // the active mini-game moves this NPC
-      } else if (n.mode === 'rec' || n.mode === 'cox') {
+      } else if (n.mode === 'rec' || n.mode === 'cox' || n.mode === 'shops') {
         this.followCircuit(n,dt);
       } else if (n.mode === 'idle' || n.mode === 'scripted') {
         // event extras: tailgaters / carolers stand around, the band is moved by its event

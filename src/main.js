@@ -211,6 +211,21 @@ function start(S) {
     if (coarse) player.yaw = player.camYaw;
     if (resumed) return;
     if (LITE) store.set('look', look);
+    if (location.hash === '#snider' || location.hash === '#hillcrest') {
+      const snider=location.hash==='#snider';
+      // A portrait screen crops the marquee head-on. Approach along the
+      // sidewalk, leaving space above the lettering for the minimap.
+      if (camera.aspect < 1) {
+        if (snider) player.teleport(-304.38, -149.62, -2.24);
+        else player.teleport(-208.13, -212.14, -2.69);
+        player.camPitch = snider ? .014 : -.035;
+      } else {
+        const destination = snider ? 'Snider Plaza' : "Bubba's Cooks Country";
+        player.teleport(...places.search(destination)[0].entry.arrival);
+      }
+      ui.banner(snider?'Snider Plaza':'Hillcrest Avenue','University Park · Explore the shops on foot');
+      return;
+    }
     if (location.hash === '#cox' && world.cox) {
       player.teleport(...places.search('Arnold Commons')[0].entry.arrival);
       ui.banner('SMU Cox School of Business', 'Overlook ahead · Study room and lower level to the left');
@@ -463,6 +478,7 @@ function start(S) {
     lights.update(dt, t, mode === 'play' ? player : { pos: camera.position }, sky.night, ui, mode === 'play');
     traffic.scene.visible = world.root.visible;
     if (world.root.visible) {
+      world.shops.update(camera.position,frustum);
       drawCampus?.(frustum, camera.position);
       landmarks.updateTreeLOD(camera.position, t, camera.fov, frustum);
     }

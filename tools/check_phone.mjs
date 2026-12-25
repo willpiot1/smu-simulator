@@ -49,6 +49,11 @@ try {
       await page.waitForFunction(() => document.querySelector('#areaName').textContent.includes('Cox Family Commons'));
       console.log('Free Roam opened in the Commons.');
     }
+    const shop = {'#snider':"Kuby's Sausage House",'#hillcrest':"Bubba's Cooks Country"}[new URL(url).hash];
+    if (shop) {
+      await page.waitForFunction(name=>document.querySelector('#areaName').textContent===name,shop);
+      console.log('Free Roam opened at '+shop);
+    }
     await page.waitForFunction(() => navigator.serviceWorker.controller !== null, null, { polling: 250 });
     assert.equal(await page.evaluate(() => navigator.serviceWorker.controller.scriptURL),
       new URL('phone-worker.js',url).href);

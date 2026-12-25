@@ -810,6 +810,11 @@ export function buildBuildingMeshes(world, root, { displayName, STONE }) {
     const base = F; // limestone plinth below the first floor
     const corniceH = georgian ? 0.9 : 0;
     const wallTop = h - corniceH;
+    const retail = world.shops?.shells.get(b);
+    if (retail) {
+      tint.set('#c8b39c');
+      for (const shop of retail) shop.height = Math.min(h - shop.y0 + .84, 8.86);
+    }
     const plinthC = georgian ? C('#dcd3c0') : tint.clone().multiplyScalar(0.86);
     // a share of the larger halls (and Hughes-Trigg) carry round-arched ground-floor windows
     let nh = 0; for (const ch of b.n || '') nh = (nh * 31 + ch.charCodeAt(0)) >>> 0;
@@ -823,7 +828,14 @@ export function buildBuildingMeshes(world, root, { displayName, STONE }) {
       const [ax, az] = pts[i], [bx, bz] = pts[(i + 1) % pts.length];
       const L = Math.hypot(bx - ax, bz - az);
       if (L < 0.05) continue;
-      if (mats[style].map) {
+      if (retail) {
+        // The display windows sit outside a solid street-level wall. Only
+        // carry the office window shader above the retail cornice.
+        const split = h - F > 9.8 ? F + 5.3 : h;
+        T.roof.quad([ax,base,az],[bx,base,bz],[bx,split,bz],[ax,split,az],tint);
+        if (split < h) W.wallQuad([ax,split,az],[bx,split,bz],[bx,h,bz],[ax,h,az],
+          tint,L,0,h-split,[L,h-split,Math.max(1,Math.round(L/bay)),Math.max(1,Math.round((h-split)/floor))]);
+      } else if (mats[style].map) {
         const su = bay * 4, sv = floor * 4;
         const ua = u / su, ub = (u + L) / su, va = 0, vb = (wallTop - F) / sv; // floors counted from the first floor
         W.quad([ax, base, az], [bx, base, bz], [bx, wallTop, bz], [ax, wallTop, az], tint, [ua, va, ub, va, ub, vb, ua, vb]);
@@ -973,7 +985,7 @@ export function buildBuildingMeshes(world, root, { displayName, STONE }) {
     }
     if (east) ridgeH = h + (harold ? 5.84 : 5.1);
     const col = world.addPolyCollider(pts, ridgeH + 0.4, name);
-    col.binfo = { pts, F, top: h, ridge: ridgeH, cx, cz, gmin: ground.min, style, area, name, bespoke: !!east, main: !!b.n };
+    col.binfo = { pts, F, top: h, ridge: ridgeH, cx, cz, gmin: ground.min, style, area, name, retail: !!retail, bespoke: !!east || !!retail, main: !!b.n };
     world.bInfo.push(col.binfo);
     if (name) world.named.push({ name, pts, minx: col.minx, maxx: col.maxx, minz: col.minz, maxz: col.maxz, h, floor: F, cx, cz });
   });

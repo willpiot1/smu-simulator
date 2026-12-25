@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { LITE, packRoads } from './lite.js';
 import { buildBuildingMeshes, buildAerialGround, buildEntrances, buildStepWays } from './buildings.js';
 import { terrainHeight, terrainUnder, flattenTerrain } from './terrain.js';
+import { prepareShops } from './plaza.js';
 import { prepareCox, buildCox } from './cox.js';
 import { prepareDedman, buildDedman } from './dedman.js';
 import { flattenWashburne } from './washburne.js';
@@ -248,6 +249,8 @@ export class World {
   inCampus(x, z) { return this.campus ? pointInPoly(x, z, this.campus) : Math.abs(x) < 600 && z > -300 && z < 1000; }
 
   areaAt(x, z) {
+    const shop = this.shops?.nearest(x,z);
+    if (shop) return shop;
     let best = null, bestD = 14;
     for (const n of this.named) {
       if (x < n.minx - bestD || x > n.maxx + bestD || z < n.minz - bestD || z > n.maxz + bestD) continue;
@@ -305,8 +308,10 @@ export class World {
     this.buildRoads();
     const packed = packRoads(this.root);
     if (yieldFrame) await yieldFrame();
+    this.shops = prepareShops(this, toPts, pointInPoly);
     this.buildStats = buildBuildingMeshes(this, this.root, { displayName, STONE });
     if (yieldFrame) await yieldFrame();
+    this.shops.install();
     buildDedman(this);
     if (yieldFrame) await yieldFrame();
     if (this.cox) buildCox(this);
