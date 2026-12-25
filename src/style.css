@@ -295,7 +295,7 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
 #passGrid .got .dt { opacity: 0.8; color: #ff9aac; }
 #passGrid .target .ring { border-color: #5d9bff; border-style: solid; }
 #passInfo { font-size: 12px; line-height: 1.5; opacity: 0.8; min-height: 2.6em; margin: 14px 0; }
-@media (max-width: 640px) { #placeCard { bottom: 300px; } #passGrid { grid-template-columns: repeat(3, 1fr); } }
+@media (max-width: 640px) { #placeCard { display: none; } #passGrid { grid-template-columns: repeat(3, 1fr); } }
 
 /* Iron Man helmet HUD: boot-up readout in third person, full holographic HUD in helmet view (V) */
 #ironHud { position: absolute; inset: 0; pointer-events: none; color: #9fe6ff; font-variant-numeric: tabular-nums;

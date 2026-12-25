@@ -1,6 +1,8 @@
 import { pointInPoly } from './world.js';
 import { store } from './ui.js';
 
+const compact = matchMedia('(pointer: coarse), (max-width: 640px)');
+
 // Campus passport: walk (bike, swing, fly) up to a landmark to read its card and collect its stamp.
 
 const ENTRIES = [
@@ -84,8 +86,11 @@ export class Passport {
       this.stamps[e.id] = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
       store.set('passport', this.stamps);
       if (this.target === e) this.target = null;
-      this.chime(this.count === this.total);
+      this.refreshCount();
     }
+    // Keep progress and waypoint tracking on phones without interrupting play.
+    if (compact.matches) return;
+    if (isNew) this.chime(this.count === this.total);
     card.querySelector('.pcName').textContent = e.name;
     card.querySelector('.pcBlurb').textContent = e.blurb;
     card.querySelector('.pcStamp').textContent = isNew ? `STAMPED · ${this.count}/${this.total}` : `IN YOUR PASSPORT · ${this.count}/${this.total}`;
@@ -94,8 +99,9 @@ export class Passport {
     card.style.animation = 'none'; void card.offsetWidth; card.style.animation = '';
     clearTimeout(this.hideT);
     this.hideT = setTimeout(() => card.classList.add('hidden'), isNew ? 9000 : 6000);
-    this.refreshCount();
-    if (isNew && this.count === this.total) setTimeout(() => this.ui.banner('Hilltop Historian!', `You stamped all ${this.total} landmarks. Pony up!`), 1200);
+    if (isNew && this.count === this.total) setTimeout(() => {
+      if (!compact.matches) this.ui.banner('Hilltop Historian!', `You stamped all ${this.total} landmarks. Pony up!`);
+    }, 1200);
   }
 
   chime(big) {
@@ -136,7 +142,7 @@ export class Passport {
         b.onclick = () => {
           if (got) { document.getElementById('passInfo').textContent = `${e.name}: ${e.blurb}`; return; }
           this.target = e; this.show(false);
-          this.ui.banner(`Waypoint: ${e.name}`, 'Follow the blue ring on your minimap');
+          if (!compact.matches) this.ui.banner(`Waypoint: ${e.name}`, 'Follow the blue ring on your minimap');
         };
         grid.appendChild(b);
       }

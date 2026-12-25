@@ -19,6 +19,8 @@ The district covers 103 modeled frontage sections with 51 named destinations. Th
 
 ### iPhone
 
+Campus Passport quietly saves stamps on mobile. Open **Menu → Campus Passport** to review them or set a waypoint.
+
 To upload to an existing website, extract the web ZIP and put its contents together in a dedicated folder such as `smu/`. Keep `index.html`, `phone-worker.js` and `assets/` at the same level. Open that folder's HTTPS address in Safari. A static file host is sufficient. Serve the actual files, including JavaScript and binary assets, without redirecting requests to the main site's home page. The game caches only its own URLs within the folder.
 
 Open the hosted HTTPS game in Safari. You can tap **Free Roam** on the opening photo to go straight to the Quad as soon as the world is ready. Wait for the title menu and choose **Play** to customize your character first. To keep a shortcut, use Safari’s **Share → Add to Home Screen**.
@@ -115,7 +117,7 @@ The share preview image is `public/og.jpg`. On Netlify builds its URL is made ab
 - **Light and weather** follow a Dallas sun path. New players start on a summer morning with live weather when available. Choose Live in the time and season menus to follow Dallas time and date. At night windows light up and lamps glow. The optional Celebration of Lights starts off. You can enable it in Settings.
 - **Students** walk the real footpath network, stop to talk and sit on benches and lawns. There are 145 regulars on desktop and a smaller crowd on phones. Turn on name labels in Settings.
 - **Mini-games**
-  - **Coffee Run** (J) starts a timed pickup at Quad Coffee and three deliveries to the Book exchange, Student press and Flower stand. The stalls and characters are fictional. Both maps show your next stop. Your best time is saved on this device.
+  - **Coffee Run** (J) starts a timed pickup on the Main Quad and three deliveries near Fondren Library, Hughes-Trigg Student Center and the Boulevard. Only the active challenge adds a marker. Both maps show your next stop. Your best time is saved on this device.
   - **Tag** (T near a student): 45 seconds, and whoever is "it" at the end loses.
   - **Hilltop Tour speedrun** (H): reach 8 landmarks in any order. Your best time is saved.
   - **Find Peruna** (P): the mascot pony got loose. Follow the minimap hints and catch him.
@@ -140,7 +142,7 @@ The share preview image is `public/og.jpg`. On Netlify builds its URL is made ab
 | Scroll | Zoom |
 | E | Hop on/off your bike |
 | I | Suit up as Iron Man (Space take off, W fly, A/D turn, Space/Q up/down, Shift afterburner, V helmet view, I land / suit down) |
-| T | Challenge a nearby student to tag or start Coffee Run at Quad Coffee |
+| T | Challenge a nearby student to tag |
 | J / L | Coffee Run / Campus Passport |
 | H / P | Start the Hilltop Tour / Find Peruna |
 | Enter | Campus chat |
@@ -175,7 +177,7 @@ npm run world
 - `src/grass.js`: instanced blades of turf that follow the camera.
 - `src/landmarks.js`: the hand-modeled SMU landmarks, trees, lamps, and tour checkpoints.
 - `src/washburne.js`: Washburne Soccer and Track Stadium (track and pitch surface shader, grandstand, lights).
-- `src/coffee.js` builds the market. `src/directions.js` computes and draws footpath routes.
+- `src/directions.js` computes and draws footpath routes.
 - `src/lowerLevel.js` defines the Cox teaching floor, flight heights and classroom locations. `src/lectureWing.js` and `src/southWing.js` place the walls, desks, seating and navigation colliders on either side of the concourse. `src/lectureLight.js` shades the interior using a 3D occupancy texture and fixed lighting.
 - `src/portrait.js` aligns a texture atlas of six generated fictional adult faces with the animated MakeHuman heads. The rig retains the original skin material at the temples, ears and neck. `src/animation.js` handles blinks and study gestures.
 - `src/commons.js` builds the Fincher atrium, stair and overlook within the same scene as the courtyard. The floor height under the end balconies depends on the walker's elevation. `src/commonsFinish.js` estimates occlusion from the density of nearby geometry and projects sunlight through the divided windows. `src/commonsFurniture.js` builds the study tables and seating. `src/overlook.js` builds the reception lounge, boardroom and banquet hall. The room connections and displays are artistic approximations, including fictional event listings.

@@ -228,16 +228,9 @@ async function desktop() {
   const front=await until(()=>window.__smu.player.pos.z<297.4,null,60000);
   await axes(0,0,0,0);
   ok(front && await get(()=>window.__smu.player.pos.y< -16),'left stick reaches the front of the tiered classroom');
-  // The map may have selected a market stall. Exercise both meanings of
-  // square at explicit locations so the prompt cannot silently change.
-  await get(() => {
-    const { games, player } = window.__smu, cart = games.ctx.market[0];
-    player.teleport(cart.x, cart.z, 0);
-  });
-  await frames(3);
-  ok(await get(() => document.getElementById('promptText').textContent === 'Start Coffee Run'), 'cart offers Coffee Run');
-  await tap(SQ);
-  ok(await get(() => window.__smu.games.current?.kind) === 'coffee', '□ collects coffee at the cart');
+  // Coffee Run is now started from the campus menu only on the controller.
+  await tap(RIGHT); await tap(DOWN); await tap(DOWN); await tap(X);
+  ok(await get(() => window.__smu.games.current?.kind) === 'coffee', 'campus menu starts Coffee Run');
   await get(() => window.__smu.games.giveUp());
   await get(() => window.__smu.player.teleport(-16, 168, Math.PI));
   await get(() => { const { npcs, player } = window.__smu, n = npcs.list[0]; n.pos.set(player.pos.x + 1, player.pos.y, player.pos.z + 1); });

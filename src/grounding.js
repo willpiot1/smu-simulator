@@ -5,7 +5,7 @@ import { LITE } from './lite.js';
 // frustum. Stamp soft occlusion in world metres so individual tile seams vanish.
 const bounds = new THREE.Vector4(-820, -900, 1 / 1920, 1 / 2304);
 const shade = { value: null };
-export function bakeGroundShade(world, landmarks, market) {
+export function bakeGroundShade(world, landmarks) {
   const scale = LITE ? 0.5 : 1;
   const canvas = document.createElement('canvas');
   canvas.width = 1920 * scale;
@@ -41,13 +41,6 @@ export function bakeGroundShade(world, landmarks, market) {
     g.drawImage(stamp, x-a, z-a, a*2, a*2);
   }
   for (const [x,z] of [...landmarks.benchSpots, ...landmarks.lampSpots]) g.drawImage(stamp,x-1.5,z-1.5,3,3);
-  for (const {seller} of market) {
-    g.save();
-    g.translate(seller.pos.x,seller.pos.z);
-    g.rotate(-seller.yaw);
-    for (const u of [-.8,0,.8]) g.drawImage(stamp,u-2,-.72,4,3.12);
-    g.restore();
-  }
   const texture = new THREE.CanvasTexture(canvas);
   texture.flipY = false;
   shade.value = texture;

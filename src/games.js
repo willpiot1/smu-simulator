@@ -231,8 +231,16 @@ class CoffeeRun {
     this.index = 0;
     this.t = 0;
     this.record = best.get(this.kind);
-    this.ui.gameStart('COFFEE RUN', this.market.map(s => s.name), 'Pick up the order at Quad Coffee');
-    this.ui.banner('Coffee Run', 'Follow the amber marker to Quad Coffee by the fountain');
+    // Checkpoints exist only during the challenge. Keep the timed route on
+    // the same paths without registering shops, vendors or obstacles.
+    this.stops = [
+      { name: 'Main Quad', x: -6.37, z: 146.89 },
+      { name: 'Fondren Library', x: 45.2, z: 101.52 },
+      { name: 'Hughes-Trigg Student Center', x: 120.44, z: 244.46 },
+      { name: 'The Boulevard', x: -26.44, z: 309.35 },
+    ].map(s => ({ ...s, y: this.world.groundHeight(s.x, s.z) }));
+    this.ui.gameStart('COFFEE RUN', this.stops.map(s => s.name), 'Pick up the order on the Main Quad');
+    this.ui.banner('Coffee Run', 'Follow the amber marker to the fountain on the Main Quad');
     this.pin = new THREE.Mesh(new THREE.OctahedronGeometry(.32),
       new THREE.MeshStandardMaterial({color: '#ffc255', emissive: '#e07b13', roughness: .28}));
     this.scene.add(this.pin);
@@ -240,45 +248,44 @@ class CoffeeRun {
   }
   controls() { return false; }
   refresh() {
-    const s = this.market[this.index];
-    this.pin.position.set(s.x, s.seller.pos.y + 3.1, s.z);
-    this.ui.gameHint((this.index ? 'Deliver to ' : 'Pick up from ') + s.person +
+    const s = this.stops[this.index];
+    this.pin.position.set(s.x, s.y + 3.1, s.z);
+    this.ui.gameHint((this.index ? 'Deliver to ' : 'Pick up on the ') + s.name +
       (this.record ? ' · Best ' + fmtTime(this.record) : ''));
-    this.ui.gameList(this.market.map((item,i) => ({
+    this.ui.gameList(this.stops.map((item,i) => ({
       text:item.name + (i === this.index ? ' · ' + Math.ceil(this.distance()) + ' m' : ''),
       next:i === this.index, done:i < this.index
     })));
   }
   distance() {
-    const p = this.player.pos, s = this.market[this.index];
+    const p = this.player.pos, s = this.stops[this.index];
     return Math.hypot(p.x-s.x,p.z-s.z);
   }
   update(dt, t) {
     this.t += dt;
     this.pin.rotation.y = t * 1.6;
-    this.pin.position.y = this.market[this.index].seller.pos.y + 3.1 + Math.sin(t*2)*.1;
+    this.pin.position.y = this.stops[this.index].y + 3.1 + Math.sin(t*2)*.1;
     this.ui.gameTimer(fmtTime(this.t));
-    const s = this.market[this.index];
-    if (this.distance() > 2.7 || this.player.flying || Math.abs(this.player.pos.y-s.seller.pos.y)>1.25) {
+    const s = this.stops[this.index];
+    if (this.distance() > 2.7 || this.player.flying || Math.abs(this.player.pos.y-s.y)>1.25) {
       if (Math.floor(this.t*4) !== Math.floor((this.t-dt)*4)) this.refresh();
       return;
     }
-    this.npcs.say(s.seller,s.line,4);
-    s.seller.cheer = 1.2;
+    beep(880, .12);
     this.index++;
-    if (this.index === this.market.length) {
+    if (this.index === this.stops.length) {
       const record = !this.record || this.t < this.record;
       if (record) best.set(this.kind,this.t);
       this.ui.banner('All three orders delivered · ' + fmtTime(this.t), record ? 'New personal best' : 'Best ' + fmtTime(this.record));
       this.cancel();
     } else {
-      const next = this.market[this.index];
-      this.ui.banner('Next · ' + next.name, next.person + ' · ' + Math.ceil(this.distance()) + ' m');
+      const next = this.stops[this.index];
+      this.ui.banner('Next · ' + next.name, Math.ceil(this.distance()) + ' m');
       this.refresh();
     }
   }
   markers() {
-    const {x,z} = this.market[this.index];
+    const {x,z} = this.stops[this.index];
     return [{x,z,color:'#f4a433',r:7}];
   }
   cancel() {
@@ -331,12 +338,6 @@ export class Games {
     if (player.flying || player.iron.active) {
       ui.prompt(null);
       if (this.offer) { this.offer = null; ui.hideOffer(); }
-      return;
-    }
-    const cart = this.ctx.market[0];
-    if (!this.offer && Math.hypot(player.pos.x-cart.x,player.pos.z-cart.z)<4) {
-      ui.prompt('T', 'Start Coffee Run');
-      if (input.hit('KeyT')) this.start('coffee');
       return;
     }
     const near = npcs.nearest(player.pos, 4.5);

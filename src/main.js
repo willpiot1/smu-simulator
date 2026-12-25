@@ -17,7 +17,6 @@ import { Sky, TIME_PRESETS, sunTimes, seasonDates } from './sky.js';
 import { Player, Input } from './player.js';
 import { Scooters } from './scooters.js';
 import { NPCs } from './npcs.js';
-import { campusMarket } from './coffee.js';
 import { Games } from './games.js';
 import { UI, store } from './ui.js';
 import { randomLook } from './characters.js';
@@ -119,8 +118,7 @@ async function boot() {
   const lights = new CelebrationOfLights(scene, world, landmarks, npcs);
   const passport = new Passport(world, landmarks, ui);
   const places = new Places(world);
-  games.ctx.market = campusMarket(scene, world, npcs, places);
-  bakeGroundShade(world, landmarks, games.ctx.market);
+  bakeGroundShade(world, landmarks);
   const bigmap = new BigMap(world, places);
   mergeStill(landmarks.group, (t) => landmarks.update(t, 0));
   applyLamplight(scene, terrainHeight(-14, 34));

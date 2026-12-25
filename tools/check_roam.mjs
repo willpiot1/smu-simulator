@@ -92,7 +92,10 @@ try {
   assert(shops.names>=51 && shops.blocks>0 && shops.tris>0);
   const stops = await page.evaluate(() => {
     const { games, places, world } = window.__smu;
-    return games.ctx.market.map(({name,x,z}) => ({
+    for (const name of ['Quad Coffee','Book exchange','Student press','Flower stand']) {
+      if (places.list.some(p => p.name === name)) throw Error('Stale market location: ' + name);
+    }
+    return games.current.stops.map(({name,x,z}) => ({
       name, x, z, searchable: places.search(name)[0]?.name === name,
       blocked: world.solidAt(x, world.groundHeight(x,z) + .5, z)
     }));
@@ -519,7 +522,7 @@ try {
   console.log('Cox underground level, classrooms, front and side aisles and return stairs passed.');
 
   // Reproduce the forward drift after releasing R2 over the low obstacle
-  // north of the coffee stand. Check both slow and fast simulation rates.
+  // by the Main Quad fountain. Check both slow and fast simulation rates.
   await page.evaluate(()=>{
     const {world,player,input,camera}=window.__smu;
     const h=player.heli;

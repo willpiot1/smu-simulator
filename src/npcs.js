@@ -229,7 +229,7 @@ export class NPCs {
   nearest(pos, maxD) {
     let best = null, bd = maxD;
     for (const n of this.list) {
-      if (n.commons || n.vendor || n.mode === 'hidden' || n.mode === 'scripted') continue; // the marching band keeps marching
+      if (n.commons || n.mode === 'hidden' || n.mode === 'scripted') continue; // the marching band keeps marching
       const d = Math.hypot(n.pos.x - pos.x, n.pos.z - pos.z);
       if (d < bd) { bd = d; best = n; }
     }

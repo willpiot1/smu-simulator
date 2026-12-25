@@ -33,6 +33,12 @@ try {
       const wait = new Promise(resolve => { release = resolve; });
       await page.route('**/assets/index-*.js', async r => { await wait; await r.continue(); });
     }
+    await page.addInitScript(() => {
+      window.passportPopup = false;
+      new MutationObserver(() => {
+        if (document.querySelector('#placeCard:not(.hidden)')) window.passportPopup = true;
+      }).observe(document, {subtree: true, attributes: true, attributeFilter: ['class']});
+    });
     const response = await page.goto(url, { waitUntil: 'commit' });
     if (offline) assert(response.fromServiceWorker(), 'Offline document was not served by the phone cache');
     if (!offline) {
@@ -85,6 +91,19 @@ try {
       await page.waitForSelector('#stick.on', { state: 'detached' });
     }
     if (process.env.CHECK_SHOTS) await page.screenshot({ path: process.env.CHECK_SHOTS + (offline ? '/offline.png' : '/play.png') });
+    assert.equal(await page.evaluate(() => window.passportPopup), false, 'Unexpected mobile Passport card');
+    if (!new URL(url).hash) {
+      const stamp = await page.evaluate(() => {
+        const saved = JSON.parse(localStorage.getItem('smusim.passport') || '{}');
+        document.getElementById('tMenu').click();
+        const pass = [...document.querySelectorAll('#sheet .sheetRow')].find(b => b.textContent.includes('Campus Passport'));
+        pass.click();
+        const open = !!document.querySelector('#passport:not(.hidden) .stamp.got');
+        document.getElementById('btnPassClose').click();
+        return { saved: !!saved.quad, open };
+      });
+      assert.deepEqual(stamp, { saved: true, open: true }, 'Quiet stamp and manual Passport access');
+    }
     console.log(offline ? 'Offline relaunch and Resume Free Roam passed.' : 'Cold shortcut, full mobile resolution and touch stick passed.');
     await page.close();
     assert.deepEqual(errors, []);

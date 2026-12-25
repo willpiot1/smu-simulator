@@ -49,7 +49,6 @@ The highlight starts on the obvious choice, so × × × goes from the title to c
 | D-pad left | Iron Man suit on / off (land the helicopter first) |
 | D-pad right | Campus menu: Hilltop Tour, Find Peruna, Coffee Run, restart, give up, quick chat |
 | OPTIONS | Pause and settings |
-| □ near Quad Coffee | Start Coffee Run and follow the gold route on the map |
 | □ / ○ | Accept / turn down when someone challenges you to tag |
 
 Inside Cox Family Commons, use the left stick to walk up or down the stairs. The follow camera adjusts to the slope. Turn left from the entrance and follow the Classrooms sign down to the teaching floor. The main stairs straight ahead lead up to the overlook. Walk outside to change vehicles.
