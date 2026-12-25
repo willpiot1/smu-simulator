@@ -1,5 +1,7 @@
+import { eastFootprint } from './eastHalls.js';
 import * as THREE from 'three';
-import { pick, release } from './lite.js';
+import { groundShade } from './grounding.js';
+import { LITE, pick, release } from './lite.js';
 import roofs from './data/roofs.json';
 import { wallMaterial, surfaceMaterial, scan, NOISE } from './pbr.js';
 import { terrainHeight, terrainUnder, TERRAIN_BOUNDS } from './terrain.js';
@@ -29,7 +31,7 @@ function rnd(seed) {
 function paintFacade(style) {
   const mk = () => { const c = document.createElement('canvas'); c.width = c.height = TEX; return c; };
   const color = mk(), height = mk(), rough = mk(), lit = mk();
-  const g = color.getContext('2d'), h = height.getContext('2d'), r = rough.getContext('2d'), l = lit.getContext('2d');
+  const g = color.getContext('2d'), h = height.getContext('2d', { willReadFrequently: true }), r = rough.getContext('2d'), l = lit.getContext('2d');
   const R = rnd(style.length * 131 + 7);
   const { bay, floor } = STYLE[style];
   const pxm = TEX / (bay * 4), pym = TEX / (floor * 4); // px per metre
@@ -470,15 +472,19 @@ function heightToNormal(canvas, strength = 2.2) {
   const out = document.createElement('canvas'); out.width = W; out.height = H;
   const ctx = out.getContext('2d');
   const img = ctx.createImageData(W, H);
-  const at = (x, y) => src[(((y + H) % H) * W + ((x + W) % W)) * 4] / 255;
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const dx = (at(x + 1, y) - at(x - 1, y)) * strength, dy = (at(x, y + 1) - at(x, y - 1)) * strength;
-    const len = Math.hypot(dx, dy, 1);
-    const i = (y * W + x) * 4;
-    img.data[i] = ((-dx / len) * 0.5 + 0.5) * 255;
-    img.data[i + 1] = ((dy / len) * 0.5 + 0.5) * 255;
-    img.data[i + 2] = ((1 / len) * 0.5 + 0.5) * 255;
-    img.data[i + 3] = 255;
+  const row = W * 4, dst = img.data;
+  for (let y = 0; y < H; y++) {
+    const prev = (y === 0 ? H - 1 : y - 1) * row;
+    const next = (y === H - 1 ? 0 : y + 1) * row;
+    for (let x = 0, i = y * row; x < row; x += 4, i += 4) {
+      const dx = (src[x === row - 4 ? i + 4 - row : i + 4] / 255 - src[x ? i - 4 : i - 4 + row] / 255) * strength;
+      const dy = (src[next + x] / 255 - src[prev + x] / 255) * strength;
+      const len = Math.sqrt(dx * dx + dy * dy + 1);
+      dst[i] = ((-dx / len) * 0.5 + 0.5) * 255;
+      dst[i + 1] = ((dy / len) * 0.5 + 0.5) * 255;
+      dst[i + 2] = ((1 / len) * 0.5 + 0.5) * 255;
+      dst[i + 3] = 255;
+    }
   }
   ctx.putImageData(img, 0, 0);
   return out;
@@ -502,10 +508,12 @@ export function facadeMaterial(style) {
 }
 
 /** Cut-limestone ashlar for building plinths: one tile = 2.4 m x 1.2 m (two 0.6 m courses). */
+let ashlar;
 export function ashlarMaterial() {
+  if (ashlar) return ashlar.clone();
   const S = 512, c = document.createElement('canvas'), hc = document.createElement('canvas');
   c.width = hc.width = S; c.height = hc.height = S / 2;
-  const g = c.getContext('2d'), h = hc.getContext('2d'), R = rnd(1203);
+  const g = c.getContext('2d'), h = hc.getContext('2d', { willReadFrequently: true }), R = rnd(1203);
   g.fillStyle = '#b9b09e'; g.fillRect(0, 0, S, S / 2);
   h.fillStyle = '#404040'; h.fillRect(0, 0, S, S / 2);
   const rowH = S / 4, blk = S / 2;
@@ -522,7 +530,8 @@ export function ashlarMaterial() {
     g.fillRect(R() * S, R() * S / 2, 1.5, 1.5);
   }
   const map = tex(c, true);
-  return new THREE.MeshStandardMaterial({ vertexColors: true, map, normalMap: tex(heightToNormal(hc, 2.0), false), normalScale: new THREE.Vector2(0.5, 0.5), roughness: 0.92, metalness: 0 });
+  ashlar = new THREE.MeshStandardMaterial({ vertexColors: true, map, normalMap: tex(heightToNormal(hc, 2.0), false), normalScale: new THREE.Vector2(0.5, 0.5), roughness: 0.92, metalness: 0 });
+  return ashlar.clone();
 }
 
 /** Scanned slate laid up the slope; flat roofs get weathered membrane with ponding stains and seams. */
@@ -757,6 +766,10 @@ export function buildBuildingMeshes(world, root, { displayName, STONE }) {
     if (!t) tiles.set(k, (t = { walls: { campus: new Buf(true), campusArch: new Buf(true), stone: new Buf(true), bush: new Buf(true), meadows: new Buf(true), gothic: new Buf(true), commons: new Buf(true), house: new Buf(true), other: new Buf(true) }, roof: new Buf(false), slate: new Buf(false), plinth: new Buf(true) }));
     return t;
   };
+  // Real projecting stonework. Keep it instanced by block so raking
+  // sunlight reveals the profile without one draw call per window.
+  const trim = new Map(), drains = new Map(), block = new THREE.BoxGeometry();
+  const limestone = surfaceMaterial('stone', { color: '#e2d7c2', scale: 0.7 });
   const stats = { skeleton: 0, flat: 0, fail: 0 };
   world.bInfo = [];
 
@@ -764,6 +777,8 @@ export function buildBuildingMeshes(world, root, { displayName, STONE }) {
     if (b.k === 'stadium') return;
     let pts = [];
     for (let i = 0; i < b.p.length; i += 2) pts.push([b.p[i], b.p[i + 1]]);
+    const east = eastFootprint(b.n), harold = b.n === 'Harold Clark Simmons Hall';
+    if (east) pts = east;
     if (polyArea(pts) > 0) pts = pts.reverse(); // clockwise in x/z => outward-facing walls
     const area = Math.abs(polyArea(pts));
     let cx = 0, cz = 0; for (const [x, z] of pts) { cx += x; cz += z; } cx /= pts.length; cz /= pts.length;
@@ -783,13 +798,14 @@ export function buildBuildingMeshes(world, root, { displayName, STONE }) {
     else if (style === 'house') tint = C(pick(houseWalls));
     else tint = C(pick(otherWalls));
 
+    if (b === world.dedman?.building || world.cox?.halls.includes(b)) return; // preserve seeded colour sequence for later halls
     const georgian = style === 'campus' || style === 'stone' || style === 'bush' || style === 'meadows' || style === 'gothic' || style === 'commons';
     const raise = georgian ? 0.85 : style === 'house' ? 0.5 : 0.12; // Georgian halls sit up on a raised basement
-    const F = ground.max + raise; // first-floor level
+    const F = ground.max + raise + (b.n === 'Caruth Hall' ? .71 : 0); // taller entrance stair at Lyle
     // eave line (absolute): measured by lidar where available, otherwise estimated from floors/type
-    const flatRoof = isFlatRoof(b, pts);
+    const flatRoof = east ? b.n !== 'Annette Caldwell Simmons Hall' : isFlatRoof(b, pts);
     const lidar = b.lt != null;
-    const h = Math.max(F + 2.6, lidar ? (flatRoof ? b.lt : b.le) : ground.max + b.h);
+    const h = harold ? F+15 : b.n === 'Caruth Hall' ? F+14.5 : Math.max(F + 2.6, lidar ? (flatRoof ? b.lt : b.le) : ground.max + b.h);
     const bottom = ground.min - 0.5;
     const base = F; // limestone plinth below the first floor
     const corniceH = georgian ? 0.9 : 0;
@@ -797,7 +813,10 @@ export function buildBuildingMeshes(world, root, { displayName, STONE }) {
     const plinthC = georgian ? C('#dcd3c0') : tint.clone().multiplyScalar(0.86);
     // a share of the larger halls (and Hughes-Trigg) carry round-arched ground-floor windows
     let nh = 0; for (const ch of b.n || '') nh = (nh * 31 + ch.charCodeAt(0)) >>> 0;
-    const arcade = style === 'campus' && (b.n === 'Hughes-Trigg Student Center' || b.n === 'Dallas Hall' || (b.n && area > 900 && nh % 10 < 4 && !/Parking|Garage|Coliseum|Service|Dallas Hall/.test(b.n)));
+    const arcade = harold || !east && style === 'campus' && (b.n === 'Hughes-Trigg Student Center' || b.n === 'Dallas Hall' || (b.n && area > 900 && nh % 10 < 4 && !/Parking|Garage|Coliseum|Service|Dallas Hall/.test(b.n)));
+    // Store the joinery pattern in the fractional part of the floor count.
+    // All the walls of a single building share a vocabulary, including the returns.
+    const pattern = harold ? 6 : east ? 5 : style !== 'campus' || b.n === 'Dallas Hall' ? 0 : 1 + ((nh || bi) % 4);
     const W = T.walls[arcade ? 'campusArch' : style];
     let u = 0;
     for (let i = 0; i < pts.length; i++) {
@@ -811,8 +830,71 @@ export function buildBuildingMeshes(world, root, { displayName, STONE }) {
       } else { // whole bays fitted to this wall, clear of the corner stones; whole storeys fitted to its height
         const H = wallTop - F, clear = L < 3 ? 0 : 1;
         const yt = georgian ? h - 0.3 : wallTop; // the frieze and dentils are part of the panel
+        const bays = L < 1.7 ? 0 : Math.max(clear, Math.round((L - (georgian ? 0.8 : 0)) / bay));
+        const floors = east ? 3 : Math.max(1, Math.round(H / floor));
+        if (!LITE && style === 'campus' && L > 2.5 && H / floors > 2.8 && bays && L / bays > 2.15) {
+          const key = Math.floor(cx / 140) + ':' + Math.floor(cz / 140);
+          if (!trim.has(key)) trim.set(key, []);
+          const parts = trim.get(key), dx = (bx-ax)/L, dz = (bz-az)/L;
+          const piece = (u, y, w, height, depth, batch = parts, standOff = depth * .44) => {
+            const m = new THREE.Matrix4().makeRotationY(Math.atan2(-dz, dx));
+            m.scale(new THREE.Vector3(w, height, depth));
+            m.setPosition(ax + u * dx - dz * standOff, y, az + u * dz + dx * standOff);
+            batch.push(m);
+          };
+          const fh = H / floors;
+          for (let floorIndex = 0; floorIndex < floors; floorIndex++) {
+            const arch = arcade && !floorIndex;
+            const sill = arch ? .42 : fh > 6.5 ? 1.6 : .85;
+            const span = arch ? 1.66 : fh > 6.5 ? 2.12 : 1.38;
+            const rise = Math.min(fh - sill - .55, fh > 6.5 ? Math.min(6.4,fh-3.2) : floors > 2 && floorIndex === floors-1 ? 1.55 : 2.15);
+            const y = F + floorIndex * fh + sill;
+            for (let j = 0; j < bays; j++) {
+              const u = (j + .5) * L / bays;
+              piece(u, y-.079, span, .145, .135);
+              if (arch) {
+                piece(u, y + Math.min(2.95, fh - sill - .55) + .115, .2, .285, .105);
+              } else if (pattern === 1) {
+                piece(u, y + rise + .12, span + .05, .24, .085);
+                piece(u, y + rise + .265, span + .21, .065, .165);
+              } else if (pattern !== 3) {
+                piece(u, y + rise + .165, .19, .39, .082);
+                if (pattern === 4 && !floorIndex) {
+                  piece(u, y + rise + .39, span + .25, .073, .19);
+                  for (const side of [-1, 1]) piece(u + side * (span/2 - .07), y + rise + .21, .12, .3, .14);
+                }
+              }
+              if (pattern === 2 && floorIndex > 0) {
+                piece(u, y-.44, span-.18, .52, .046);
+                piece(u, y-.44, span-.41, .32, .068);
+              }
+            }
+          }
+          if (pattern === 4 && bays > 4 && L/bays >= 2.85) {
+            for (let j = 1; j < bays; ++j) {
+              if ((Math.min(j,bays-j)-1) % 3) continue;
+              piece(j*L/bays, F+H/2, .38, H, .14);
+              piece(j*L/bays, F+.18, .52, .36, .215);
+              piece(j*L/bays, wallTop-.12, .56, .24, .22);
+            }
+          }
+          // Copper leaders outside the end bays, with straps and collector heads.
+          if (L > 8 && L/bays > 2.8 && H > 4) {
+            if (!drains.has(key)) drains.set(key, []);
+            const metal = drains.get(key);
+            for (const u of [.28,L-.28]) {
+              piece(u, F+H*.5-.18, .098, H+.35, .10, metal, .21);
+              piece(u, wallTop-.14, .29, .28, .25, metal, .19);
+              piece(u, wallTop-.285, .19, .095, .165, metal, .2);
+              piece(u, F-.36, .155, .18, .24, metal, .27);
+              for (let j=0; j<floors; ++j) piece(u, F+fh*(j+.16), .165, .06, .29, metal, .14);
+            }
+          }
+          piece(L/2, wallTop + .086, L, .095, .145);
+          if (floors > 1 && L > 5) piece(L/2, F+fh-.1, L, .105, .10);
+        }
         W.wallQuad([ax, base, az], [bx, base, bz], [bx, yt, bz], [ax, yt, az], tint, L, 0, yt - F,
-          [L, H, L < 1.7 ? 0 : Math.max(clear, Math.round((L - (georgian ? 0.8 : 0)) / bay)) + plain, Math.max(1, Math.round(H / floor))]);
+          [L, H, (east ? Math.round(L / (harold ? 4.24 : 3.64)) + .25 : bays + plain), floors + pattern/16]);
       }
       const pa = u / 2.4, pb = (u + L) / 2.4;
       T.plinth.quad([ax, bottom, az], [bx, bottom, bz], [bx, base, bz], [ax, base, az], plinthC, [pa, bottom / 1.2, pb, bottom / 1.2, pb, base / 1.2, pa, base / 1.2]);
@@ -881,7 +963,7 @@ export function buildBuildingMeshes(world, root, { displayName, STONE }) {
     if (!done) {
       cap(T.slate, pts, h, roofC);
       stats.flat++;
-      if (area > 250 && style !== 'house') {
+      if (area > 250 && !east && style !== 'house') {
         const coping = style === 'gothic' ? C('#e2d6ba') : georgian ? WHITE : tint.clone().multiplyScalar(0.9);
         for (let i = 0; i < pts.length; i++) {
           const [ax, az] = pts[i], [bx, bz] = pts[(i + 1) % pts.length];
@@ -889,16 +971,29 @@ export function buildBuildingMeshes(world, root, { displayName, STONE }) {
         }
       }
     }
+    if (east) ridgeH = h + (harold ? 5.84 : 5.1);
     const col = world.addPolyCollider(pts, ridgeH + 0.4, name);
-    col.binfo = { pts, F, top: h, ridge: ridgeH, cx, cz, gmin: ground.min, style, area, name, main: !!b.n };
+    col.binfo = { pts, F, top: h, ridge: ridgeH, cx, cz, gmin: ground.min, style, area, name, bespoke: !!east, main: !!b.n };
     world.bInfo.push(col.binfo);
     if (name) world.named.push({ name, pts, minx: col.minx, maxx: col.maxx, minz: col.minz, maxz: col.maxz, h, floor: F, cx, cz });
   });
+  const patina = new THREE.MeshStandardMaterial({color: 0x59746a, metalness: .48, roughness: .54});
+  for (const [batches, material] of [[trim, limestone], [drains, patina]]) for (const matrices of batches.values()) {
+    const mesh = new THREE.InstancedMesh(block, material, matrices.length);
+    matrices.forEach((m,i) => mesh.setMatrixAt(i,m));
+    mesh.userData.fixedBatch = true;
+    mesh.castShadow = mesh.receiveShadow = true;
+    root.add(mesh);
+  }
+  const addTile = mesh => {
+    mesh.userData.buildingTile = true;
+    root.add(mesh);
+  };
   for (const t of tiles.values()) {
-    for (const [style, buf] of Object.entries(t.walls)) if (buf.pos.length) root.add(buf.mesh(mats[style]));
-    if (t.roof.pos.length) root.add(t.roof.mesh(roofMat));
-    if (t.slate.pos.length) root.add(t.slate.mesh(slateMat));
-    if (t.plinth.pos.length) root.add(t.plinth.mesh(plinthMat));
+    for (const [style, buf] of Object.entries(t.walls)) if (buf.pos.length) addTile(buf.mesh(mats[style]));
+    if (t.roof.pos.length) addTile(t.roof.mesh(roofMat));
+    if (t.slate.pos.length) addTile(t.slate.mesh(slateMat));
+    if (t.plinth.pos.length) addTile(t.plinth.mesh(plinthMat));
   }
   return stats;
 }
@@ -925,6 +1020,7 @@ export function buildAerialGround(root, manifest, onTile, lawn) {
   const loader = new THREE.TextureLoader();
   const patch = (m) => {
     m.onBeforeCompile = (sh) => {
+      groundShade(sh, 'vWXZ');
       sh.uniforms.uNoise = { value: noise };
       sh.uniforms.uGrass = { value: scan('turfD') }; sh.uniforms.uGrassN = { value: scan('turfN') }; sh.uniforms.uConc = { value: scan('concreteD') }; sh.uniforms.uAsph = { value: scan('asphaltD') };
       sh.uniforms.uLawn = { value: lawn?.tex ? release(lawn.tex) : null };
@@ -938,6 +1034,8 @@ export function buildAerialGround(root, manifest, onTile, lawn) {
           c = pow(c, vec3(0.82));
           float l = dot(c, vec3(0.3, 0.59, 0.11));
           vec3 cS = pow(texture2D(map, vMapUv, 3.2).rgb * diffuse, vec3(0.82)); float lS = dot(cS, vec3(0.3, 0.59, 0.11)), lW = dot(pow(texture2D(map, vMapUv, 5.6).rgb * diffuse, vec3(0.82)), vec3(0.3, 0.59, 0.11)); // softened photo: smooth outlines for unmapped paving
+          // Opening under Fincher's north wing for the descending stairs.
+          if(abs(vWXZ.x-94.55)<1.88 && vWXZ.y>316.65 && vWXZ.y<330.4) discard;
           float green = smoothstep(0.018, 0.034, c.g - max(c.r, c.b) * 0.96 + (vnoise(vWXZ * 7.0) - 0.5) * 0.02);
           // mapped lawns are mown turf whatever the photo shows (dry patches, baked shadows, blur): only bright
           // unmapped paving inside them survives
@@ -954,9 +1052,14 @@ export function buildAerialGround(root, manifest, onTile, lawn) {
           float broad = fbm2(vWXZ * 0.047), mid = texture2D(uNoise, vWXZ * 0.31).r, fine = texture2D(uNoise, vWXZ * 1.7).r;
           float gd = length(vWXZ - cameraPosition.xz);
           float dry = smoothstep(0.52, 0.80, fbm2(vWXZ * 0.16 + 11.0));
-          vec3 turf = gt * vec3(0.93, 0.97, 0.80) * mix(vec3(0.80, 0.90, 0.82), vec3(1.16, 1.10, 1.04), broad) * mix(vec3(1.0), vec3(1.30, 1.06, 0.95), dry * 0.55);
-          turf *= 0.965 + 0.07 * smoothstep(-0.25, 0.25, sin(vWXZ.x * 1.75 + vWXZ.y * 0.02)) * (1.0 - smoothstep(60.0, 220.0, gd)); // mower passes
+          vec3 turf = gt * vec3(0.72, 1.13, 1.1) * mix(vec3(0.80, 0.90, 0.82), vec3(1.16, 1.10, 1.04), broad) * mix(vec3(1.0), vec3(1.30, 1.06, 0.95), dry * 0.55);
+          turf *= 0.94 + 0.12 * smoothstep(-0.25, 0.25, sin(vWXZ.x * 1.75 + vWXZ.y * 0.02)) * (1.0 - smoothstep(60.0, 220.0, gd)); // mower passes
+          turf *= .80 + .38 * broad + .12 * (mid - .5);
           turf *= mix(0.86 + 0.30 * l, 1.0, lawnM);
+          // Fallen leaf litter in deep shade, feathering into live turf.
+          float occlusion = texture2D(uShade, (vWXZ-uBounds.xy)*uBounds.zw).r;
+          float litter = 1. - smoothstep(.31,.54,occlusion + (fine-.5)*.145);
+          turf = mix(turf,vec3(.145,.077,.037)*(.45+gl*.53+.52*mid),litter);
           // unmapped campus paving: the photo's tone over a real surface
           vec3 cc = texture2D(uConc, vWXZ / 3.0).rgb; float cl = dot(cc, vec3(0.33)) / 0.30;
           vec3 pave = vec3(0.50, 0.44, 0.355) * mix(1.0, cl, 0.8) * clamp(0.45 + l * 1.15, 0.5, 1.15) * (0.88 + 0.24 * fbm2(vWXZ * 0.6));
@@ -1022,6 +1125,7 @@ export function buildAerialGround(root, manifest, onTile, lawn) {
     for (let i = 0; i < gp.count; i++) gp.setY(i, terrainHeight(gp.getX(i) + cxT, gp.getZ(i) + czT));
     g.computeVertexNormals();
     const m = new THREE.Mesh(g, mat);
+    m.userData.gridCells = seg;
     m.position.set(t.x + t.s / 2, 0, t.z + t.s / 2);
     m.receiveShadow = true;
     root.add(m);
@@ -1041,6 +1145,26 @@ export function buildAerialGround(root, manifest, onTile, lawn) {
   }
   fg.computeVertexNormals();
   const far = new THREE.Mesh(fg, new THREE.MeshStandardMaterial({ color: '#737670', roughness: 1 }));
+  far.userData.gridCells = 150;
+  // Terminate the coarse plane behind the mapped ground, where the
+  // atmospheric treeline can take over. Texture the last visible strip
+  // so the fog does not paint a solid straight line under the skyline.
+  far.material.onBeforeCompile = sh => {
+    sh.vertexShader = 'varying vec2 beltXZ;\n' + sh.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n beltXZ = position.xz;');
+    sh.fragmentShader = 'varying vec2 beltXZ;\n' + sh.fragmentShader.replace('#include <common>',
+      '#include <common>\n' + NOISE).replace('#include <fog_fragment>', `
+      #include <fog_fragment>
+      if(abs(beltXZ.x-94.55)<1.88 && beltXZ.y>316.65 && beltXZ.y<330.4) discard;
+      #ifdef USE_FOG
+        float mist = smoothstep(880., 1580., vFogDepth);
+        if (mist > .001) {
+          float edge = fbm2(beltXZ*.018);
+          if (vFogDepth > 1570. + 430.*edge) discard;
+          gl_FragColor.rgb *= mix(vec3(1.), vec3(.66,.77,.78) + .28*edge, mist);
+        }
+      #endif`);
+  };
   far.receiveShadow = true;
   root.add(far);
 }
@@ -1075,7 +1199,7 @@ function closestEdge(info, x, z) {
  * A flight of steps leaving a wall/podium edge at P (unit vectors t along the edge, n outward),
  * from level F down to the terrain, with an optional landing. Adds geometry to buf and a walkable patch.
  */
-export function stairFlight(world, buf, P, t, n, half, F, landing, style) {
+export function stairFlight(world, buf, P, t, n, half, F, landing, style, finish) {
   const georgian = style === 'georgian';
   const tread = 0.32;
   const gAt = (x, z) => world.groundHeight(x, z); // terrain plus porticoes / other steps
@@ -1092,11 +1216,25 @@ export function stairFlight(world, buf, P, t, n, half, F, landing, style) {
   const fx = P[0] + n[0] * (dEnd + 0.2), fz = P[1] + n[1] * (dEnd + 0.2);
   if (world.solidAt(fx, G + 0.5, fz)) return false; // would run into another building
   const stone = C(georgian ? '#d8d1c1' : style === 'house' ? '#bbb4a8' : '#c8c4bb');
-  const riserC = stone.clone().multiplyScalar(0.86);
+  const riserC = stone.clone().multiplyScalar(0.68);
   const yb = Math.min(G, terrainHeight(fx, fz)) - 0.4;
   if (landing > 0) orientedBox(buf, P, t, n, -half, half, 0, landing, yb, F, stone, riserC);
   for (let i = 1; i < k; i++) orientedBox(buf, P, t, n, -half, half, landing + (i - 1) * tread, landing + i * tread, yb, F - i * r, stone, riserC);
   if (k === 1 && landing === 0) orientedBox(buf, P, t, n, -half, half, 0, tread, yb, F - r * 0.5, stone, riserC);
+  if (georgian && k > 2) {
+    // Slab nosings project past a recessed, shaded joint. Only the faces
+    // are needed for these details, even on the wide Dallas Hall steps.
+    const seam = stone.clone().multiplyScalar(.27);
+    for (let i=1; i<k; ++i) {
+      const end = landing+i*tread, y = F-i*r;
+      const pt = (u,d,v) => [P[0]+t[0]*u+n[0]*d, v, P[1]+t[1]*u+n[1]*d];
+      const strip = (a,b,d,lo,hi,c) => buf.quad(pt(a,d,lo),pt(b,d,lo),pt(b,d,hi),pt(a,d,hi),c);
+      strip(-half,half,end+.006,y-.078,y-.038,seam);
+      strip(-half,half,end+.025,y-.039,y+.002,stone);
+      buf.quad(pt(-half,end,y),pt(half,end,y),pt(half,end+.025,y+.002),pt(-half,end+.025,y+.002),stone);
+      for (let u=-half+1.3; u<half-.1; u+=1.3) strip(u,u+.015,end+.009,y-r,y-.039,seam);
+    }
+  }
   if (georgian && k > 2) { // low stone cheek walls
     for (const side of [-1, 1]) {
       const u0 = side < 0 ? -half - 0.4 : half, u1 = side < 0 ? -half : half + 0.4;
@@ -1114,6 +1252,7 @@ export function stairFlight(world, buf, P, t, n, half, F, landing, style) {
     if (d <= landing) return F;
     return F - Math.ceil((d - landing) / tread) * r;
   });
+  finish?.(half, dEnd, rise, k);
   return true;
 }
 
@@ -1131,7 +1270,7 @@ export function buildEntrances(world, root) {
   for (const c of cands) {
     let best = null;
     for (const col of world.nearArea(c.x, c.z, 3)) {
-      if (!col.binfo) continue;
+      if (!col.binfo || col.binfo.bespoke || ['rec','cox'].includes(col.binfo.style)) continue;
       const e = closestEdge(col.binfo, c.x, c.z);
       if (e && e.d < (c.osm ? 3 : 2.2) && (!best || e.d < best.e.d)) best = { info: col.binfo, e };
     }
@@ -1145,7 +1284,7 @@ export function buildEntrances(world, root) {
   }
   // every sizeable campus hall gets at least a main door on the side facing its nearest path
   for (const info of world.bInfo) {
-    if (per.has(info) || info.area < 400 || !['campus', 'stone', 'bush', 'meadows', 'gothic', 'commons'].includes(info.style)) continue;
+    if (info.bespoke || per.has(info) || info.area < 400 || !['campus', 'stone', 'bush', 'meadows', 'gothic', 'commons'].includes(info.style)) continue;
     let cx = 0, cz = 0; for (const [x, z] of info.pts) { cx += x; cz += z; } cx /= info.pts.length; cz /= info.pts.length;
     if (!world.graphIds?.length) break;
     const [nx0, nz0] = world.graph.nodes[world.nearestNode(cx, cz)];
@@ -1171,7 +1310,26 @@ export function buildEntrances(world, root) {
       const dpt = (u, y, d = 0.05) => [P[0] + t[0] * u + n[0] * d, y, P[1] + t[1] * u + n[1] * d];
       doors.quad(dpt(-dw / 2 - 0.22, F), dpt(dw / 2 + 0.22, F), dpt(dw / 2 + 0.22, F + dh + 0.3), dpt(-dw / 2 - 0.22, F + dh + 0.3), C('#f3efe6'));
       doors.quad(dpt(-dw / 2, F, 0.08), dpt(dw / 2, F, 0.08), dpt(dw / 2, F + dh, 0.08), dpt(-dw / 2, F + dh, 0.08), C(georgian ? '#2f3d33' : '#4a3a2e'));
-      if (georgian) { // fanlight + hood
+      if (georgian) { // recessed twin leaves, brass rails, divided lights and a moulded hood
+        const part = (x, y, w, h, depth, color) =>
+          orientedBox(doors, P, t, n, x-w/2, x+w/2, .08, depth, F+y, F+y+h, C(color));
+        const frame = '#dcd3c0';
+        for (const sign of [-1, 1]) {
+          const x = sign * dw / 4;
+          part(x, .08, dw*.47, 2.24, .095, '#162526');
+          for (const y of [.18,.60]) {
+            part(x, y, dw*.38, .36, .11, '#475148');
+            part(x, y+.035, dw*.34, .29, .125, '#243633');
+          }
+          part(x, 1.06, dw*.37, 1.15, .112, '#263f4a');
+          part(x, 1.06, .032, 1.15, .135, '#28332e');
+          for (const y of [1.43,1.82]) part(x,y,dw*.37,.036,.135,'#28332e');
+          part(sign*.085,.84,.046,.41,.18,'#cca562');
+          part(sign*(dw/2+.12),0,.18,dh+.3,.19,frame);
+          part(sign*(dw/2+.12),dh+.13,.29,.15,.245,frame);
+        }
+        part(0,dh-.59,dw,.07,.16,frame);
+        for (let k=-2;k<=2;k++) part(k * dw/6,dh-.55,.025,.51,.14,frame);
         doors.quad(dpt(-dw / 2, F + dh - 0.55, 0.1), dpt(dw / 2, F + dh - 0.55, 0.1), dpt(dw / 2, F + dh - 0.05, 0.1), dpt(-dw / 2, F + dh - 0.05, 0.1), C('#9fb3c4'));
         orientedBox(doors, P, t, n, -dw / 2 - 0.45, dw / 2 + 0.45, 0, 0.45, F + dh + 0.3, F + dh + 0.55, C('#f3efe6'));
       }

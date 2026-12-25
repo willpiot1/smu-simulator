@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { gunzipSync } from 'three/examples/jsm/libs/fflate.module.js';
+import { loadPack } from './packedAsset.js';
 import packUrl from './assets/people/horses.bin?url';
 import { NOISE } from './pbr.js';
 
@@ -11,7 +11,7 @@ let breeds = null;
 
 export async function loadHorses() {
   if (breeds) return;
-  const raw = gunzipSync(new Uint8Array(await (await fetch(packUrl)).arrayBuffer())), buf = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength);
+  const buf = await loadPack(packUrl);
   const hl = new DataView(buf).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl))), base = (4 + hl + 3) & ~3;
   breeds = {};
   for (const h of head) {

@@ -1,3 +1,4 @@
+import {rooms, center, floorY} from './classrooms.js';
 import { displayName, subtitleFor } from './world.js';
 
 /** Searchable list of every named place: campus landmarks, buildings, areas and streets. */
@@ -44,6 +45,11 @@ export class Places {
       }
       byName.set(name, { name, sub: subtitleFor(name) || 'Street', x, z, size: len, campus: world.inCampus(x, z), kind: 'road', road: true });
     }
+    if(world.lower) {
+      const add=(name,x,z,yaw,sub)=>byName.set(name,{name,x,z,size:14,sub,kind:'landmark',campus:true,entry:{lower:true,arrival:[x,z,yaw,floorY]}});
+      add('Cox Lower Level',94.55,313.86,-Math.PI/2,'Underground · Classrooms B01 to B03');
+      for(const r of rooms) add(r.id+' · '+r.name,center(r),309.93,Math.PI,'Cox · Lower level classroom · '+r.topic);
+    }
     this.list = [...byName.values()];
   }
 
@@ -59,6 +65,7 @@ export class Places {
       const name = p._nn ??= norm(p.name);
       if (!words.every((w) => hay.includes(w))) continue;
       let s = 0;
+      if (nq==='cox' && p.name==='David B. Miller Business Quadrangle') s+=90;
       if (name === nq) s += 100;
       else if (name.startsWith(nq)) s += 60;
       else if (name.split(' ').some((w) => w.startsWith(words[0]))) s += 30;

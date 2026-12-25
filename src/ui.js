@@ -1,3 +1,5 @@
+import { drawLowerMap } from './indoorMap.js';
+import { drawDirections } from './directions.js';
 import * as THREE from 'three';
 import { toPts } from './world.js';
 import { LOOKS } from './characters.js';
@@ -79,8 +81,11 @@ export class UI {
     if (show.name === t.cand) t.cand = '\u0000'; // don't re-check until we move on
     this.areaTitle(show.name, show.sub);
   }
-  areaTitle(name, sub = '') {
+  areaTitle(name, sub = '', travelTime) {
+    // A map arrival counts as a visit so the proximity title won't play again.
+    if (travelTime !== undefined) this._titleT?.seen.set(name, travelTime);
     const el = $('areaTitle');
+    el.classList.toggle('long', name.length > 24);
     el.querySelector('.atName').textContent = name;
     el.querySelector('.atSub').textContent = sub;
     el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
@@ -132,7 +137,7 @@ export class UI {
       el.innerHTML = `<kbd>E</kbd> RIDE ${nearSc.brand.name.toUpperCase()} SCOOTER · <kbd>F</kbd>/<kbd>R-CLICK</kbd> WEB-SWING · <kbd>G</kbd> ZIP`;
       return;
     }
-    el.innerHTML = '<kbd>M</kbd> MAP · <kbd>F</kbd>/<kbd>R-CLICK</kbd> WEB-SWING · <kbd>G</kbd> ZIP · <kbd>X</kbd> SUIT · <kbd>I</kbd> IRON MAN';
+    el.innerHTML = '<kbd>WASD</kbd> Move　 <kbd>Shift</kbd> Sprint　 <kbd>M</kbd> Map　 <kbd>Esc</kbd> Settings';
   }
   updateAbilities(player, camera) {
     this.abilityText(player, camera);
@@ -148,7 +153,7 @@ export class UI {
       return;
     }
     const r = player.web.reticleScreen(camera);
-    if (r && r.x > 16 && r.x < innerWidth - 16 && r.y > 16 && r.y < innerHeight - 16 && (r.attached || r.real)) {
+    if (r && r.x > 16 && r.x < innerWidth - 16 && r.y > 16 && r.y < innerHeight - 16 && (r.attached || (r.real && player.look?.suit === 'spidey'))) {
       ret.classList.remove('hidden');
       ret.style.left = r.x + 'px';
       ret.style.top = r.y + 'px';
@@ -298,16 +303,16 @@ export class UI {
     const c = document.createElement('canvas');
     c.width = W; c.height = H;
     const g = c.getContext('2d');
-    g.fillStyle = '#a3b67b'; g.fillRect(0, 0, W, H);
+    g.fillStyle = '#344951'; g.fillRect(0, 0, W, H);
     const poly = (pts) => { g.beginPath(); pts.forEach(([x, z], i) => (i ? g.lineTo : g.moveTo).call(g, (x - ox) * S, (z - oz) * S)); g.closePath(); };
-    if (world.campus) { g.fillStyle = '#8fbd63'; poly(world.campus); g.fill(); }
-    const fills = { grass: '#86b75a', pitch: '#6fae4a', parking: '#a7a7a3', plaza: '#e6dcc8', water: '#59a7d8', stadium: '#9d8f7a' };
+    if (world.campus) { g.fillStyle = '#304940'; poly(world.campus); g.fill(); }
+    const fills = { grass: '#385849', pitch: '#466955', parking: '#3c474d', plaza: '#69716f', water: '#38849c', stadium: '#655e59' };
     for (const a of world.data.areas) { if (!fills[a.t]) continue; g.fillStyle = fills[a.t]; poly(toPts(a.p)); g.fill(); }
     g.lineCap = g.lineJoin = 'round';
     for (const pass of ['road', 'foot']) {
       for (const r of world.data.roads) {
         if (r.t !== pass) continue;
-        g.strokeStyle = pass === 'road' ? '#f7f3ea' : '#e9e1cf';
+        g.strokeStyle = pass === 'road' ? '#f7f3ea' : '#abb6ac';
         g.lineWidth = Math.max(pass === 'road' ? 3 : 1.4, r.w * S * (pass === 'road' ? 0.8 : 0.6));
         g.beginPath();
         const p = toPts(r.p);
@@ -318,29 +323,32 @@ export class UI {
     for (const bd of world.data.buildings) {
       const pts = toPts(bd.p);
       const campus = bd.k === 'campus' || (bd.n && world.inCampus(pts[0][0], pts[0][1]) && bd.k !== 'house');
-      g.fillStyle = bd.k === 'stadium' ? 'rgba(0,0,0,0)' : campus ? '#c0674c' : '#d4cbbb';
+      g.fillStyle = bd.k === 'stadium' ? 'rgba(0,0,0,0)' : campus ? '#9f9482' : '#6d7776';
       poly(pts); g.fill();
-      g.strokeStyle = campus ? '#8f4433' : '#b3ab9c'; g.lineWidth = 0.6; g.stroke();
+      g.strokeStyle = campus ? '#e7cfb6' : '#768787'; g.lineWidth = 0.6; g.stroke();
     }
     this.map = { canvas: c, ox, oz, S };
     this.mctx = $('minimap').getContext('2d');
   }
-  drawMinimap(player, npcs, markers, t) {
+  drawMinimap(player, npcs, markers, t, path, goal) {
     const m = this.map, g = this.mctx;
     if (!m) return;
-    const W = 340, Z = 1.15; // canvas px per meter on screen
+    const below = player.world.lower?.contains(player.pos.x,player.pos.y,player.pos.z);
+    const W = 340, Z = below ? 9.6 : 1.15; // canvas px per meter on screen
     g.save();
     g.clearRect(0, 0, W, W);
     g.beginPath(); g.arc(W / 2, W / 2, W / 2, 0, Math.PI * 2); g.clip();
-    g.fillStyle = '#a3b67b'; g.fillRect(0, 0, W, W);
+    g.fillStyle = '#344951'; g.fillRect(0, 0, W, W);
     g.translate(W / 2, W / 2);
     g.rotate(player.camYaw - Math.PI);
     g.scale(Z, Z);
     g.translate(-player.pos.x, -player.pos.z);
     g.imageSmoothingEnabled = true;
-    g.drawImage(m.canvas, m.ox, m.oz, m.canvas.width / m.S, m.canvas.height / m.S);
+    if (below) drawLowerMap(g, player.camYaw);
+    else g.drawImage(m.canvas, m.ox, m.oz, m.canvas.width / m.S, m.canvas.height / m.S);
+    drawDirections(g, path, player.pos, goal, (x,z) => [x,z], 1.9/Z);
     // Parked E-Scooters
-    if (player.scooters) {
+    if (!below && player.scooters) {
       g.fillStyle = '#32e86c'; g.strokeStyle = '#0d2916'; g.lineWidth = 0.8 / Z;
       for (const sc of player.scooters.list) {
         if (sc.ridden) continue;
@@ -349,7 +357,7 @@ export class UI {
       }
     }
     // Cars
-    if (this.traffic) {
+    if (!below && this.traffic) {
       g.fillStyle = 'rgba(250,250,252,0.9)'; g.strokeStyle = 'rgba(30,30,40,0.7)'; g.lineWidth = 0.6 / Z;
       for (const c of this.traffic.cars) {
         if (Math.abs(c.x - player.pos.x) > 170 || Math.abs(c.z - player.pos.z) > 170) continue;
@@ -357,8 +365,9 @@ export class UI {
       }
     }
     // NPC dots
-    g.fillStyle = 'rgba(40,40,60,0.55)';
+    g.fillStyle = 'rgba(255,245,209,0.8)';
     for (const n of npcs.list) {
+      if (below || n.lowerRoom || n.mode === 'hidden') continue;
       if (Math.abs(n.pos.x - player.pos.x) > 170 || Math.abs(n.pos.z - player.pos.z) > 170) continue;
       g.beginPath(); g.arc(n.pos.x, n.pos.z, 1.6, 0, Math.PI * 2); g.fill();
     }
@@ -373,12 +382,13 @@ export class UI {
       // clamp to edge so off-map targets still show direction
       const dx = mk.x - player.pos.x, dz = mk.z - player.pos.z, d = Math.hypot(dx, dz), lim = (W / 2 - 10) / Z;
       const x = d > lim ? player.pos.x + (dx / d) * lim : mk.x, z = d > lim ? player.pos.z + (dz / d) * lim : mk.z;
-      g.beginPath(); g.arc(x, z, mk.r, 0, Math.PI * 2); g.fill(); g.stroke();
+      g.beginPath(); g.arc(x, z, below ? .85 : mk.r, 0, Math.PI * 2); g.fill(); g.stroke();
     }
     // player arrow
     g.translate(player.pos.x, player.pos.z);
     g.rotate(-player.yaw);
-    g.fillStyle = '#c8102e'; g.strokeStyle = '#fff'; g.lineWidth = 1.5 / Z;
+    if (below) g.scale(1.85/Z,1.85/Z);
+    g.fillStyle = '#c8102e'; g.strokeStyle = '#fff'; g.lineWidth = 1.5 / 1.15;
     g.beginPath(); g.moveTo(0, 7); g.lineTo(4.5, -4.5); g.lineTo(0, -2); g.lineTo(-4.5, -4.5); g.closePath(); g.fill(); g.stroke();
     g.restore();
     // north marker

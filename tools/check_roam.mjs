@@ -1,0 +1,469 @@
+// Smoke test the actual game loop, menus, and Coffee Run. Uses the same local
+// Chromium and Playwright installation as check_controller.mjs.
+import assert from 'node:assert/strict';
+import { guide, reached } from '../src/indoorMap.js';
+import { createRequire } from 'node:module';
+import { existsSync } from 'node:fs';
+import { createServer } from 'vite';
+
+const lecture = {x:74.5,z:309.93,lower:true};
+const hall = {x:94.55,y:-15.216,z:313.7};
+assert(!reached({...lecture,y:-8},lecture),'Arrival through ceiling');
+assert(!reached({...hall,x:74.5},lecture),'Arrival through classroom wall');
+assert(reached({...lecture,y:-15.216},lecture),'Arrival at B02');
+assert(!reached(hall,{...hall,lower:false}),'Surface arrival while downstairs');
+assert.deepEqual(guide(null,hall,lecture).path,[[94.55,313.7],[74.5,313.7],[74.5,309.93]]);
+assert.equal(guide(null,hall,{x:0,z:0}).z,330.5);
+const require = createRequire(import.meta.url);
+const { chromium } = require(process.env.PLAYWRIGHT_CORE || 'playwright-core');
+const executablePath = [process.env.CHROME, '/usr/bin/chromium', '/usr/bin/google-chrome',
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find(p => p && existsSync(p));
+const server = await createServer({ root: new URL('..', import.meta.url).pathname,
+  server: { host: '127.0.0.1', port: 5186, hmr: false, watch: null } });
+let browser;
+try {
+  await server.listen();
+  browser = await chromium.launch({ executablePath, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  const page = await browser.newPage({ viewport: { width: 1024, height: 640 } });
+  page.setDefaultTimeout(180000);
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  await page.route(/googleapis|gstatic/, r => r.fulfill({ contentType: 'text/css', body: '' }));
+  await page.route(/open-meteo/, r => r.fulfill({ json: { current: { temperature_2m: 74, weather_code: 0 } } }));
+  await page.addInitScript(() => {
+    localStorage.setItem('smusim.settings', JSON.stringify({ quality: 'low', shadows: false, gameDay: 'off', lights: 'off' }));
+  });
+  await page.goto(server.resolvedUrls.local[0]);
+  await page.waitForFunction(() => window.__smu && !document.getElementById('boot'));
+  // The first frame is real. Skip redundant software draws during navigation.
+  await page.evaluate(() => { window.__smu.post.render = () => {}; });
+  for (const id of ['btnPlay', 'btnCustomDone', 'btnEnter', 'activities', 'btnCoffee']) await page.locator('#' + id).click();
+  await page.waitForFunction(() => window.__smu.games.current?.kind === 'coffee');
+  assert.equal(await page.locator('#activities').getAttribute('aria-expanded'), 'false');
+  const stops = await page.evaluate(() => {
+    const { games, places, world } = window.__smu;
+    return games.ctx.market.map(({name,x,z}) => ({
+      name, x, z, searchable: places.search(name)[0]?.name === name,
+      blocked: world.solidAt(x, world.groundHeight(x,z) + .5, z)
+    }));
+  });
+  assert.equal(stops.length, 4);
+  for (const stop of stops) assert.ok(stop.searchable && !stop.blocked, stop.name);
+  await page.keyboard.press('KeyM');
+  await page.waitForFunction(() => window.__smu.bigmap.open);
+  await page.keyboard.press('KeyM');
+  await page.waitForFunction(() => !window.__smu.bigmap.open);
+  const results = await page.evaluate(async stops => {
+    const { Directions } = await import('/src/directions.js');
+    const { player, world, games, input, camera } = window.__smu;
+    const guide = new Directions(world), log = [];
+    // Steer through the suggested route with real physics at a fixed step.
+    // There is no position reset between the quad and the last delivery.
+    const dt = 1/30;
+    let t = 0;
+    input.keys.add('KeyW');
+    for (const [i, stop] of stops.entries()) {
+      const path = guide.route(player.pos, stop);
+      if (!path) throw Error('No route to ' + stop.name);
+      for (const [x,z] of [...path,[stop.x,stop.z]]) {
+        let steps = 0;
+        while (games.current?.index === i && Math.hypot(x-player.pos.x,z-player.pos.z) > .7) {
+          if (++steps > 420) throw Error('Stuck on way to ' + stop.name + ' at ' + player.pos.toArray() + ' aiming for ' + [x,z]);
+          player.camYaw = Math.atan2(x-player.pos.x,z-player.pos.z);
+          player.update(dt,input,camera);
+          games.update(dt,t+=dt,input);
+          input.endFrame();
+        }
+        if (games.current?.index !== i) break;
+      }
+      if (games.current?.index === i) throw Error('Missed ' + stop.name);
+      log.push({ stop:stop.name, nodes:path.length, seconds:Math.round(t) });
+    }
+    input.keys.delete('KeyW');
+    return log;
+  },stops);
+  console.table(results);
+  assert.ok(await page.evaluate(() => !window.__smu.games.current && Number(localStorage.getItem('smusim.best.coffee')) > 0));
+  await page.keyboard.press('KeyJ');
+  await page.waitForFunction(() => window.__smu.games.current?.kind === 'coffee');
+  await page.locator('#btnGiveUp').click();
+  assert.equal(await page.evaluate(() => window.__smu.games.current), null);
+  // The limestone crosswalk between the four beds must remain wide enough
+  // for the player travelling from the lawn to Dallas Hall.
+  await page.evaluate(() => {
+    const {bigmap, places, player, input, camera} = window.__smu;
+    const lawn = places.search('Dallas Hall Lawn')[0];
+    if (lawn?.name !== 'Dallas Hall Lawn') throw Error('Missing Dallas Hall Lawn');
+    if (bigmap.onTravel(lawn)) throw Error('Travel to the lawn failed');
+    input.keys.add('KeyW');
+    for (let i=0;i<330 && player.pos.z>46;i++) {
+      player.update(1/60,input,camera);
+      input.endFrame();
+    }
+    input.keys.delete('KeyW');
+    if (player.pos.z>46) throw Error('Blocked at Dallas Hall '+player.pos.toArray());
+  });
+  console.log('Dallas Hall Lawn is searchable and its centre walk is clear.');
+  // Aim straight through the porticoes. The roof outlines include the
+  // porches, but collision should stop at the masonry or the entrance door.
+  await page.evaluate(() => {
+    const {bigmap, places, player, input, camera} = window.__smu;
+    for (const [name,x,z] of [
+      ['Caruth Hall',156.9,288.9],
+      ['Harold Clark Simmons Hall',222.5,91.35],
+      ['Annette Caldwell Simmons Hall',244.35,53.3],
+      ['Hillcrest Foundation Amphitheater',174.5,307.2]
+    ]) {
+      const place = places.search(name).find(p=>p.name===name);
+      if (!place?.entry.arrival || bigmap.onTravel(place)) throw Error('Missing approach at '+name);
+      const remaining = () => Math.hypot(player.pos.x-x,player.pos.z-z);
+      input.keys.add('KeyW');
+      for (let i=0;i<900 && remaining()>1;i++) {
+        player.update(1/60,input,camera);
+        input.endFrame();
+      }
+      input.keys.delete('KeyW');
+      if (!(remaining()<=1)) throw Error('Blocked at '+name+' '+player.pos.toArray());
+    }
+  });
+  console.log('Caruth, Hillcrest and both Simmons entrances are reachable from the map.');
+  // Fast travel should put you on the approach, facing the rec center.
+  // Walk the steps and pass between the piers before heading to the pool.
+  await page.keyboard.press('KeyM');
+  await page.waitForFunction(() => window.__smu.bigmap.open);
+  await page.evaluate(() => {
+    const {bigmap, places} = window.__smu;
+    bigmap.select(places.search('Dedman Center')[0], true);
+  });
+  await page.locator('#bmTravel').click();
+  await page.waitForFunction(() => !window.__smu.bigmap.open);
+  await page.waitForFunction(() => document.getElementById('areaName').textContent.includes('Dedman Center'));
+  const arrival = await page.evaluate(() => {
+    const { player, input, camera, world } = window.__smu;
+    const p = player.pos, start = p.clone();
+    player.placeCamera(camera, 1);
+    const dx=camera.position.x-p.x, dz=camera.position.z-p.z;
+    for (const [x,z] of window.__smu.landmarks.lampSpots) {
+      const f=((x-p.x)*dx+(z-p.z)*dz)/(dx*dx+dz*dz);
+      if (f>0 && f<1 && Math.hypot(x-p.x-f*dx,z-p.z-f*dz)<.46)
+        throw Error('Lamp obscures the player at the travel point');
+    }
+    const walk = (x,z) => {
+      for (let i=0; i<420; i++) {
+        if (Math.hypot(x-p.x,z-p.z)<.33) return;
+        player.camYaw = Math.atan2(x-p.x,z-p.z);
+        player.update(1/60,input,camera);
+        input.endFrame();
+      }
+      throw Error('Blocked approaching '+[x,z]+' from '+p.toArray());
+    };
+    input.keys.add('KeyW');
+    walk(329.6,708.75);
+    walk(326.56,704.44);
+    walk(330.2,700.8);
+    const gain = p.y - start.y;
+    walk(326.56,704.44);
+    walk(319.6,696.4);
+    walk(319.9,680);
+    walk(318.1,677.6);
+    if (!world.areaAt(p.x,p.z).name.includes('Dedman Center')) throw Error('Lost the place label by the pool');
+    input.keys.delete('KeyW');
+    return { gain, x:start.x,z:start.z, pool:world.solidAt(315,p.y+.24,668) };
+  });
+  assert.ok(arrival.x>321 && arrival.x<323 && arrival.z>715 && arrival.z<718);
+  assert.ok(arrival.gain>.8 && arrival.gain<1.5 && arrival.pool);
+  console.log('Dedman Center arrival, stairs, portico and pool walk passed.');
+  const lanes = await page.evaluate(() => {
+    const {world} = window.__smu;
+    return [10.78,13.3].map(radius => {
+      let first, last, maxStep = 0;
+      const clear = (x,z) => {
+        const y = world.groundHeight(x,z);
+        if (world.collide({x,y,z},.35)) throw Error('Blocked ramp at '+[x,z]);
+        first ??= y;
+        maxStep = Math.max(maxStep, Math.abs(y-(last ?? y)));
+        last = y;
+      };
+      for (let i=0; i<=150; ++i) {
+        const a = .53 + 1.66*i/150 - Math.PI/4;
+        clear(333 + radius*Math.sin(a), 698 + radius*Math.cos(a));
+      }
+      for (let r=radius; r<=15.7; r+=.1) {
+        const a = 2.19 - Math.PI/4;
+        clear(333 + r*Math.sin(a), 698 + r*Math.cos(a));
+      }
+      return {maxStep, drop: first-last};
+    });
+  });
+  for (const lane of lanes) assert.ok(lane.maxStep<.25 && lane.drop>.3, JSON.stringify(lane));
+  console.log('Both lanes of the curved ramp connect to the east walk.');
+  // Run the three circulation routes against the complete scene, including
+  // the campus-wide lamps, trees and furniture added after the forecourt.
+  const circuits = await page.evaluate(async () => {
+    const { npcs, world } = window.__smu;
+    const { recCircuits, front } = await import('/src/forecourt.js');
+    // On the slope toward the stadium, a wide strip of concrete once
+    // cut through the brick walk. Check the top surface at the junction.
+    const {THREE}=window.__smu;
+    const brick=world.dedman.promenade;
+    if (!brick) throw Error('Missing brick promenade');
+    const ray=new THREE.Raycaster();
+    for (const [x,z] of [[287,706.68],[287.84,707.7],[288.63,708.77],[289.35,709.9]]) {
+      ray.set(new THREE.Vector3(x,0,z),new THREE.Vector3(0,-1,0));
+      const hit=ray.intersectObject(brick,false)[0];
+      if (!hit || world.groundHeight(x,z)-hit.point.y>.003) throw Error('Covered pavers at '+[x,z]);
+    }
+    if (!npcs.list.some(n=>n.mode==='rec')) throw Error('Empty rec center');
+    for (let u=-29;u<-22;u+=.25) {
+      const [x,z]=front(u,26);
+      if (world.collide({x,z,y:world.groundHeight(x,z)},.35)) throw Error('Blocked bike aisle at '+[x,z]);
+    }
+    const {coxWalk,terraceWalk,crowWalk}=await import('/src/cox.js');
+    if (!npcs.list.some(n=>n.mode==='cox')) throw Error('No students walking around the business quad');
+    return [...recCircuits(),coxWalk,terraceWalk,crowWalk].map(route=>{
+      const [x,z]=route[0];
+      const n={pos:{x,z,y:world.groundHeight(x,z)},speed:1.35,corner:1,route,yaw:0};
+      let passed=0;
+      for(let i=0;i<4400 && passed<route.length;i++) {
+        const before=n.corner, y=n.pos.y;
+        npcs.followCircuit(n,1/30);
+        if (n.corner!==before) passed++;
+        if (Math.abs(n.pos.y-y)>.26 || n.curSpeed>1.9)
+          throw Error('Discontinuity at '+[n.pos.x,n.pos.z]);
+      }
+      if (passed!==route.length) throw Error('Student stuck at '+[n.pos.x,n.pos.z]+' approaching '+route[n.corner]);
+      return passed;
+    });
+  });
+  assert.equal(circuits.length,6);
+  console.log('Bike aisle and all six pedestrian circuits passed.');
+  // Travel by the school's name and then walk through its three distinct
+  // entrances. Use player steering so the camera and step-up code run too.
+  await page.keyboard.press('KeyM');
+  await page.waitForFunction(()=>window.__smu.bigmap.open);
+  await page.evaluate(() => {
+    const {bigmap,places}=window.__smu;
+    const quad=places.search('Cox')[0];
+    if (!quad?.name.includes('Miller Business Quadrangle') ||
+        places.search('Edwin L Cox School of Business')[0]!==quad)
+      throw Error('Cox search returned '+quad?.name);
+    bigmap.select(quad,true);
+  });
+  await page.locator('#bmTravel').click();
+  await page.waitForFunction(()=>!window.__smu.bigmap.open);
+  await page.waitForFunction(()=>document.getElementById('areaName').textContent.includes('Miller Business'));
+  assert.equal(await page.textContent('#placeCard .pcName'), 'Cox Business Quad');
+  assert.match(await page.textContent('#areaTitle .atName'), /Miller Business/);
+  await page.evaluate(()=>{
+    const {world,player,input,camera}=window.__smu;
+    const p=player.pos;
+    if (Math.hypot(p.x-5,p.z-351)>.5 || !world.areaAt(p.x,p.z).name.includes('Miller Business'))
+      throw Error('Wrong Cox entry');
+    input.keys.add('KeyW');
+    function walk(x,z) {
+      z+=351;
+      for (let i=0;i<2100;i++) {
+        if (Math.hypot(p.x-x,p.z-z)<.28) return;
+        const h=p.y;
+        player.camYaw=Math.atan2(x-p.x,z-p.z);
+        player.update(1/60,input,camera);
+        input.endFrame();
+        if (Math.abs(p.y-h)>.28) throw Error('Bad step at '+p.toArray());
+      }
+      throw Error('Blocked walking to '+[x,z]+' from '+p.toArray());
+    }
+    walk(9,8);walk(17.3,8);walk(17.3,0);walk(81,0);
+    for (const s of [-1,1]) {
+      player.teleport(5,351+15*s,Math.PI/2);
+      walk(21,14*s); walk(23,17.8*s); walk(45,17.8*s); walk(46,11*s);
+      walk(60.5,11*s); walk(60.5,17.8*s); walk(60.5,11*s); walk(74,11*s); walk(74,0);
+      player.teleport(9,351+17.8*s,Math.PI/2);
+      walk(13,17.8*s); walk(23,17.8*s); walk(27,17.8*s); walk(12,17.8*s);
+      if (!world.solidAt(19.7,-7.95,351+s*15.66)) throw Error('Missing stair rail');
+    }
+    input.keys.delete('KeyW');
+    if(!world.solidAt(14.7,-8.3,351)||world.solidAt(84,-7,351)||!world.solidAt(83,-7,353))
+      throw Error('Bad Cox sign, glass or doorway collision');
+  });
+  console.log('Cox search, front steps, porticoes, both arcades, side stairs and ramps passed.');
+  await page.keyboard.press('KeyM');
+  await page.locator('#bmSearch').fill('Miller courtyard');
+  assert.equal(await page.locator('#bmResults b').first().innerText(), 'Katy and Kyle Miller Courtyard');
+  await page.keyboard.press('Enter');
+  await page.locator('#bmTravel').click();
+  await page.waitForFunction(()=>document.getElementById('areaName').textContent.includes('Kyle Miller'));
+  await page.evaluate(async()=>{
+    const {world,player,input,camera,places}=window.__smu;
+    const {oval}=await import('/src/millerGarden.js');
+    const p=player.pos;
+    if(Math.hypot(p.x-34,p.z-358.3)>.4 || places.search('Cox')[0].entry.arrival[0]!==5)
+      throw Error('Courtyard and Boulevard travel points must stay separate');
+    if(Math.abs(world.groundHeight(oval.x,oval.z)-oval.y)>.001 ||
+      !world.solidAt(38,-8,354) || world.solidAt(38,-8,351)) throw Error('Bad court elevations or planter collisions');
+    input.keys.add('KeyW');
+    for(const [x,z] of [[41,7.3],[47,10.8],[56,10.8],[60.5,11.8],[60.5,17.85]]) {
+      for(let i=0; i<500 && Math.hypot(x-p.x,z+351-p.z)>.25; i++){
+        player.camYaw=Math.atan2(x-p.x,z+351-p.z);
+        player.update(1/60,input,camera);
+        input.endFrame();
+      }
+      if(Math.hypot(x-p.x,z+351-p.z)>.25) throw Error('Blocked on walk to Crow at '+p.toArray());
+    }
+    input.keys.delete('KeyW');
+  });
+  console.log('Miller Courtyard travel, planter gaps, raised lawn and walk to Crow passed.');
+  await page.keyboard.press('KeyM');
+  await page.locator('#bmSearch').fill('Cox Family Commons');
+  assert.equal(await page.locator('#bmResults b').first().innerText(),'Justin B. Cox Family Commons');
+  await page.keyboard.press('Enter');
+  await page.locator('#bmTravel').click();
+  await page.waitForFunction(()=>document.getElementById('areaName').textContent.includes('Cox Family Commons'));
+  await page.evaluate(()=>{
+    const {world,player:p,input,camera,places,npcs,sky}=window.__smu;
+    if (Math.abs(p.pos.x-89.8)>.3||places.search('Cox')[0].entry.arrival[0]!==5) throw Error('Incorrect Cox travel point');
+    if (!npcs.list.some(n=>n.pose==='study')) throw Error('Empty study hall');
+    const commons=world.cox.commons;
+    input.keys.add('KeyW');
+    function walk(x,z,y) {
+      z+=351;
+      for(let i=0;i<480;i++){
+        const a=p.pos;
+        if(Math.hypot(x-a.x,z-a.z)<.18) {
+          if (Math.abs(a.y+8.23-y)>.19) throw Error('Wrong storey at '+[x,z,a.y]);
+          return;
+        }
+        const h=a.y;
+        p.camYaw=Math.atan2(x-a.x,z-a.z);
+        p.update(1/60,input,camera);
+        commons.update(a,camera.position,1/60,sky);
+        input.endFrame();
+        if(Math.abs(h-a.y)>.28) throw Error('High step at '+a.toArray());
+        if(!Number.isFinite(camera.position.y))throw Error('Invalid follow camera');
+      }
+      throw Error('Blocked at '+p.pos.toArray()+' towards '+[x,z]);
+    }
+    walk(78,0,0);
+    p.camPitch=.125;
+    const last=camera.position.clone();
+    const {head}=p.model.userData;
+    const at=last.clone();
+    let previousHeadY;
+    for(let i=0;i<500 && p.pos.x<106.74;i++) {
+      p.camYaw=Math.PI/2;
+      p.update(1/60,input,camera);
+      commons.update(p.pos,camera.position,1/60,sky);
+      input.endFrame();
+      // Skip the deliberate turnaround immediately after leaving the hall.
+      if(i>12 && (last.distanceTo(camera.position)>.26 || commons.blocksCamera(camera.position)))
+        throw Error('Camera jump or obstruction at '+p.pos.toArray());
+      const y=head.getWorldPosition(at).y;
+      // Collision climbs one tread at a time. The visible rig should not
+      // translate by the entire riser height on the same simulation tick.
+      if(p.pos.x>95.4 && p.pos.x<105.6 && Math.abs(y-previousHeadY)>.133)
+        throw Error('Stair movement popped at '+p.pos.toArray());
+      previousHeadY=y;
+      last.copy(camera.position);
+    }
+    if (p.pos.x<106.74||Math.abs(p.pos.y+3.83)>.04) throw Error('Cannot reach upper landing');
+    walk(106.92,16,4.4); walk(94.5,16,4.4); walk(106.92,16,4.4);
+    walk(106.92,-16,4.4); walk(94.5,-16,4.4); walk(106.92,-16,4.4);
+    walk(106.92,0,4.4); walk(89.98,0,0);
+    walk(89.98,13.65,0); walk(94.5,13.65,0); walk(94.5,17.32,0);
+    walk(94.5,13.65,0); walk(89.98,13.65,0); walk(89.98,0,0); walk(78,0,0);
+    input.keys.delete('KeyW');
+    for(const student of npcs.list.filter(n=>n.commons&&n.route)){
+      const n={...student,pos:student.pos.clone()};
+      let corners=0;
+      for(let i=0;i<2600 && corners<n.route.length;i++){
+        const k=n.corner;
+        npcs.followCircuit(n,1/30);
+        if(k!==n.corner) corners++;
+      }
+      if(corners<n.route.length)throw Error('Blocked commons student at '+n.pos.toArray());
+    }
+  });
+  console.log('Cox Commons entry, both balconies, stairs, bistro and return to the courtyard passed.');
+  // Enter the teaching wing on foot. Exercise every centre aisle, both
+  // sides of the lecterns, the return through a side aisle and both flights.
+  const peak=await page.evaluate(()=>{
+    const {world,player:p,input,camera,sky,places}=window.__smu;
+    p.teleport(94.55,337.25,Math.PI);
+    p.camPitch=.125;
+    input.keys.add('KeyW');
+    let peak=0,at=0;
+    function walk(x,z){
+      const prev=camera.position.clone();
+      for(let i=0;i<750;i++){
+        const a=p.pos;
+        if(Math.hypot(x-a.x,z-a.z)<.113)return;
+        p.camYaw=Math.atan2(x-a.x,z-a.z);
+        const h=a.y;
+        p.update(1/60,input,camera);input.endFrame();
+        world.cox.commons.update(a,camera.position,1/60,sky);
+        const upper=a.z>=330.45;
+        if(!upper&&!world.lower.contains(a.x,a.y,a.z))throw Error('Fell out of lower floor '+a.toArray());
+        if(Math.abs(a.y-h)>.29)throw Error('Bad stair elevation '+a.toArray());
+        if(i>24 && a.z>=317 && a.z<=333){
+          if(prev.distanceTo(camera.position)>peak){peak=prev.distanceTo(camera.position);at=a.z}
+          if (!Number.isFinite(peak)) throw Error('Invalid lower camera');
+        }
+        prev.copy(camera.position);
+      }
+      throw Error('Blocked at '+p.pos.toArray()+' walking to '+[x,z]);
+    }
+    walk(94.55,313.66);
+    if(Math.abs(p.pos.y+15.216)>.02)throw Error('Wrong landing');
+    for(const [id,x,edge] of [['B03',92.5,85.1],['B02',74.5,66.05],['B01',57.5,51.08]]) {
+      walk(x,313.66);walk(x,309.86);
+      if(!world.lower.area(p.pos)?.name.startsWith(id))throw Error('Room name '+id);
+      walk(x,296.69);walk(x+4,296.69);walk(x+4,295.16);
+      walk(edge,295.16);walk(edge,309.84);walk(x,309.84);
+      walk(x,313.66);
+    }
+    walk(94.55,313.66);walk(94.55,336.9);
+    if(Math.abs(p.pos.y+8.196)>.02)throw Error('Wrong floor on return');
+    input.keys.delete('KeyW');
+    console.log('Lower stair peak',peak);
+    for(const name of ['Cox Lower Level','B01','B02','B03']){
+      const destination=places.search(name)[0];
+      p.teleport(...destination.entry.arrival);
+      if(!world.lower.area(p.pos)?.name.startsWith(name))throw Error('Map travel '+name);
+    }
+    p.teleport(78,351,1.57);
+    world.cox.commons.update(p.pos,p.pos,0,sky);
+    if(!world.root.visible)throw Error('Outdoor campus missing after exit');
+    return [peak,at];
+  });
+  console.log('Peak lower camera step',peak);
+  assert(peak[0]<.26,'Lower stair camera jump near z='+peak[1]);
+  console.log('Cox underground level, classrooms, front and side aisles and return stairs passed.');
+
+  // Reproduce the forward drift after releasing R2 over the low obstacle
+  // north of the coffee stand. Check both slow and fast simulation rates.
+  await page.evaluate(()=>{
+    const {world,player,input,camera}=window.__smu;
+    const h=player.heli;
+    for (const fps of [20,30,60]) for (const [start,height,drift] of [[143.69,1.71,13],[138.644,2.228,5.8],[137.228,.32,0]]) {
+      player.teleport(-16,150,Math.PI);
+      player.boardHeli();
+      h.pos.set(-16,height,start);
+      h.vel.set(0,4,-drift);
+      h.rotor=1;
+      h.tryExit(player);
+      for(let i=0; i<8*fps && h.flying; i++) {
+        player.update(1/fps,input,camera);
+        input.endFrame();
+      }
+      const {x,y,z}=h.pos;
+      if (h.flying || world.solidAt(x,y+.05,z) || h.altitude()>.15)
+        throw Error('Landing blocked at '+[fps,start,x,y,z]);
+    }
+  });
+  console.log('Helicopter clears low obstacles when landing at 20, 30 and 60 Hz.');
+  assert.deepEqual(errors, []);
+  console.log('Coffee Run completed, score saved, restart and cancellation passed.');
+} finally {
+  await browser?.close();
+  await server.close();
+}

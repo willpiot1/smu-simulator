@@ -61,7 +61,9 @@ function stopTexture() {
 
 export class Traffic {
   constructor(scene, world, { coarse = false } = {}) {
-    this.scene = scene;
+    this.scene = new THREE.Group();
+    scene.add(this.scene);
+    this.bounds = new THREE.Sphere(new THREE.Vector3(), 8);
     this.world = world;
     this.coarse = coarse;
     this.mode = 'real';
@@ -283,6 +285,9 @@ export class Traffic {
     lamps.count = sigs.length * 3;
     for (const m of [pole, armG, head]) { m.castShadow = true; this.scene.add(m); }
     this.scene.add(lamps);
+    // Keep the signal programme independent of the visible lamp slots.
+    this.lampMatrices = lamps.instanceMatrix.array.slice();
+    lamps.frustumCulled = false;
     this.sigLamps = lamps;
     this.sigList = sigs;
     // --- stop signs
@@ -302,6 +307,7 @@ export class Traffic {
         this.world.addCircleCollider(st.x, st.z, 0.12, terrainHeight(st.x, st.z) + 2.4);
       });
       sPole.castShadow = sign.castShadow = true;
+      sPole.userData.fixedBatch = sign.userData.fixedBatch = true;
       this.scene.add(sPole, sign);
     }
     this.lampColors = { R: new THREE.Color(4, 0.15, 0.08), Y: new THREE.Color(4, 2.4, 0.1), G: new THREE.Color(0.2, 3.6, 1.2), off: new THREE.Color(0.06, 0.06, 0.05) };
@@ -390,7 +396,7 @@ export class Traffic {
   }
 
   // ---------------------------------------------------------------- simulation
-  update(dt, focus, hours, night, player, camera) {
+  update(dt, focus, hours, night, player, camera, frustum = null) {
     if (this.mode === 'off') return;
     dt = Math.min(dt, 0.1);
     this.time += dt;
@@ -517,7 +523,7 @@ export class Traffic {
     }
     if (removals.length) this.cars = this.cars.filter((c) => !removals.includes(c));
 
-    this.render(dt, night, player);
+    this.render(dt, night, player, frustum);
   }
 
   honk(c, pp) {
@@ -542,7 +548,7 @@ export class Traffic {
   }
 
   // ---------------------------------------------------------------- drawing
-  render(dt, night, player) {
+  render(dt, night, player, frustum) {
     const d = this.dummy, tmp = { x: 0, z: 0 }, col = new THREE.Color();
     const counts = this.types.map(() => 0);
     const headOn = night > 0.25;
@@ -560,6 +566,10 @@ export class Traffic {
       const sy = Math.sin(c.yaw), cy = Math.cos(c.yaw), hl = c.len * 0.4;
       const yf = terrainHeight(x + sy * hl, z + cy * hl), yb = terrainHeight(x - sy * hl, z - cy * hl);
       c.y = (yf + yb) / 2 + 0.04;
+      if (frustum) {
+        this.bounds.center.set(x, c.y + 1, z);
+        if (!frustum.intersectsSphere(this.bounds)) continue;
+      }
       const ti = c.ti, t = this.types[ti], i = counts[ti]++;
       d.position.set(x, c.y, z);
       d.rotation.set(-Math.atan2(yf - yb, hl * 2), c.yaw, 0);
@@ -576,18 +586,32 @@ export class Traffic {
     this.types.forEach((t, ti) => {
       for (const m of [t.paint, t.glass, t.dark, t.head, t.tail]) {
         m.count = counts[ti];
+        m.visible = m.count > 0;
+        if (!m.visible) continue;
         m.instanceMatrix.needsUpdate = true;
         if (m.instanceColor) m.instanceColor.needsUpdate = true;
       }
     });
     // signal heads
     const L = this.sigLamps;
+    let count = 0;
     this.sigList.forEach((sg, i) => {
+      const src = this.lampMatrices, offset = i * 48;
+      if (frustum) {
+        this.bounds.center.fromArray(src, offset + 12);
+        if (!frustum.intersectsSphere(this.bounds)) return;
+      }
+      L.instanceMatrix.array.set(src.subarray(offset, offset + 48), count * 16);
+
       const st = this.lightState(sg.e.sig[sg.di], sg.e.phase[sg.di]);
-      L.setColorAt(i * 3, st === 'R' ? this.lampColors.R : this.lampColors.off);
-      L.setColorAt(i * 3 + 1, st === 'Y' ? this.lampColors.Y : this.lampColors.off);
-      L.setColorAt(i * 3 + 2, st === 'G' ? this.lampColors.G : this.lampColors.off);
+      L.setColorAt(count, st === 'R' ? this.lampColors.R : this.lampColors.off);
+      L.setColorAt(count + 1, st === 'Y' ? this.lampColors.Y : this.lampColors.off);
+      L.setColorAt(count + 2, st === 'G' ? this.lampColors.G : this.lampColors.off);
+      count += 3;
     });
+    L.count = count;
+    L.visible = count > 0;
+    L.instanceMatrix.needsUpdate = true;
     if (L.instanceColor) L.instanceColor.needsUpdate = true;
     this.pushPlayer(player);
   }

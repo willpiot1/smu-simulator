@@ -1,13 +1,16 @@
+import { eastHalls } from './eastHalls.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { pointInPoly, toPts, rng } from './world.js';
 import { mat } from './characters.js';
+import { coxLights } from './coxFinish.js';
 import { Buf, stairFlight, ashlarMaterial } from './buildings.js';
 import { terrainHeight, terrainUnder } from './terrain.js';
 import { Forest } from './trees.js';
 import * as K from './classical.js';
 import { fountain } from './water.js';
 import * as F from './furniture.js';
+import { bar as metalBar } from './furniture.js';
 import { bronzeHorse, makeHorse, poseHorse, freeze } from './horse.js';
 import { makePerson, disposePerson, coldWear } from './people.js';
 import * as ST from './stadium.js';
@@ -72,7 +75,9 @@ export class Landmarks {
   }
 
   build() {
+    this.sunFurniture = [];
     this.dallasHall();
+    eastHalls(this, friezeLabelTexture);
     this.perkinsChapel();
     this.blantonClockTower();
     this.coxBusinessSchool();
@@ -101,6 +106,15 @@ export class Landmarks {
     this.perunaMonument();
     this.hpumcTower();
     this.fondrenScienceTower();
+    if (this.world.dedman) {
+      (this.clearings ||= []).push([315,666,17],[326,699,16],[298,702,11],[321,717,10],[272,723,4.75],[287.8,715.2,5.4]);
+      const R = rng(882);
+      for (const [x,z,s] of [[324,692,1.61],[322.3,689.8,1.26],[326.2,689.7,1.18],[316,647,.95],[318.6,647.3,.89],[353.8,701,1.17]]) {
+        this.myrtle(x,z,s,R);
+        const tree = this.myrtles.at(-1);
+        tree.color.multiply(new THREE.Color(1,.42,.68));
+      }
+    }
     this.trees();
     this.lamps();
     this.benches();
@@ -126,6 +140,19 @@ export class Landmarks {
     add(K.merge([K.moulding(K.architraveProfile(-0.75, 1.25), block, true), K.moulding(K.corniceProfile(0.5), block, true), K.dentils(block, 0.65, { closed: true }),
       K.box(bw * 2, 0.2, zf + 12.5, 0, 1.42, (zf - 12.5) / 2),
       K.balustrade([[bw - 0.3, -2], [bw - 0.3, zf - 0.35], [7.9, zf - 0.35]], 1.5, 1.35), K.balustrade([[-7.9, zf - 0.35], [-bw + 0.3, zf - 0.35], [-bw + 0.3, -2]], 1.5, 1.35)]), lime);
+    // The north elevation in the campus aerial has a brick tympanum
+    // between the two slate hips. Fit the rake to the surveyed return.
+    const north = K.pediment(9.03, 3.6, 1.46, .315);
+    const backZ = bb.minz - cz + 3.54;
+    for (const [geo, mat] of [[north.stone,lime], [north.roof,stdMat('#687173')]]) {
+      add(geo.rotateY(Math.PI-.028).translate(.68,0,backZ),mat);
+    }
+    const brickFace = new THREE.Shape();
+    brickFace.moveTo(-8.65,0); brickFace.lineTo(8.65,0); brickFace.lineTo(0,2.73); brickFace.closePath();
+    const triangle = new THREE.ShapeGeometry(brickFace);
+    const uv = triangle.attributes.uv;
+    for (let i=0; i<uv.count; i++) uv.setXY(i,uv.getX(i)*.54,uv.getY(i)*.54);
+    add(triangle.translate(0,1.76,3.619).rotateY(Math.PI-.028).translate(.68,0,backZ),brickUV);
     // octagonal drum stage with windows
     const oct = (ap) => Array.from({ length: 8 }, (_, k) => { const a = -(k + 0.5) * Math.PI / 4, q = ap / Math.cos(Math.PI / 8); return [Math.cos(a) * q, Math.sin(a) * q]; });
     const o1 = oct(12.6), wb = new Buf(true), y0 = 1.5, y1 = 5.7;
@@ -145,6 +172,11 @@ export class Landmarks {
     const rise = 5.9, prof = [];
     for (let k = 0; k <= 26; k++) { const a = (k / 26) * Math.PI / 2; const x = Math.cos(a) * R * 1.01; if (x < 2.45) break; prof.push([x, yb + 0.80 + Math.sin(a) * rise]); }
     add(K.domeShell(prof, 128, 64), copper);
+    const battens = [];
+    const ridge = new THREE.CatmullRomCurve3(prof.map(([r,y]) => new THREE.Vector3(0,y+.018,r+.018)));
+    const rib = new THREE.TubeGeometry(ridge, 24, .032, 5, false);
+    for (let i=0; i<64; i++) battens.push(rib.clone().rotateY(i*Math.PI/32));
+    add(K.merge(battens),stdMat('#61958a',.58,.34));
     const topY = prof[prof.length - 1][1];
     this.dallasDome = { x: cx, z: cz, y: h + yb + 0.8, r: R, rise, eave: h };
     // crown: curb, cresting of palmettes, skylight and finial
@@ -160,7 +192,7 @@ export class Landmarks {
     // Six-column portico on the south face, up on a podium with a broad flight of steps
     const faceZ = bb.maxz;
     const colH = h - b.floor - 0.65;
-    const front = this.portico('Dallas Hall', [cx, faceZ + 80], 6, colH, { depth: 5.5, spacing: 3.1, colR: 0.68, stairs: 0.46, order: 'corinthian', pitch: 0.35, portal: true });
+    const front = this.portico('Dallas Hall', [cx, faceZ + 80], 6, colH, { depth: 5.5, spacing: 3.1, colR: 0.68, stairs: 0.46, order: 'corinthian', pitch: 0.35, portal: true, label: 'DALLAS HALL' });
     const depth = 5.5;
     this.dallasHallFront = new THREE.Vector3(cx, 0, (front?.z ?? faceZ + depth) + 14);
     if (front) this.crapeMyrtles(front.x, front.z, 18.1 * 0.46);
@@ -267,160 +299,14 @@ export class Landmarks {
     this.extraAnchors.push(new THREE.Vector3(x, y + 2, z));
   }
 
-  /**
-   * SMU Cox School of Business — 2024 David B. Miller Business Quadrangle:
-   * Fincher, Maguire, Crow & Collins buildings, glass atrium pavilion, Katy & Kyle Miller Courtyard,
-   * reflecting fountain, café umbrella seating, and Bishop Blvd gateway monument.
-   */
   coxBusinessSchool() {
-    const fincher = this.world.findNamed('Fincher Building');
-    const maguire = this.world.findNamed('Maguire Building');
-    const crow = this.world.findNamed('Crow Building');
-    if (!fincher || !maguire || !crow) return;
-
-    const fbb = bbox(fincher.pts);
-    const mbb = bbox(maguire.pts);
-    const cbb = bbox(crow.pts);
-
-    // 1. Grand Collegiate Georgian Porticoes & Cupolas on Fincher, Maguire, Crow & Collins
-    const quadCx = (mbb.minx + fbb.minx) * 0.5;
-    const quadCz = fbb.cz;
-    this.portico('Fincher Building', [quadCx - 20, quadCz], 6, 9.6, { depth: 4.8, spacing: 2.9, colR: 0.48, label: 'SMU COX SCHOOL OF BUSINESS' });
-    this.portico('Maguire Building', [mbb.cx, quadCz + 20], 4, 8.2, { depth: 3.6, spacing: 2.7, colR: 0.4, label: 'MAGUIRE BUILDING' });
-    this.portico('Crow Building', [cbb.cx, quadCz - 20], 4, 8.2, { depth: 3.6, spacing: 2.7, colR: 0.4, label: 'CROW BUILDING' });
-    this.portico('James M. Collins Executive Education Center', [140, 410], 4, 8.6, { depth: 4.0, spacing: 2.8, colR: 0.42, label: 'COLLINS EXECUTIVE CENTER' });
-
-    // Grand lantern cupola on Fincher + matching Georgian cupolas on Maguire, Crow & Collins
-    this.cupola('Fincher Building', 3.1);
-    this.cupola('Maguire Building', 1.9);
-    this.cupola('Crow Building', 1.9);
-    this.cupola('James M. Collins Executive Education Center', 2.2);
-    this.extraAnchors.push(new THREE.Vector3(fbb.cx, fincher.h + 11, fbb.cz));
-
-    // 2. 2024 Glass-and-Limestone Atrium Pavilions flanking Fincher's courtyard face
-    const atriumGlassMat = new THREE.MeshStandardMaterial({ color: '#84a2ba', roughness: 0.1, metalness: 0.52, emissive: '#ffe3a8', emissiveIntensity: 0 });
-    this.nightGlows.push({ mat: atriumGlassMat, max: 0.9 });
-    const stoneStd = stdMat('#ebe4d4', 0.74, 0.02);
-    const brickStd = stdMat('#a44636', 0.88, 0.02);
-    const darkIron = stdMat('#1f242c', 0.45, 0.65);
-
-    for (const side of [-1, 1]) {
-      const az = quadCz + side * 19.5;
-      const ax = fbb.minx - 1.6;
-      const ay = terrainHeight(ax, az);
-      const pav = new THREE.Group();
-      pav.position.set(ax, ay, az);
-      const pl = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.9, 13.5), stoneStd); pl.position.y = 0.45;
-      const gl = new THREE.Mesh(new THREE.BoxGeometry(3.2, 8.4, 12.6), atriumGlassMat); gl.position.y = 5.1;
-      const cap = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.75, 14.0), stoneStd); cap.position.y = 9.65;
-      pav.add(pl, gl, cap);
-      // White Georgian mullions across the glass atrium
-      for (let mz = -5.5; mz <= 5.5; mz += 2.75) {
-        const mul = new THREE.Mesh(new THREE.BoxGeometry(3.5, 8.6, 0.24), stoneStd);
-        mul.position.set(0, 5.1, mz);
-        pav.add(mul);
-      }
-      for (const my of [3.5, 6.6]) {
-        const hbar = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.22, 12.9), stoneStd);
-        hbar.position.set(0, my, 0);
-        pav.add(hbar);
-      }
-      this.group.add(pav);
-    }
-
-    // 3. Katy and Kyle Miller Courtyard: Brick & Limestone Paver Plaza + Central Reflecting Fountain
-    const qx0 = Math.max(mbb.minx, cbb.minx) + 1.5;
-    const qx1 = fbb.minx - 4.8;
-    const qz0 = mbb.maxz + 2.2;
-    const qz1 = cbb.minz - 2.2;
-    const qW = qx1 - qx0, qD = qz1 - qz0;
-    const qCx = (qx0 + qx1) * 0.5, qCz = (qz0 + qz1) * 0.5;
-    const qY = terrainHeight(qCx, qCz);
-
-    if (qW > 12 && qD > 12) {
-      // Textured herringbone brick & limestone courtyard plaza
-      const plazaGeo = new THREE.PlaneGeometry(qW, qD, 12, 12);
-      plazaGeo.rotateX(-Math.PI / 2);
-      const pp = plazaGeo.attributes.position;
-      for (let i = 0; i < pp.count; i++) {
-        pp.setY(i, terrainHeight(pp.getX(i) + qCx, pp.getZ(i) + qCz) + 0.16);
-      }
-      plazaGeo.computeVertexNormals();
-      const plazaMat = new THREE.MeshStandardMaterial({ map: coxPlazaTexture(), roughness: 0.85, metalness: 0.02, polygonOffset: true, polygonOffsetFactor: -1 });
-      const plaza = new THREE.Mesh(plazaGeo, plazaMat);
-      plaza.position.set(qCx, 0, qCz);
-      plaza.receiveShadow = true;
-      this.group.add(plaza);
-
-      // Central tiered limestone reflecting fountain in Miller Courtyard
-      const fy = terrainHeight(qCx, qCz) + 0.22;
-      this.group.add(fountain({ x: qCx, y: fy, z: qCz, r: 3.2, plume: 2.4 }));
-      this.world.addCircleCollider(qCx, qCz, 3.8, fy + 1.2);
-
-      // Symmetrical manicured boxwood parterres & Cox "9-to-9" café umbrella tables
-      const redUmb = stdMat('#c8102e', 0.82, 0);
-      const blueUmb = stdMat('#354ca1', 0.82, 0);
-      const whiteTop = stdMat('#f4f1ea', 0.72, 0.05);
-      for (const sx of [-1, 1]) {
-        for (const sz of [-1, 1]) {
-          // Boxwood parterre corner bed
-          const hx = qCx + sx * (qW * 0.28), hz = qCz + sz * (qD * 0.28);
-          const hy = terrainHeight(hx, hz) + 0.16;
-          const curb = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.3, 3.4), stoneStd); curb.position.set(hx, hy + 0.15, hz); curb.receiveShadow = true;
-          const bush = hedge(2.6, 0.72, 4.4); bush.position.set(hx, hy + 0.1, hz);
-          this.group.add(curb, bush);
-
-          // Outdoor collaborative café table + SMU umbrella
-          const tx = qCx + sx * 7.2, tz = qCz + sz * 6.8;
-          const ty = terrainHeight(tx, tz) + 0.16;
-          const tGroup = new THREE.Group();
-          tGroup.position.set(tx, ty, tz);
-          const tPost = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.76, 8), darkIron); tPost.position.y = 0.38;
-          const tTop = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.68, 0.06, 14), whiteTop); tTop.position.y = 0.76; tTop.castShadow = true;
-          const uPole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.3, 6), darkIron); uPole.position.y = 1.15;
-          const canopy = new THREE.Mesh(new THREE.ConeGeometry(1.45, 0.52, 8), (sx * sz > 0) ? redUmb : blueUmb); canopy.position.y = 2.38; canopy.castShadow = true;
-          tGroup.add(tPost, tTop, uPole, canopy);
-          this.group.add(tGroup);
-          this.world.addCircleCollider(tx, tz, 0.7, ty + 1.0);
-        }
-      }
-    }
-
-    // 4. West Gateway Entrance off Bishop Boulevard: Brick & Limestone Piers + Engraved Cox Monument Sign
-    const gx = qx0 - 2.2;
-    const pierLanternMat = new THREE.MeshStandardMaterial({ color: '#f7f1e3', roughness: 0.25, emissive: '#ffd280', emissiveIntensity: 0 });
-    this.nightGlows.push({ mat: pierLanternMat, max: 2.0 });
-    for (const side of [-1, 1]) {
-      const pz = qCz + side * 6.2;
-      const py = terrainHeight(gx, pz);
-      const pier = new THREE.Group();
-      pier.position.set(gx, py, pz);
-      const pl = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.65, 1.45), stoneStd); pl.position.y = 0.32;
-      const sh = new THREE.Mesh(new THREE.BoxGeometry(1.15, 2.8, 1.15), brickStd); sh.position.y = 2.0; sh.castShadow = true;
-      const cap = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.3, 1.4), stoneStd); cap.position.y = 3.55;
-      const lan = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.52, 0.4), pierLanternMat); lan.position.y = 3.95;
-      const lRoof = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.26, 4).rotateY(Math.PI / 4), darkIron); lRoof.position.y = 4.34;
-      pier.add(pl, sh, cap, lan, lRoof);
-      this.group.add(pier);
-      this.world.addCircleCollider(gx, pz, 0.8, py + 4.3);
-    }
-    // Low brick-and-limestone Cox School of Business monument sign flanking the south pier
-    const sx = gx - 0.6, sz = qCz + 10.6;
-    const sy = terrainHeight(sx, sz);
-    const mon = new THREE.Group();
-    mon.position.set(sx, sy, sz);
-    mon.rotation.y = -Math.PI / 2; // facing West toward Bishop Blvd
-    const mBase = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.45, 0.9), stoneStd); mBase.position.y = 0.22;
-    const mWall = new THREE.Mesh(new THREE.BoxGeometry(4.4, 1.55, 0.65), brickStd); mWall.position.y = 1.2; mWall.castShadow = true;
-    const mCap = new THREE.Mesh(new THREE.BoxGeometry(4.7, 0.22, 0.85), stoneStd); mCap.position.y = 2.08;
-    const mPlaque = new THREE.Mesh(new THREE.PlaneGeometry(4.0, 1.15), new THREE.MeshStandardMaterial({ map: coxMonumentTexture(), roughness: 0.65 }));
-    mPlaque.position.set(0, 1.25, 0.34);
-    const mPlaqueBack = mPlaque.clone(); mPlaqueBack.position.z = -0.34; mPlaqueBack.rotation.y = Math.PI;
-    mon.add(mBase, mWall, mCap, mPlaque, mPlaqueBack);
-    this.group.add(mon);
-    this.world.addCircleCollider(sx, sz, 1.5, sy + 2.2);
-
-    this.coxQuadZone = [[qx0 - 3, qz0 - 2], [qx1 + 4, qz0 - 2], [qx1 + 4, qz1 + 2], [qx0 - 3, qz1 + 2]];
+    this.portico('James M. Collins Executive Education Center', [140,410], 4,8.6,
+      { depth:4,spacing:2.8,colR:.42,label:'COLLINS EXECUTIVE CENTER' });
+    this.cupola('James M. Collins Executive Education Center',2.2);
+    const quad = this.world.cox;
+    if (!quad) return;
+    this.extraAnchors.push(quad.spire);
+    (this.clearings ||= []).push([13,351,17],[35,351,20],[60,351,20],[79,351,18]);
   }
 
   /** Laura Lee Blanton Building: iconic SMU brick-and-white Georgian clock tower overlooking Bishop Blvd. */
@@ -496,13 +382,40 @@ export class Landmarks {
       g.add(plaque);
     }
     if (opts.portal) { // tall bronze doors in a stone aedicule
-      const dark = new THREE.MeshStandardMaterial({ color: '#1d1a16', roughness: 0.42, metalness: 0.35 }), glass = new THREE.MeshStandardMaterial({ color: '#0d1216', roughness: 0.06, metalness: 0 });
+      const dark = new THREE.MeshStandardMaterial({ color: '#1d1a16', roughness: 0.42, metalness: 0.35 }), glass = new THREE.MeshStandardMaterial({ color: '#203038', roughness: 0.115, metalness: .22, emissive: '#cb8042', emissiveIntensity: 0 });
       const pw = 1.35, ph = 5.2;
       const st = new THREE.Mesh(K.merge([K.box(0.5, ph + 0.4, 0.4, -pw - 0.27, (ph + 0.4) / 2, 0.15), K.box(0.5, ph + 0.4, 0.4, pw + 0.27, (ph + 0.4) / 2, 0.15), K.box(pw * 2 + 1.06, 0.55, 0.42, 0, ph + 0.28, 0.16), K.moulding(K.corniceProfile(ph + 0.55, 0.62), [[pw + 0.6, 0], [pw + 0.6, 0.36], [-pw - 0.6, 0.36], [-pw - 0.6, 0]]), K.box(0.3, 0.8, 0.5, -pw - 0.27, ph + 0.1, 0.36), K.box(0.3, 0.8, 0.5, pw + 0.27, ph + 0.1, 0.36)]), K.stone());
       const dg = [K.box(pw * 2, 0.16, 0.14, 0, 2.9, 0.06), K.box(0.1, ph, 0.14, 0, ph / 2, 0.06), K.box(pw * 2, 0.12, 0.12, 0, ph - 0.05, 0.06)];
       for (const q of [-1, 1]) { for (const x of [0.12, 0.62, 1.2]) dg.push(K.box(0.12, ph, 0.12, q * x, ph / 2, 0.05)); for (const y of [0.35, 1.2, 2.1, 3.6, 4.35]) dg.push(K.box(pw, y < 0.5 ? 0.7 : 0.09, 0.1, q * pw / 2, y, 0.05)); }
-      const dm = new THREE.Mesh(K.merge(dg), dark), gm = new THREE.Mesh(new THREE.PlaneGeometry(pw * 2, ph).translate(0, ph / 2, 0.045), glass);
-      for (const o of [st, dm, gm]) { o.castShadow = o.receiveShadow = true; g.add(o); }
+      const gm = new THREE.Mesh(new THREE.PlaneGeometry(pw * 2, ph).translate(0, ph / 2, 0.045), glass);
+      gm.position.z = .19; // clear of the wall's raised sill
+      this.nightGlows.push({mat:glass,max:.68});
+      const trim = [], panes = [];
+      const dm = new THREE.Mesh(K.merge(dg).translate(0,0,.19), dark);
+      dg.length = 0;
+      for (const sign of [-1,1]) {
+        const pull = sign*.243;
+        for (const y of [.85,1.48]) trim.push(metalBar([pull,y,.28],[pull,y,.408],.026));
+        trim.push(metalBar([pull,.81,.408],[pull,1.52,.408],.032,12));
+        trim.push(K.box(1.04,.26,.04,sign*.7,.2,.32));
+        // Suspended hexagonal porch lanterns, including ribs, finial and hanger.
+        const x = sign*spacing, y = 4.82, z = depth*.45;
+        dg.push(metalBar([x,y+.52,z],[x,colH+.16,z],.028),
+          new THREE.ConeGeometry(.35,.25,6).translate(x,y+.515,z),
+          new THREE.CylinderGeometry(.231,.138,.136,6).translate(x,y-.456,z),
+          new THREE.SphereGeometry(.074,10,8).translate(x,y-.555,z));
+        for (let i=0;i<6;i++) {
+          const a = i*Math.PI/3, at = (r,h) => [x+Math.sin(a)*r,y+h,z+Math.cos(a)*r];
+          dg.push(metalBar(at(.225,-.4),at(.31,.4),.022));
+        }
+        panes.push(new THREE.CylinderGeometry(.297,.217,.79,6).translate(x,y,z));
+      }
+      const light = new THREE.MeshStandardMaterial({color:'#f9eacf',emissive:'#ffd99a',emissiveIntensity:0});
+      this.nightGlows.push({mat:light,max:2.6});
+      const brass = new THREE.Mesh(K.merge(trim), stdMat('#b69057',.32,.72));
+      const glow = new THREE.Mesh(K.merge(panes),light);
+      const cages = new THREE.Mesh(K.merge(dg),dark);
+      for (const o of [st, dm, gm, brass, cages, glow]) { o.castShadow = o.receiveShadow = true; g.add(o); }
     }
     this.group.add(g);
     // walkable podium + steps down to the lawn
@@ -514,7 +427,23 @@ export class Landmarks {
       const u = (x - mx) * dx + (z - mz) * dz, d = (x - mx) * nx + (z - mz) * nz;
       return Math.abs(u) <= halfP && d >= -0.2 && d <= front ? F : null;
     });
-    stairFlight(this.world, this.stairBuf, [mx + nx * front, mz + nz * front], t, nn, width * (opts.stairs ?? 0.38), F, 0, 'georgian');
+    const rails = (half, run, rise, count) => {
+      if (count < 4) return;
+      const pieces = [], posts = Math.ceil(run/1.12);
+      for (const side of [-1,1]) {
+        const x = side*(half+.18);
+        const rail = (f,h) => [x, h-rise*f, front+run*f];
+        for (const h of [1.16,.79]) pieces.push(metalBar(rail(0,h),rail(1,h),h>1 ? .041 : .023,12));
+        for (let i=0; i<=posts; i++) {
+          const f = i/posts;
+          pieces.push(metalBar(rail(f,.15),rail(f,1.16),.038,10));
+          if (i===0 || i===posts) pieces.push(new THREE.SphereGeometry(.073,12,8).translate(...rail(f,1.17)));
+        }
+      }
+      const rail = new THREE.Mesh(K.merge(pieces),stdMat('#39342c',.39,.56));
+      rail.castShadow = rail.receiveShadow = true; g.add(rail);
+    };
+    stairFlight(this.world, this.stairBuf, [mx + nx * front, mz + nz * front], t, nn, width * (opts.stairs ?? 0.38), F, 0, 'georgian', opts.portal ? rails : null);
     return { x: mx + nx * front, z: mz + nz * front };
   }
 
@@ -1254,6 +1183,7 @@ export class Landmarks {
         if (R() < 0.15) continue;
         const x = xc + side * (14 + R() * 6), zz = z + (R() - 0.5) * 2;
         const c = colors[Math.floor(R() * colors.length)];
+        if (this.world.cox && x>0 && Math.abs(zz-351)<20) continue;
         const cg = new THREE.ConeGeometry(2.4, 1.0, 4, 1);
         cg.rotateY(Math.PI / 4);
         const ty = terrainHeight(x, zz);
@@ -1320,6 +1250,7 @@ export class Landmarks {
         plants.push([bx + px, gy + 0.13, bz + pz, white ? '#f3efe9' : R() < 0.12 ? '#d2486a' : '#b0142c']);
       }
     }
+    this.dallasCourt(plants);
     this.plants = plants;
 
     // bronze mustang on a limestone pedestal, south of Dallas Hall
@@ -1333,6 +1264,62 @@ export class Landmarks {
       this.group.add(mg);
       this.world.addCircleCollider(mx, mz, 1.5, my + 4.2);
     }
+  }
+
+  // The four small lawn polygons in the campus survey sit inside the larger
+  // plaza polygon. Keep the two crossing paths continuous below the stairs.
+  dallasCourt(plants) {
+    const gardens = this.world.data.areas.filter(a => a.t === 'grass' &&
+      a.p.length === 8 && a.p[0] > -20 && a.p[0] < -10 && a.p[1] > 49 && a.p[1] < 56);
+    if (gardens.length !== 4) return;
+    const R = rng(1915);
+    const pieces = [], edging = [], beds = [];
+    const grade = (x,z) => terrainHeight(x,z) + .203;
+    const tile = (collection,x,z,l,w,h,top) => {
+      // The slab follows the same surveyed heights as the paving. A
+      // single diagonal across the base can rise through the tile tops.
+      const g = new THREE.BoxGeometry(l,h,w,Math.ceil(l/1.36),1,Math.ceil(w/1.21));
+      const pos = g.attributes.position;
+      for (let k=0;k<pos.count;k++) {
+        const a=x+pos.getX(k), b=z+pos.getZ(k);
+        pos.setXYZ(k,a,grade(a,b)+top-h/2+pos.getY(k),b);
+      }
+      g.computeVertexNormals();
+      collection.push(g);
+    };
+    // Joints are modelled in the stone with a narrow recessed grout bed.
+    tile(edging,-15,53.61,16.22,16.8,.32,-.014);
+    for(let row=0; row<14; row++) for(let col=0; col<12; col++)
+      tile(pieces,-15+(col-5.5)*1.35,53.61+(row-6.5)*1.2,1.335,1.185,.035,0);
+    this.world.addHeightPatch(-23.1,-6.9,45.21,62.01,grade);
+    for(const a of gardens) {
+      const {cx:x,cz:z} = bbox(toPts(a.p));
+      tile(beds,x,z,2.97,2.84,.09,.075);
+      for(const side of [-1,1]) {
+        tile(pieces,x+side*1.48,z,.126,2.96,.14,.12);
+        tile(pieces,x,z+side*1.42,2.84,.126,.14,.12);
+      }
+      // Dark boxwood centres and compact drifts of alternating white and red.
+      for(const s of [-1,1]) {
+        const ball=boxwoodBall(.46+R()*.09);
+        ball.position.set(x+s*.46,grade(x,z)+.04,z);
+        this.group.add(ball);
+      }
+      for(let i=-5;i<=5;i++) for(let j=-5;j<=5;j++) {
+        if(Math.abs(i)<4 && Math.abs(j)<3) continue;
+        const u=x+i*.237+R()*.08-.04, v=z+j*.224+R()*.08-.04;
+        plants.push([u,grade(u,v)+.069,v,Math.abs(j)===5 || Math.abs(i)===5?'#fcf4e6':R()>.3?'#cf1742':'#ef405d']);
+      }
+      this.world.addPolyCollider(toPts(a.p),grade(x,z)+.68);
+    }
+    for(const [parts,mat] of [[pieces,surfaceMaterial('stone',{color:'#d9cbb4',scale:.52})],
+        [edging,stdMat('#887d69')],[beds,mulchMaterial()]]) {
+      const m = new THREE.Mesh(K.merge(parts),mat);
+      m.receiveShadow=true;
+      this.group.add(m);
+    }
+    this.world.addZone('Dallas Hall Lawn',[[-43,46],[13,46],[13,114],[-43,114]]);
+    Object.assign(this.world.named[0],{sub:'South steps · Dallas Hall',arrival:[-15,60.5,Math.PI]});
   }
 
   fountains() {
@@ -1356,6 +1343,9 @@ export class Landmarks {
       apronMesh.position.set(p.x, 0, p.z);
       apronMesh.receiveShadow = true;
       this.group.add(apronMesh);
+      const outer = r + 4.2;
+      this.world.addHeightPatch(p.x - outer, p.x + outer, p.z - outer, p.z + outer,
+        (x, z) => Math.hypot(x - p.x, z - p.z) < outer ? terrainHeight(x, z) + 0.17 : null);
       this.group.add(fountain({ x: p.x, y: wy - 0.26, z: p.z, r, plume: Math.min(4.4, 1.6 + r * 0.62) }));
       (this.pavedCircles ||= []).push([p.x, p.z, r + 4.2]);
       this.world.addCircleCollider(p.x, p.z, r + 0.3, wy + 0.45);
@@ -1897,6 +1887,7 @@ export class Landmarks {
       q.setFromAxisAngle(up, wa); S.set(1, 1, 1); m4.compose(Pv, q, S); mulch.setMatrixAt(i, m4); // continuous bed along the wall
     });
     grass.castShadow = true; grass.receiveShadow = mulch.receiveShadow = true;
+    grass.userData.fixedBatch = mulch.userData.fixedBatch = true;
     this.group.add(grass, mulch);
     this.grassCount = spots.length;
   }
@@ -1939,11 +1930,37 @@ export class Landmarks {
       if (w.solidAt(x, terrainHeight(x, z) + 2, z)) continue;
       if ([[0, 0], [0.9, 0], [-0.9, 0], [0, 0.9], [0, -0.9]].some(([a, b]) => w.groundHeight(x + a, z + b) - terrainHeight(x + a, z + b) > 0.25)) continue; // not through steps or podiums
       if ((this.clearings || []).some(([cx, cz, cr]) => Math.hypot(x - cx, z - cz) < cr + r * 0.6)) continue; // statue plazas
-      list.push([x, z, r, mh]);
+      // A canopy centroid can be several metres from its trunk. Search the
+      // verge before accepting a tree over a footpath or a carriageway.
+      const margin = .24 + .062*r;
+      if (!w.onPavement(x,z,margin)) list.push([x,z,r,mh]);
+      else {
+        verge: for (let d=.8; d<=Math.min(5,r+.9); d+=.75) {
+          for (let j=0; j<12; j++) {
+            const angle = j*Math.PI/6 + i*.31, a = x + d*Math.cos(angle), b = z + d*Math.sin(angle);
+            if (w.onPavement(a,b,margin) || !w.lawnAt(a,b) || w.solidAt(a,terrainHeight(a,b)+1,b)) continue;
+            if (w.groundHeight(a,b)-terrainHeight(a,b) > .23) continue;
+            if ((this.clearings || []).some(([cx,cz,cr]) => Math.hypot(a-cx,b-cz) < cr+r*.6)) continue;
+            list.push([a,b,r,mh]);
+            break verge;
+          }
+        }
+      }
+    }
+    if (w.dedman) {
+      // Tree belts visible above the court wall and beside the gym.
+      for (const tree of [[306,638,6.24,12.8],[313,635,6.45,13.6],[322,639,5.45,12.9],
+          [327,632,4.87,10.5],[337,637,6.7,13.6],[345,633,5.8,11.9],[357,705,4.4,9.7],
+          [361,714,5.5,11.2],[357,722,3.4,8.8],[338,716,3.36,8.2],[300,685,3.08,7.42],[310,696,2.6,6.1],
+          [304,690,2.31,4.9],[299,680,2.42,5.34],[309,698,1.97,4.5],[336,721,2.2,5.4]]) {
+        const [x,z] = tree;
+        if (!w.onPavement(x,z,.96) && !w.solidAt(x,terrainHeight(x,z)+1,z) &&
+            !list.some(([a,b])=>Math.hypot(a-x,b-z)<4)) list.push(tree);
+      }
     }
     this.treeCrowns = []; // [x, crown centre y, z, radius, vertical radius] for holiday lights
     const trees = list.map(([x, z, r, mh]) => {
-      const crownR = Math.max(1.8, r);
+      const crownR = Math.max(1.8, r, mh * .28);
       // measured canopy top where lidar has it
       const h = Math.max(3.6, mh > 0 ? mh : Math.min(15, 3.4 + crownR * 1.3 + R() * 2)), y = terrainHeight(x, z);
       const v = 0.72 + R() * 0.5, warm = (R() - 0.5) * 0.16;
@@ -1952,18 +1969,19 @@ export class Landmarks {
       if (h >= 9.5) this.treeAnchors.push([x, y + h - 0.6, z]);
       return { x, y, z, r: crownR, h, yaw: R() * Math.PI * 2, color: new THREE.Color(v * (1 + warm), v, v * (1 - warm)) };
     });
+    if (w.cox) trees.push(...w.cox.trees);
     this.treeList = trees;
     this.treeCount = list.length;
   }
 
   /** Full trees nearby, impostors baked from them beyond. */
-  updateTreeLOD(cam, t = 0) { this.forest?.update(cam, t); updatePlanting(cam); }
+  updateTreeLOD(cam, t = 0, fov = 54, frustum = null) { this.forest?.update(cam, t, fov, frustum); updatePlanting(cam, frustum); }
 
   lamps() {
     const w = this.world, R = rng(8);
     const spots = [];
     for (const r of w.data.roads) {
-      if (r.t !== 'foot') continue;
+      if (r.t !== 'foot' || r.rec || r.cox) continue;
       const p = toPts(r.p);
       if (!p.some(([x, z]) => w.inCampus(x, z))) continue;
       let acc = R() * 34;
@@ -1977,8 +1995,23 @@ export class Landmarks {
         acc = (acc + L) % 34;
       }
     }
+    if (w.dedman) {
+      for(const [x,z] of [[311.15,708.7],[321.5,720.14]]) spots.push([x,z,Math.PI/4]);
+    }
+    if (w.cox) {
+      for (let i=spots.length-1;i>=0;i--) {
+        const [x,z]=spots[i];
+        if (x>-3 && x<92 && Math.abs(z-351)<20) spots.splice(i,1);
+      }
+    }
+    // Keep lamp posts out of the new stairs and their centre walks.
+    for(let i=spots.length-1;i>=0;i--) {
+      const [x,z] = spots[i];
+      if (Math.hypot(x-149,z-281)<10 || (x>216 && x<233 && Math.abs(z-91)<7) ||
+          (Math.abs(x-244)<5 && z>50 && z<68)) spots.splice(i,1);
+    }
     this.lampSpots = spots;
-    bakeLamps(spots, terrainHeight);
+    bakeLamps(spots.concat(w.cox?.lamps ?? []), terrainHeight);
     // SMU's standard campus lamp: verdigris-green post, banner arm, hexagonal frosted lantern with a finial
     const [poleGeo, headGeo] = F.lampGeometry();
     const ironMat = F.metal('#24382f', { rough: 0.5, metalness: 0.35 });
@@ -2011,8 +2044,11 @@ export class Landmarks {
       banners.setColorAt(i, i % 2 === 0 ? red : blue);
     });
     heads.computeBoundingSphere(); banners.computeBoundingSphere(); banners.castShadow = true;
+    heads.userData.fixedBatch = banners.userData.fixedBatch = true;
     this.group.add(heads, banners);
-    new NearInstances(this.group, poleGeo, ironMat, poleItems, { near: 38, far: F.lampFar(), shadow: true, limit: 520 });
+    const lampFar = F.lampFar();
+    this.sunFurniture.push({geometry:lampFar,items:poleItems});
+    new NearInstances(this.group, poleGeo, ironMat, poleItems, { near: 38, far: lampFar, shadow: true, limit: 520 });
   }
 
   /** Classic SMU wood-slat & black-iron campus benches along Main Quad & Bishop Blvd walks. */
@@ -2020,7 +2056,7 @@ export class Landmarks {
     const w = this.world, R = rng(42);
     const spots = [];
     for (const r of w.data.roads) {
-      if (r.t !== 'foot' || r.s) continue;
+      if (r.t !== 'foot' || r.s || r.rec || r.cox) continue;
       const p = toPts(r.p);
       if (!p.some(([x, z]) => x > -180 && x < 160 && z > 20 && z < 490)) continue;
       let acc = R() * 28;
@@ -2031,6 +2067,7 @@ export class Landmarks {
         const dx = (bx - ax) / L, dz = (bz - az) / L;
         for (let s = 32 - acc; s < L; s += 38) {
           const x = ax + dx * s + dz * (r.w / 2 + 0.85), z = az + dz * s - dx * (r.w / 2 + 0.85);
+          if (x > -24 && x < -6 && z > 42 && z < 64) continue;
           if (!w.solidAt(x, terrainHeight(x, z) + 0.6, z) && !w.onRoad(x, z) && !this.lampSpots.some(([a, b]) => Math.hypot(a - x, b - z) < 1.7) && !this.treeList.some((t) => Math.hypot(t.x - x, t.z - z) < 1.3 + 0.07 * t.r) && !spots.some((o) => Math.hypot(o[0] - x, o[1] - z) < 4)) spots.push([x, z, Math.atan2(dx, dz)]);
         }
         acc = (acc + L) % 38;
@@ -2048,6 +2085,7 @@ export class Landmarks {
       items.push({ m: m4.clone() });
       w.addCircleCollider(x, z, 0.6, y + 0.9);
     });
+    this.sunFurniture.push({geometry:woodFar,items},{geometry:ironFar,items});
     new NearInstances(this.group, woodGeo, F.wood('#8a5836'), items, { near: 34, far: woodFar, shadow: true, limit: 240 });
     new NearInstances(this.group, ironGeo, F.metal('#1b1d20', { rough: 0.45, metalness: 0.5 }), items, { near: 34, far: ironFar, shadow: true, limit: 240 });
   }
@@ -2056,7 +2094,14 @@ export class Landmarks {
     const w = this.world;
     w.addZone('Main Quad', [[-75, 70], [35, 70], [35, 272], [-75, 272]]);
     if (this.boulevardZone) w.addZone('The Boulevard', this.boulevardZone);
-    if (this.coxQuadZone) w.addZone('David B. Miller Business Quadrangle', this.coxQuadZone);
+    if (w.cox) {
+      w.addZone('David B. Miller Business Quadrangle', w.cox.zone);
+      Object.assign(w.named[0], {arrival:[5,351,Math.PI/2],sub:'Edwin L. Cox School of Business · 2024'});
+      w.addZone('Katy and Kyle Miller Courtyard',w.cox.garden);
+      Object.assign(w.named[0], {arrival:[34,358.3,Math.PI/2],sub:'Between Maguire and Crow'});
+      w.addZone('Justin B. Cox Family Commons',w.cox.commons.zone);
+      Object.assign(w.named[0], {arrival:[89.8,351,Math.PI/2],sub:'Fincher · Bistro and Overlook'});
+    }
   }
 
   makeCheckpoints() {
@@ -2093,6 +2138,8 @@ export class Landmarks {
     windTime.value = t;
     for (const f of this.anim) f(t);
     this.wb?.update(night);
+    // The architectural wash comes on earlier than the street lights.
+    coxLights.value=THREE.MathUtils.smoothstep(night,.001,.095)*.84+.16*night;
     nightUniforms.uLampK.value = Math.max(0, (night - 0.15) / 0.85);
     if (this.lampMat) {
       this.lampMat.color.set(night > 0.35 ? '#ffe4a8' : '#f3efe4');
@@ -2459,55 +2506,5 @@ function scoreboardTexture() {
   draw();
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   t.userData.draw = (state) => { draw(state); t.needsUpdate = true; };
-  return t;
-}
-
-
-/** Herringbone red-brick & cast-limestone courtyard plaza texture for the Katy and Kyle Miller Courtyard. */
-function coxPlazaTexture() {
-  const c = document.createElement('canvas'); c.width = c.height = 512;
-  const g = c.getContext('2d'), R = rng(2024);
-  g.fillStyle = '#d9d0be'; g.fillRect(0, 0, 512, 512);
-  // Warm herringbone brick pavers inside limestone grid borders
-  const bSize = 16;
-  for (let y = 0; y < 512; y += bSize) {
-    for (let x = 0; x < 512; x += bSize) {
-      const v = (R() - 0.5) * 18;
-      g.fillStyle = `rgb(${(172 + v) | 0},${(104 + v * 0.7) | 0},${(86 + v * 0.6) | 0})`;
-      g.fillRect(x + 1, y + 1, bSize - 2, bSize - 2);
-    }
-  }
-  // Crisp cast-limestone walkway bands framing the courtyard
-  g.strokeStyle = '#ebe4d4'; g.lineWidth = 22;
-  g.strokeRect(18, 18, 476, 476);
-  g.fillStyle = '#ebe4d4';
-  g.fillRect(242, 0, 28, 512);
-  g.fillRect(0, 242, 512, 28);
-  // Central circular limestone medallion
-  g.fillStyle = '#e5ddcb';
-  g.beginPath(); g.arc(256, 256, 78, 0, Math.PI * 2); g.fill();
-  g.strokeStyle = '#b4a892'; g.lineWidth = 4; g.stroke();
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
-  return t;
-}
-
-/** Engraved limestone plaque for the SMU Cox School of Business monument sign. */
-function coxMonumentTexture() {
-  const c = document.createElement('canvas'); c.width = 768; c.height = 220;
-  const g = c.getContext('2d');
-  g.fillStyle = '#f1ebe0'; g.fillRect(0, 0, 768, 220);
-  g.strokeStyle = '#c9beaa'; g.lineWidth = 8; g.strokeRect(12, 12, 744, 196);
-  g.fillStyle = '#c8102e'; g.fillRect(48, 36, 672, 6);
-  g.fillStyle = '#262320'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.font = '700 34px Georgia, serif';
-  g.fillText('SMU COX SCHOOL OF BUSINESS', 384, 90);
-  g.fillStyle = '#4b453d'; g.font = '600 22px Georgia, serif';
-  g.fillText('DAVID B. MILLER BUSINESS QUADRANGLE', 384, 140);
-  g.fillStyle = '#354ca1'; g.fillRect(48, 176, 672, 6);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
   return t;
 }

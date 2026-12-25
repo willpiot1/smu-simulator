@@ -1,6 +1,9 @@
+import { floorY } from './classrooms.js';
 import * as THREE from 'three';
 import { disposePerson } from './people.js';
 import { makePerson, animatePerson, randomLook, cheer } from './characters.js';
+import { coxWalk, terraceWalk, crowWalk } from './cox.js';
+import { recCircuits, front } from './forecourt.js';
 import { rng } from './world.js';
 
 const NAMES = ['Tripp', 'Mary Kate', 'Hayes', 'Sloane', 'Beau', 'Kennedy', 'Grayson', 'Caroline', 'Brooks', 'Avery', 'Walker', 'Ellie', 'Cole',
@@ -50,10 +53,10 @@ export class NPCs {
       const model = makePerson(look);
       model.userData.look = look; scene.add(model);
       // most students hang around the heart of campus (Dallas Hall to the stadium)
-      const node = R() < 0.65 ? world.randomNode(R, [40, 380], [0, 420]) : world.randomNode(R);
+      const node = i >= count-10 ? world.randomNode(R, [-17, 83], [0, 60]) : R() < 0.65 ? world.randomNode(R, [40, 380], [0, 420]) : world.randomNode(R);
       const [x, z] = world.graph.nodes[node];
       const npc = {
-        id: i, name: names[i % names.length] + (i >= names.length ? ` ${Math.floor(i / names.length) + 1}` : ''),
+        id: i, name: names[i % names.length] + (i >= names.length ? ` ${String.fromCharCode(65 + (i * 7) % 26)}.` : ''),
         model, pos: new THREE.Vector3(x, world.groundHeight(x, z), z), from: node, to: node, yaw: R() * 6.28,
         speed: 1.1 + R() * 0.6, pause: R() * 3, mode: 'walk', curSpeed: 0, side: (R() - 0.5) * 1.2,
         bubble: null, bubbleT: 0, cool: 5 + R() * 20,
@@ -63,6 +66,91 @@ export class NPCs {
     }
     this.settle(R, benches);
     this.R = R;
+    const lite=this.list.length<40;
+    if (world.dedman) this.assignWalkers(recCircuits(),lite?[3,0,2]:[8,7,10],[1.35,1.44,1.58],'rec');
+    if (world.cox) this.assignWalkers([coxWalk,terraceWalk,crowWalk],lite?[1,1,1]:[9,5,5],[1.33,1.48,1.46],'cox');
+    if (world.cox) this.populateCommons(lite);
+  }
+
+  populateCommons(lite) {
+    const R=rng(1977);
+    const student=(x,z,yaw,mode='idle',style)=>{
+      const look={...randomLook(R),backpack:mode!=='idle',studying:mode==='idle',hat:'none'};
+      if ((this.list.length%4)===1) look.shirt='#2f6b4a';
+      if ((this.list.length%6)===3) look.shirt='#e3d8c0';
+      if(style)Object.assign(look,style);
+      const n=this.add({x,z:z+351,yaw,mode,look,name:NAMES[this.list.length%NAMES.length]});
+      n.commons=true;
+      return n;
+    };
+    for(const [i,[x,z,y,yaw,pose]] of this.world.cox.commons.seats.entries()) {
+      if(lite&&i%3) continue;
+      const n=student(x,z,yaw);
+      n.pos.y=-8.23+y; n.pose=pose;
+    }
+    // Keep the two directions on opposite sides of the main stair.
+    const stair=[[92.46,.64],[105.93,.64],[106.52,.28],[106.52,-.29],[105.93,-.64],
+      [92.46,-.64],[91.92,-.29],[91.92,.28]].map(([x,z])=>[x,z+351]);
+    for(const [x,s] of lite?[[99,1]]:[[101.87,1],[99.84,-1]]) {
+      const n=student(x,s*.64,s*Math.PI/2,'cox');
+      n.route=stair; n.corner=s===1?1:5; n.speed=1.12;
+    }
+    const route=[[89.76,-11],[89.91,-2],[89.89,7],[89.93,13.51],[94.5,13.77],
+      [98.68,13.46],[98.73,5],[98.54,4.04],[96.26,3.02],[94.95,1.74],
+      [94.84,-2.08],[96.37,-3.16],[98.47,-4.18],[98.72,-13.38],[95.3,-13.65],[90.13,-13.35]]
+      .map(([x,z])=>[x,z+351]);
+    for(const k of lite?[0,8]:[0,2,4,7,11,13]){
+      const [x,z]=route[k], [a,b]=route[k+1];
+      const n=student(x,z-351,Math.atan2(a-x,b-z),'cox');
+      n.route=route; n.corner=k+1; n.speed=1.29;
+    }
+    const barista=student(94.83,19.19,Math.PI+.24);
+    barista.pose='talk';
+    for (const [i,seat] of this.world.lower.seats.entries()) {
+      if(lite && seat.pose==='study' && i%3)continue;
+      const palette=['#75464d','#254760','#938f85','#f3e9d4','#5d6156','#273346','#a8c2ca','#223953','#765432','#735986','#231f23','#d83541','#aba2a0'];
+      const style=seat.pose==='talk'?{shirt:'#3f5264',pants:'#27232a',hairStyle:'short'}:
+        {shirt:palette[(i*7+Math.floor(i/4))%palette.length],hat:i%13===7?'cap':'none'};
+      const n=student(seat.x,seat.z-351,seat.yaw,'idle',style);
+      n.pos.y=floorY+seat.y;
+      n.pose=seat.pose;
+      n.lowerRoom=seat.room;
+      n.model.userData.teaching=seat.pose==='talk';
+      n.model.visible=false;
+      n.lines=seat.pose==='talk'?['Let’s look at the next case.','What would you recommend?']:['I’ll share my notes after class.'];
+    }
+    barista.lines=['The cold brew is ready.', 'There are more seats up on the overlook.'];
+  }
+
+  /** Redistribute existing walkers. A small mobile crowd uses fewer lanes. */
+  assignWalkers(routes,count,speeds,mode) {
+    const available=this.list.filter(n=>n.mode==='walk');
+    for (const [i,route] of routes.entries()) {
+      const lengths=route.map(([x,z],j)=>{
+        const [a,b]=route[(j+1)%route.length];
+        return Math.hypot(x-a,z-b);
+      });
+      const total=lengths.reduce((a,b)=>a+b,0);
+      for(let j=0;j<count[i] && available.length;j++) {
+        const n=available.shift();
+        let distance=total*(j+.18+this.R()*.45)/count[i], k=0;
+        while (distance>lengths[k]) distance-=lengths[k++];
+        const [x,z]=route[k], next=(k+1)%route.length, [a,b]=route[next];
+        const s=distance/lengths[k], px=x+(a-x)*s, pz=z+(b-z)*s;
+        n.pos.set(px,this.world.groundHeight(px,pz),pz);
+        n.yaw=Math.atan2(a-x,b-z);
+        n.route=route; n.corner=next; n.mode=mode;
+        // Shared pace within each lane avoids faster walkers overtaking
+        // in the narrow stair runs. Tag releases them to the campus graph.
+        n.speed=speeds[i];
+      }
+    }
+  }
+
+  followCircuit(n,dt) {
+    const [x,z]=n.route[n.corner];
+    const left=this.steer(n,x,z,n.speed,dt);
+    if (left<.16) n.corner=(n.corner+1)%n.route.length;
   }
 
   /** Not everyone is on the move: friends stop to talk beside the walks, share benches, or sit out on the lawn. */
@@ -72,6 +160,31 @@ export class NPCs {
       const a0 = R() * 6.28;
       for (let i = 0; i < k && free.length; i++) { const a = a0 + (i / k) * 6.283 + (R() - 0.5) * 0.45, r = rad * (0.9 + R() * 0.25), px = x + Math.sin(a) * r, pz = z + Math.cos(a) * r; this.place(free.pop(), kind, px, pz, a + Math.PI + (R() - 0.5) * 0.5); }
     };
+    // Lunch on the quad, classmates meeting outside Dallas Hall and a study
+    // group by the colonnade. Keep the main path down the axis open.
+    for (const [pose,x,z,k,r] of [['lawn',-20,155,3,1.18],['talk',-13,93,2,.72],
+        ['lawn',-30,82,3,1.02],['talk',-20,53,3,.8],['talk',-10,49,2,.7]]) {
+      const y = W.groundHeight(x,z);
+      if (!W.solidAt(x,y+.6,z)) ring(pose,x,z,k,r);
+    }
+    if (W.dedman) {
+      ring('talk', 309.65, 681, 2, .77);
+      ring('talk', 326.2, 679.5, 2, .73);
+      ring('talk', ...front(-1.92,2.26), 3, .61);
+      ring('talk', ...front(2.04,2.32), 2, .55);
+      ring('talk', ...front(-3.4,11.54), 3, .69);
+      ring('talk', ...front(1.05,10.75), 3, .74);
+      ring('talk', ...front(-22.5,26.12), 2, .64);
+      ring('talk', ...front(7.24,19.89), 2, .66);
+    }
+    if (W.cox && free.length>=6) {
+      // A small study group and classmates under the arcades leave the
+      // sightline from the inscription to Fincher open.
+      this.place(free.pop(),'sit',28.37,351+8.28,-Math.PI/2);
+      this.place(free.pop(),'sit',78.10,351-8.17,-Math.PI/2);
+      ring('talk',43.25,351-14.14,2,.59);
+      ring('talk',53.8,351+16.54,2,.63);
+    }
     let turn = 0;
     for (let tries = 0; tries < 160 && free.length; tries++) {
       const what = turn % 5;
@@ -104,7 +217,7 @@ export class NPCs {
   nearest(pos, maxD) {
     let best = null, bd = maxD;
     for (const n of this.list) {
-      if (n.mode === 'hidden' || n.mode === 'scripted') continue; // the marching band keeps marching
+      if (n.commons || n.vendor || n.mode === 'hidden' || n.mode === 'scripted') continue; // the marching band keeps marching
       const d = Math.hypot(n.pos.x - pos.x, n.pos.z - pos.z);
       if (d < bd) { bd = d; best = n; }
     }
@@ -119,7 +232,7 @@ export class NPCs {
     const ox = n.pos.x, oz = n.pos.z;
     n.pos.x += (dx / d) * step; n.pos.z += (dz / d) * step;
     this.world.collide(n.pos, 0.35);
-    const gh = this.world.groundHeight(n.pos.x, n.pos.z);
+    const gh = this.world.groundHeight(n.pos.x, n.pos.z, n.commons?n.pos.y:null);
     if (gh > n.pos.y + 0.6) { n.pos.x = ox; n.pos.z = oz; }
     n.pos.y = gh;
     const want = Math.atan2(dx, dz);
@@ -129,14 +242,53 @@ export class NPCs {
     return d - step;
   }
 
+  // Fade passers-by only where they cross the line between the camera
+  // and the player. Someone in front of the player remains fully visible.
+  clearSight(camera, player) {
+    const p = player.pos, dx = p.x-camera.x, dz = p.z-camera.z;
+    const len2 = dx*dx+dz*dz;
+    for (const n of this.list) {
+      if (!n.model.visible) continue;
+      const mat = n.model.userData.mesh.material;
+      const opacity = mat.userData.u.uVisibility;
+      opacity.value = 1;
+      if (player.flying || len2 < .1) continue;
+      const x = n.pos.x-camera.x, z = n.pos.z-camera.z;
+      const t = (x*dx+z*dz)/len2;
+      // Fade out before the camera cuts through a passing student.
+      if (camera.y-n.pos.y>-.15 && camera.y-n.pos.y<2.15)
+        opacity.value=THREE.MathUtils.smoothstep(x*x+z*z,.23,.96);
+      if (t < 0 || t >= 1) continue;
+      const h = camera.y+(p.y+1-camera.y)*t-n.pos.y;
+      if (h > 2.25 || h < -.3) continue;
+      const dist = Math.hypot(x-t*dx,z-t*dz);
+      const overlap = 1-THREE.MathUtils.smoothstep(dist,.31,.74);
+      opacity.value *= 1-overlap*(1-THREE.MathUtils.smoothstep(t,.79,1))*(1-THREE.MathUtils.smoothstep(h,1.75,2.25));
+    }
+  }
+
   update(dt, playerPos, t, game) {
     for (const n of this.list) {
       const dp = Math.hypot(n.pos.x - playerPos.x, n.pos.z - playerPos.z);
-      const far = dp > 220;
+      if(!n.lowerRoom&&playerPos.y < -11 && !this.world.root.visible) {
+        n.model.visible=false;n.bubbleT=0;continue;
+      }
+      if(n.lowerRoom) {
+        const r=n.lowerRoom;
+        if(!this.world.lower.contains(playerPos.x,playerPos.y,playerPos.z) ||
+          (playerPos.z<309.6 && (playerPos.x<r.left||playerPos.x>r.right)) ||
+          (playerPos.z>=309.6 && Math.abs(playerPos.x-(r.left+r.right)*.5)>11)){
+          n.model.visible=false; n.bubbleT=0; continue;
+        }
+      }
+      const far = dp > (n.commons?56:220);
+      if(n.commons&&far){ n.model.visible=false; continue; }
       if (n.mode === 'hidden') { n.model.visible = false; continue; }
       n.model.visible = !far;
       if (game && game.controls(n)) {
         // the active mini-game moves this NPC
+      } else if (n.mode === 'rec' || n.mode === 'cox') {
+        this.followCircuit(n,dt);
       } else if (n.mode === 'idle' || n.mode === 'scripted') {
         // event extras: tailgaters / carolers stand around, the band is moved by its event
         if (n.mode === 'idle') n.curSpeed = 0;
@@ -145,14 +297,31 @@ export class NPCs {
           n.mode = n.homeMode = 'walk'; n.home = n.pose = null; n.from = n.to = b;
         }
       } else if (n.mode === 'walk') {
+        if (n.route) {
+          // A game of tag can end well off the stairs. Rejoin the nearest
+          // accessible campus walk instead of crossing buildings to spawn.
+          let best=Infinity;
+          this.world.graph.nodes.forEach(([x,z],i)=>{
+            const d=(x-n.pos.x)**2+(z-n.pos.z)**2;
+            if (this.world.graph.ok[i] && d<best) { best=d; n.from=n.to=i; }
+          });
+          n.route=null;
+          n.pause=0;
+        }
         if (n.pause > 0) { n.pause -= dt; n.curSpeed = 0; }
         else {
           const [tx, tz] = this.world.graph.nodes[n.to];
           const [fx, fz] = this.world.graph.nodes[n.from];
           // walk slightly to one side of the path so people pass each other
           const ex = tx - fx, ez = tz - fz, el = Math.hypot(ex, ez) || 1;
-          const left = this.steer(n, tx - (ez / el) * n.side, tz + (ex / el) * n.side, n.speed, far ? Math.min(dt * 4, 0.5) : dt);
-          if (left < 0.4) {
+          const left = this.steer(n, tx - (ez / el) * n.side, tz + (ex / el) * n.side, n.speed, dt);
+          // Reroute around a blocked path instead of walking in place at a tree.
+          n.blocked = n.curSpeed < .1 ? (n.blocked || 0) + dt : 0;
+          if (n.blocked > 1.25) {
+            [n.from, n.to] = [n.to, n.from];
+            n.side *= -.8;
+            n.blocked = 0;
+          } else if (left < 0.4) {
             this.pickNext(n);
             if (Math.random() < 0.04) n.pause = 2 + Math.random() * 5;
           }
@@ -163,7 +332,7 @@ export class NPCs {
       n.model.rotation.y = n.yaw;
       const u = n.model.userData; if (n.pose !== undefined) { const still = n.mode === 'idle' && n.pose; u.pose = still && still !== 'talk' ? still : 'walk'; u.talk = still === 'talk'; }
       if (n.cheer > 0) { n.cheer -= dt; animatePerson(n.model, 0, dt); cheer(n.model, t); }
-      else animatePerson(n.model, n.curSpeed, dt);
+      else animatePerson(n.model, n.curSpeed, dt, false, dp < 18 ? this.world : null);
 
       // idle chatter near the player
       n.cool -= dt;

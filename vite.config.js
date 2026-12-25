@@ -1,3 +1,6 @@
+import { packedAssets } from './tools/packed_assets.mjs';
+import { packedTerrain } from './tools/terrain_pack.mjs';
+import { phoneBuild } from './tools/phone_build.mjs';
 import { defineConfig } from 'vite';
 
 // `vite build` -> dist/ for the web (hashed, cacheable files).
@@ -15,7 +18,7 @@ export default defineConfig(({ mode }) => {
   const standalone = mode === 'standalone';
   return {
     base: './',
-    plugins: [absoluteOgImage()],
+    plugins: [packedAssets(standalone), packedTerrain(), absoluteOgImage(), !standalone && phoneBuild()],
     json: { stringify: true },
     build: {
       assetsInlineLimit: standalone ? 100_000_000 : 4096,

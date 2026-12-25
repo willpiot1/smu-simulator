@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeParts } from './mergeParts.js';
 import { terrainHeight, flattenTerrain } from './terrain.js';
 
 /*
@@ -211,13 +211,13 @@ export function buildWashburne(group, world) {
       new THREE.CylinderGeometry(0.06, 0.06, 7.44, 8).rotateZ(Math.PI / 2).translate(0, 2.44, 0),
       new THREE.CylinderGeometry(0.03, 0.03, 7.32, 6).rotateZ(Math.PI / 2).translate(0, 0.03, back),
     ];
-    add(mergeGeometries(frame).translate(cx, y0 + 0.1, gz), white);
+    add(mergeParts(frame).translate(cx, y0 + 0.1, gz), white);
     const nets = [
       new THREE.PlaneGeometry(7.32, Math.hypot(2.44, 2)).rotateX(Math.atan2(2, 2.44) * -s).translate(0, 1.22, back / 2),
       new THREE.PlaneGeometry(2, 2.44).rotateY(Math.PI / 2).translate(-3.66, 1.22, back / 2),
       new THREE.PlaneGeometry(2, 2.44).rotateY(Math.PI / 2).translate(3.66, 1.22, back / 2),
     ];
-    add(mergeGeometries(nets.map((g) => g.toNonIndexed())).translate(cx, y0 + 0.1, gz), net, false);
+    add(mergeParts(nets).translate(cx, y0 + 0.1, gz), net, false);
   }
   // high-jump landing mat on the south apron
   add(box(5, 0.75, 4, cx - 5, y0 + 0.47, cz + 81.5), mat('#1f5fb4', 0.85));
@@ -237,8 +237,8 @@ export function buildWashburne(group, world) {
   for (let z = z0 + 4; z < z1 - 2; z += 8) backBits.push(box(0.5, topY + 0.2, 1.1, xb - 0.25, y0 + (topY + 0.2) / 2, z));
   backBits.push(box(0.4, 0.5, L, xb - 0.2, y0 + POD + 0.1, zc), box(2.8, 0.35, L + 0.4, xb + 1.1, y0 + topY + 0.57, zc));
   for (let z = z0 + 8; z < z1 - 4; z += 8) glassBits.push(box(0.08, 1.6, 3.2, xb - 0.04, y0 + POD + 2.2, z));
-  add(mergeGeometries(backBits), stone);
-  add(mergeGeometries(glassBits), mat('#1d2430', 0.2, 0.4), false);
+  add(mergeParts(backBits), stone);
+  add(mergeParts(glassBits), mat('#1d2430', 0.2, 0.4), false);
   // stepped concrete seating deck
   const prof = new THREE.Shape();
   prof.moveTo(xf, POD); prof.lineTo(rowX(0), POD);
@@ -272,8 +272,8 @@ export function buildWashburne(group, world) {
       a = ai + 0.7;
     }
   }
-  add(mergeGeometries(benchGeos.grey), mat('#c4c8cc', 0.38, 0.65));
-  add(mergeGeometries(benchGeos.red), mat('#b3122e', 0.5, 0.25));
+  add(mergeParts(benchGeos.grey), mat('#c4c8cc', 0.38, 0.65));
+  add(mergeParts(benchGeos.red), mat('#b3122e', 0.5, 0.25));
   // aisle and front handrails
   const railM = mat('#3a3d42', 0.5, 0.6), rails = [];
   for (const ai of aisles) {
@@ -282,14 +282,14 @@ export function buildWashburne(group, world) {
   }
   rails.push(new THREE.CylinderGeometry(0.035, 0.035, L, 6).rotateX(Math.PI / 2).translate(xf - 0.1, y0 + POD + 1.05, zc));
   for (let z = z0 + 1; z < z1; z += 2.5) rails.push(new THREE.CylinderGeometry(0.025, 0.025, 1.05, 5).translate(xf - 0.1, y0 + POD + 0.52, z));
-  add(mergeGeometries(rails), railM, false);
+  add(mergeParts(rails), railM, false);
   // podium front: white roll-up doors between brick piers, the MUSTANGS banner, bronze lettering
   const doors = [];
   for (let z = z0 + 3; z + 3.8 < z1 - 2; z += 5.2) {
     if (z + 4 > zc - 9 && z < zc + 9) continue; // banner bay
     doors.push(box(0.06, 2.7, 3.9, xf + 0.03, y0 + 1.45, z + 1.95));
   }
-  add(mergeGeometries(doors), mat('#f1f1ee', 0.6));
+  add(mergeParts(doors), mat('#f1f1ee', 0.6));
   const ban = new THREE.Mesh(new THREE.PlaneGeometry(17, 3.0), new THREE.MeshStandardMaterial({ map: bannerTex(), roughness: 0.8 }));
   ban.rotation.y = Math.PI / 2; ban.position.set(xf + 0.05, y0 + 1.6, zc); group.add(ban);
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(26, 1.6), new THREE.MeshStandardMaterial({ map: signTex(), transparent: true, roughness: 0.5, metalness: 0.5 }));
@@ -338,8 +338,8 @@ export function buildWashburne(group, world) {
     fGeo.push(g.translate(cx + (ua + ub) / 2, y0 + 0.95, cz + (va + vb) / 2));
     pGeo.push(new THREE.CylinderGeometry(0.04, 0.04, 2, 5).translate(cx + ua, y0 + 1, cz + va));
   }
-  add(mergeGeometries(fGeo), mat('#1b2a57', 0.9), false);
-  add(mergeGeometries(pGeo), railM, false);
+  add(mergeParts(fGeo), mat('#1b2a57', 0.9), false);
+  add(mergeParts(pGeo), railM, false);
 
   // --- light towers (three each side), lamps glow after dark
   const lampGeos = [], poleGeos = [];
@@ -350,14 +350,14 @@ export function buildWashburne(group, world) {
     const rack = [];
     for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) rack.push(new THREE.BoxGeometry(0.55, 0.45, 0.25).translate((c - 1.5) * 0.7, r * 0.6, 0));
     rack.push(new THREE.BoxGeometry(3.0, 0.1, 0.1).translate(0, -0.35, -0.2), new THREE.BoxGeometry(3.0, 0.1, 0.1).translate(0, 1.55, -0.2));
-    const rg = mergeGeometries(rack);
+    const rg = mergeParts(rack);
     rg.rotateX(0.35); rg.rotateY(face); rg.translate(x, y0 + H + 0.2, z);
     lampGeos.push(rg);
     world.addCircleCollider(x, z, 0.5, y0 + H);
   }
-  add(mergeGeometries(poleGeos), mat('#8c9096', 0.5, 0.6));
+  add(mergeParts(poleGeos), mat('#8c9096', 0.5, 0.6));
   const lampMat = new THREE.MeshStandardMaterial({ color: '#d8d8d2', emissive: '#fff4dc', emissiveIntensity: 0, roughness: 0.4, metalness: 0.3 });
-  add(mergeGeometries(lampGeos), lampMat, false);
+  add(mergeParts(lampGeos), lampMat, false);
   out.lamps = lampMat;
   out.update = (night) => {
     lampMat.emissiveIntensity = night > 0.3 ? 4 * night : 0;

@@ -17,7 +17,7 @@
   <link rel="apple-touch-icon" href="/src/assets/mustang-favicon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <link rel="stylesheet" href="/src/style.css" />
   <link rel="stylesheet" href="/src/touch.css" />
   <link rel="stylesheet" href="/src/gamepad.css" />
@@ -28,17 +28,18 @@
   <!-- Boot / title -->
   <div id="boot">
     <div class="bootPhoto"></div>
-    <div class="title">SMU&nbsp;&nbsp;SIMULATOR</div>
-    <div class="subtitle">THE HILLTOP · DALLAS, TEXAS</div>
+    <div class="edition">DALLAS, TEXAS</div>
+    <div class="wordmark">SMU<span>SIMULATOR</span></div>
+    <button id="bootRoam" class="pill primary" onclick="this.disabled=true; this.textContent='Starting free roam…'">FREE ROAM <span aria-hidden="true">→</span></button>
     <div class="bar"><div id="bootFill"></div></div>
     <div id="bootMsg">Loading the Hilltop…</div>
   </div>
 
   <div id="titleMenu" class="hidden">
-    <div class="title">SMU&nbsp;&nbsp;SIMULATOR</div>
-    <div class="subtitle">THE HILLTOP · DALLAS, TEXAS</div>
-    <button id="btnPlay" class="pill primary">PLAY</button>
-    <button id="btnQuick" class="pill hidden">JUMP STRAIGHT IN</button>
+    <div class="edition">DALLAS, TEXAS</div>
+    <div class="wordmark">SMU<span>SIMULATOR</span></div>
+    <button id="btnPlay" class="pill primary">PLAY <span aria-hidden="true">→</span></button>
+    <button id="btnQuick" class="pill hidden">RESUME FREE ROAM</button>
     <button id="btnAbout" class="linkish">About &amp; credits</button>
     <div class="fanNote">Fan-made · Not affiliated with or endorsed by Southern Methodist University</div>
   </div>
@@ -81,8 +82,10 @@
     <div id="clock"><div id="clockTime">--:--</div><div id="clockWx">&nbsp;</div></div>
     <button id="btnSettings" title="Settings (Esc)">⚙</button>
 
+    <button id="activities" aria-expanded="false" aria-controls="gamesPanel">Activities <span aria-hidden="true">+</span></button>
     <div id="gamesPanel">
-      <button class="gameBtn" id="btnTour"><kbd>H</kbd> HILLTOP TOUR SPEEDRUN</button>
+      <button class="gameBtn" id="btnTour"><kbd>H</kbd> HILLTOP TOUR</button>
+      <button class="gameBtn" id="btnCoffee"><kbd>J</kbd> COFFEE RUN</button>
       <button class="gameBtn" id="btnPeruna"><kbd>P</kbd> FIND PERUNA</button>
       <button class="gameBtn passBtn" id="btnPassport"><kbd>L</kbd> CAMPUS PASSPORT <b id="passCount">0/16</b></button>
     </div>
@@ -129,6 +132,29 @@
     </div>
   </div>
 
+  <dialog id="padSetup" aria-labelledby="padTitle">
+    <div class="padHeader"><h2 id="padTitle">DualShock 4</h2><span id="padLive"></span></div>
+    <p id="padPair">Connect by USB or pair over Bluetooth, then press a button.</p>
+    <div class="padBindings">
+      <div><kbd class="ps">L</kbd> Move <em>L3 sprint</em></div>
+      <div><kbd class="ps">R</kbd> Look <em>R3 zoom</em></div>
+      <div><kbd class="ps x">×</kbd> Jump or climb</div>
+      <div><kbd class="ps s">□</kbd> Interact or land</div>
+      <div><kbd class="ps t">△</kbd> Outfit or flight view</div>
+      <div><kbd class="ps o">○</kbd> Zip or descend</div>
+      <div><kbd class="ps">L1 / R1</kbd> Cycle rides</div>
+      <div><kbd class="ps">L2</kbd> Sprint or brake</div>
+      <div><kbd class="ps">R2</kbd> Swing or throttle</div>
+      <div><kbd class="ps">OPTIONS</kbd> Pause</div>
+      <div><kbd class="ps">↑</kbd> Map <em>↓ Passport</em></div>
+      <div><kbd class="ps">→</kbd> Activities and chat</div>
+    </div>
+    <p>Hold R3 to face forward on foot or on wheels. Press the touchpad to open the map.</p>
+    <label>Stick dead zone <output for="padDead" id="padDeadValue"></output><input type="range" min="6" max="32" step="2" id="padDead"></label>
+    <label>Vertical look <select id="padPitch"><option value="normal">Normal</option><option value="invert">Inverted</option></select></label>
+    <label>L3 sprint <select id="padSprint"><option value="toggle">Toggle until stopped</option><option value="hold">Hold</option></select></label>
+    <button class="pill primary" id="padDone">Done</button>
+  </dialog>
   <div id="settings" class="hidden">
     <h2>SETTINGS</h2>
     <label>Time of day
@@ -137,7 +163,9 @@
         <option value="dawn">Dawn</option>
         <option value="morning">Morning</option>
         <option value="noon">Noon</option>
+        <option value="afternoon">Afternoon</option>
         <option value="golden">Golden hour</option>
+        <option value="sunset">Sunset</option>
         <option value="dusk">Dusk</option>
         <option value="night">Night</option>
       </select>
@@ -148,6 +176,7 @@
         <option value="clear">Clear</option>
         <option value="cloudy">Overcast</option>
         <option value="rain">Rain</option>
+        <option value="haze">Haze</option>
       </select>
     </label>
     <label>Season
@@ -191,6 +220,7 @@
     <label class="check"><input type="checkbox" id="setShadows" checked /> Shadows</label>
     <label class="check"><input type="checkbox" id="setNames" checked /> Name tags</label>
     <label>Mouse sensitivity <input type="range" id="setSens" min="0.3" max="2.5" step="0.1" value="1" /></label>
+    <button class="padSetup" id="btnPadSetup">PS4 controller <span id="padStatus">Connect a controller</span></button>
     <div class="controls">
       <b>Controls</b><br />
       WASD / arrows: move · Shift: sprint / boost · Space: jump / web-launch<br />

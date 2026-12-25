@@ -1,3 +1,6 @@
+import { drawLowerMap, reached } from './indoorMap.js';
+import { contains, roomAt } from './classrooms.js';
+import { drawDirections } from './directions.js';
 import { toPts, pointInPoly, displayName } from './world.js';
 
 const $ = (id) => document.getElementById(id);
@@ -95,6 +98,11 @@ export class BigMap {
       this.player = player;
       this.resize();
       this.view.x = player.pos.x; this.view.z = player.pos.z;
+      if (contains(player.pos.x, player.pos.y, player.pos.z)) {
+        this.view.x = 75.5;
+        this.view.z = 311;
+        this.view.s = Math.min(MAX_S, this.W/57, this.H/42);
+      }
       this.clampView();
       $('bmSearch').value = '';
       this.showResults([]);
@@ -191,6 +199,14 @@ export class BigMap {
   }
 
   clickAt(sx, sy) {
+    if (this.showPlan) {
+      const [x,z] = this.toWorld(sx,sy);
+      const room = roomAt(x);
+      if (room && z>=294 && z<=316.2) {
+        const name = z<311 ? room.id : 'Cox Lower Level';
+        return this.select(this.places.list.find(p => p.entry?.lower && p.name.startsWith(name)),false);
+      }
+    }
     // a label under the cursor?
     for (const L of this.labelBoxes) {
       if (sx >= L.x0 - 4 && sx <= L.x1 + 4 && sy >= L.y0 - 4 && sy <= L.y1 + 4) return this.select(L.p, false);
@@ -212,8 +228,11 @@ export class BigMap {
     $('bmCard').querySelector('.bmName').textContent = p.name;
     $('bmCard').querySelector('.bmSub').textContent = p.sub || kindLabel(p);
     if (fly) {
-      this.fly = { x: p.x, z: p.z, s: Math.max(this.view.s, p.road ? 1.2 : 2) };
+      this.fly = p.entry?.lower
+        ? {x:75.5,z:311,s:Math.min(MAX_S,this.W/57,this.H/42)}
+        : {x:p.x,z:p.z,s:Math.max(this.view.s,p.road ? 1.2 : 2)};
     }
+    this.baseDirty = true;
     this.updateCard();
   }
 
@@ -225,7 +244,10 @@ export class BigMap {
     const walk = Math.max(1, Math.round(m / 1.35 / 60));
     const el = $('bmCard').querySelector('.bmDist');
     el.classList.remove('err');
-    el.textContent = m < 15 ? 'You are here' : `${dist} · ${walk} min walk`;
+    const target = {...this.sel, lower:this.sel.entry?.lower};
+    el.textContent = reached(this.player.pos,target) ? 'You are here'
+      : target.lower && contains(this.player.pos.x,this.player.pos.y,this.player.pos.z) ? 'Cox Lower Level'
+      : target.lower ? 'Via the Fincher stairs' : `${dist} · ${walk} min walk`;
   }
 
   // ---------- drawing ----------
@@ -254,7 +276,16 @@ export class BigMap {
     g.fillStyle = COL.campusBld; g.fill(this.pCampusBld);
     g.strokeStyle = COL.campusLine; g.lineWidth = 0.9 * px; g.stroke(this.pCampusBld);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const {x,y,z} = this.player.pos;
+    this.showPlan = s>=4 && (this.sel?.entry?.lower || contains(x,y,z));
     this.drawLabels(g);
+    if (this.showPlan) {
+      g.save();
+      g.translate(this.W/2-v.x*s,this.H/2-v.z*s);
+      g.scale(s,s);
+      drawLowerMap(g,Math.PI);
+      g.restore();
+    }
     this.baseDirty = false;
   }
 
@@ -274,6 +305,10 @@ export class BigMap {
       g.font = font;
       const w = g.measureText(p.name).width, dot = landmark || sculpture ? 9 : 0;
       const b = { x0: x - (w + dot) / 2, x1: x + (w + dot) / 2, y0: y - 8, y1: y + 8, p };
+      if (this.showPlan) {
+        const [left,top]=this.toScreen(49,293),[right,bottom]=this.toScreen(102,331);
+        if (p.entry?.lower || b.x1>left && b.x0<right && b.y1>top && b.y0<bottom) continue;
+      }
       if (hit(b)) continue;
       placed.push(b); this.labelBoxes.push(b);
       if (dot) {
@@ -290,7 +325,7 @@ export class BigMap {
   }
 
   /** Called every frame while open. */
-  tick(dt, player, markers) {
+  tick(dt, player, markers, path, goal) {
     if (!this.open) return;
     this.player = player;
     if (this.fly) {
@@ -306,6 +341,7 @@ export class BigMap {
     g.drawImage(this.base, 0, 0);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     const t = performance.now() / 1000;
+    drawDirections(g, path, player.pos, goal, (x,z) => this.toScreen(x,z), 1);
     for (const mk of markers) {
       const [x, y] = this.toScreen(mk.x, mk.z);
       g.beginPath(); g.arc(x, y, mk.area ? mk.r * this.view.s : 6, 0, Math.PI * 2);

@@ -1,8 +1,8 @@
+import { unpackTerrain } from './elevation.js';
 import T from './data/terrain.json';
 
 // USGS 3DEP bare-earth elevation (tools/build_terrain.py): metres relative to the ground at Dallas Hall.
-const bytes = Uint8Array.from(atob(T.cm), (c) => c.charCodeAt(0));
-const cm = new Int16Array(bytes.buffer);
+const cm = unpackTerrain(T);
 const H = new Float32Array(cm.length);
 for (let i = 0; i < cm.length; i++) H[i] = cm[i] / 100;
 const { x0, z0, step, nx, nz } = T;

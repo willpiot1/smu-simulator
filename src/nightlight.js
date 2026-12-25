@@ -1,3 +1,5 @@
+import { receiveCampusSun } from './campusSun.js';
+import { LITE, RECOVERING } from './lite.js';
 import * as THREE from 'three';
 
 // Lamplight after dark. Hundreds of real lights would be far too slow, so the light every campus lamp throws is
@@ -31,7 +33,7 @@ if (uLampK > .001) {
   if (all(greaterThan(lq, vec2(0.))) && all(lessThan(lq, vec2(1.)))) {
     vec4 lm = texture2D(uLampMap, lq); float hy = wP.y - lm.a; vec2 ld = lm.yz / max(lm.x, 1e-5); float up = sqrt(max(0., 1. - dot(ld, ld)));
     float s = clamp((${H.toFixed(1)} - hy) / 1.6, -1., 1.); // below the lantern light comes down, above it comes up
-    le = vec3(1., .70, .40) * 26. * lm.x * (.22 + .78 * max(0., dot(wNl, normalize(vec3(ld.x, up * s, ld.y) + 1e-4)))) * exp(-max(0., hy - 3.) * .34) * smoothstep(-6., -2., hy);
+    le = vec3(1., .74, .47) * 25. * lm.x * (.32 + .68 * max(0., dot(wNl, normalize(vec3(ld.x, up * s, ld.y) + 1e-4)))) * exp(-max(0., hy - 3.) * .34) * smoothstep(-6., -2., hy);
   }
   vec2 fd = abs(wP.xz - vec2(-14.1, 18.)); // floodlights washing the front of Dallas Hall
   float fl = smoothstep(46., 38., fd.x) * smoothstep(24., 19., fd.y) * (.10 + .90 * max(0., dot(wNl, normalize(vec3(0., -.35, 1.))))) * smoothstep(.2, 2.5, wP.y - uLampG) * mix(1., .55, clamp((wP.y - uLampG) / 34., 0., 1.)) * (.45 + .55 * smoothstep(20., 9., fd.x));
@@ -48,6 +50,7 @@ export function applyLamplight(root, floodY) {
     m.onBeforeCompile = function (sh, r) {
       prev.call(this, sh, r); Object.assign(sh.uniforms, nightUniforms);
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', HEAD + '#include <common>');
+      if (LITE && !RECOVERING) receiveCampusSun(sh);
       const at = sh.fragmentShader.includes('#include <aomap_fragment>') ? '#include <aomap_fragment>' : 'vec3 totalDiffuse =';
       sh.fragmentShader = sh.fragmentShader.replace(at, BODY.replaceAll('uLampG', floodY.toFixed(2)) + '\n' + at);
     };

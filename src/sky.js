@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { eastSkyline } from './eastSkyline.js';
 import { waterUniforms } from './water.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { rng } from './world.js';
@@ -6,14 +7,20 @@ import { rng } from './world.js';
 const lerp = (a, b, t) => a + (b - a) * t;
 const smooth = (e0, e1, x) => { const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
 
+// Representative dates for daylight and shadows in the time presets.
+export const seasonDates = {
+  spring:Date.UTC(2024,3,15), summer:Date.UTC(2024,7,24),
+  autumn:Date.UTC(2024,9,20), winter:Date.UTC(2024,0,14)
+};
 // Sky palettes keyed by sun elevation (degrees)
 const KEYS = [
   { el: -18, top: '#050817', hor: '#0b1430', sun: '#000000' },
   { el: -6, top: '#141f3d', hor: '#3b3f5c', sun: '#2a2050' },
-  { el: 0, top: '#3d557f', hor: '#d99873', sun: '#ff9a5a' },
+  { el: 0, top: '#526c94', hor: '#d99873', sun: '#ff9a5a' },
+  { el: 2.3, top: '#7297c5', hor: '#b2c6e3', sun: '#ffceb1' },
   { el: 8, top: '#4a6f9f', hor: '#e2c5a2', sun: '#ffc78a' },
-  { el: 25, top: '#3c70ad', hor: '#bacfdf', sun: '#fff0d9' },
-  { el: 70, top: '#3468a8', hor: '#b4cbdd', sun: '#fffaf0' },
+  { el: 25, top: '#215991', hor: '#7cb9e5', sun: '#fff0d9' },
+  { el: 70, top: '#0b3780', hor: '#649fdf', sun: '#fffaf0' },
 ];
 function palette(el) {
   let a = KEYS[0], b = KEYS[KEYS.length - 1];
@@ -32,7 +39,7 @@ const WX = {
   80: ['Showers', 'rain'], 81: ['Showers', 'rain'], 82: ['Storms', 'rain'], 95: ['Thunderstorms', 'rain'], 96: ['Thunderstorms', 'rain'], 99: ['Thunderstorms', 'rain'],
 };
 
-/** Today's sunrise and sunset in Dallas hours, from the same rough solar model the sky uses. */
+/** Sunrise and sunset in Dallas hours, from the same rough solar model the sky uses. */
 export function sunTimes(date = Date.now()) {
   const doy = (date / 86400000) % 365.25;
   const d = (23.44 * Math.sin(((2 * Math.PI) / 365.25) * (doy - 81)) * Math.PI) / 180;
@@ -40,12 +47,14 @@ export function sunTimes(date = Date.now()) {
   const half = (Math.acos(Math.max(-1, Math.min(1, -Math.tan(lat) * Math.tan(d)))) * 180) / Math.PI / 15;
   return { rise: 12.6 - half, set: 12.6 + half };
 }
-/** Named times of day, placed against today's real sunrise and sunset so "Golden hour" is golden in December too. */
+/** Named times of day, placed against the selected sunrise and sunset so "Golden hour" is golden in December too. */
 export const TIME_PRESETS = {
   dawn: (s) => s.rise + 0.2,
   morning: (s) => s.rise + 2,
   noon: () => 12.6,
+  afternoon: () => 15.75,
   golden: (s) => s.set - 0.7,
+  sunset: (s) => s.set - .18,
   dusk: (s) => s.set + 0.35,
   night: (s) => Math.max(s.set + 2.5, 21.5),
 };
@@ -62,14 +71,14 @@ export class Sky {
     // dome
     this.uniforms = {
       top: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, sunCol: { value: new THREE.Color() },
-      sunDir: { value: new THREE.Vector3(0, 1, 0) }, cloudy: { value: 0 }, starAmt: { value: 0 }, uTime: { value: 0 }, day: { value: 1 },
+      sunDir: { value: new THREE.Vector3(0, 1, 0) }, cloudy: { value: 0 }, haze: { value: 0 }, starAmt: { value: 0 }, uTime: { value: 0 }, day: { value: 1 },
     };
     const dome = new THREE.Mesh(
       new THREE.SphereGeometry(4000, 64, 32),
       new THREE.ShaderMaterial({
         side: THREE.BackSide, depthWrite: false, fog: false, uniforms: this.uniforms,
         vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); vec4 p = modelViewMatrix * vec4(position,1.0); gl_Position = projectionMatrix * p; gl_Position.z = gl_Position.w; }`,
-        fragmentShader: `uniform vec3 top; uniform vec3 hor; uniform vec3 sunCol; uniform vec3 sunDir; uniform float cloudy; uniform float starAmt, uTime, day; varying vec3 vDir;
+        fragmentShader: `uniform vec3 top; uniform vec3 hor; uniform vec3 sunCol; uniform vec3 sunDir; uniform float cloudy,haze; uniform float starAmt, uTime, day; varying vec3 vDir;
           float h(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,45.164))) * 43758.5453); }
           float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*f*(f*(f*6.0-15.0)+10.0);
             float a = h(vec3(i, 1.0)), b = h(vec3(i + vec2(1,0), 1.0)), c = h(vec3(i + vec2(0,1), 1.0)), d = h(vec3(i + vec2(1,1), 1.0));
@@ -78,7 +87,7 @@ export class Sky {
           float cloudAt(vec2 p){ return fbm(p + 0.45 * vec2(fbm(p * 1.9 + 3.1), fbm(p * 1.9 + 9.7))); }
           void main(){
             float y = max(vDir.y, -0.05);
-            vec3 c = mix(hor, top, pow(smoothstep(-0.02, 0.6, y), 0.7));
+            vec3 c = mix(hor, top, pow(smoothstep(-0.014, 0.41, y), 0.54));
             float s = max(dot(normalize(vDir), normalize(sunDir)), 0.0);
             c += sunCol * (pow(s, 600.0) * 2.0 + pow(s, 12.0) * 0.35) * (1.0 - cloudy * 0.8);
             vec3 grey = vec3(dot(c, vec3(0.3,0.5,0.2)));
@@ -87,13 +96,16 @@ export class Sky {
               // one flat deck of cumulus, lit by stepping toward the sun through its thickness
               vec3 rd = normalize(vDir), sd = normalize(sunDir);
               vec2 cp = rd.xz / (rd.y + 0.09) * 1.15 + uTime * 0.0016;
-              float cover = mix(0.56, 0.2, cloudy);
+              float twilight=(1.-smoothstep(.04,.17,abs(sd.y)))*day*(1.-cloudy);
+              float cover = mix(0.505, 0.2, cloudy)-.17*twilight;
+              cover += .18*smoothstep(.18,.78,sd.y)*(1.-smoothstep(0.,.25,cloudy));
               float d = smoothstep(cover, cover + 0.26, cloudAt(cp));
               float toSun = smoothstep(cover - 0.04, cover + 0.34, cloudAt(cp + sd.xz * 0.11));
               float lit = exp(-toSun * 1.5) * (1.0 - 0.35 * d);
               vec3 amb = mix(hor, top, 0.35) * 0.95 + 0.05 * day;
-              vec3 cc = amb * (0.72 - 0.2 * d) + sunCol * day * lit * (1.05 + 0.9 * pow(s, 8.0)) * (1.0 - cloudy * 0.75);
+              vec3 cc = amb * (0.59 - 0.27 * d) + sunCol * day * lit * (1.85 + 0.9 * pow(s, 8.0)) * (1.0 - cloudy * 0.75);
               cc = mix(cc, vec3(dot(cc, vec3(0.33))) * 0.92, cloudy * 0.8);
+              cc += vec3(.96,.48,.32)*twilight;
               c = mix(c, cc, d * smoothstep(0.015, 0.16, rd.y) * 0.94);
             }
             if (starAmt > 0.0) { // faint city stars, steady and round, over the glow of Dallas on the horizon
@@ -101,6 +113,21 @@ export class Sky {
               if (r0 > 0.955 && y > 0.04) { vec3 st = normalize(cl + 0.3 + 0.4 * vec3(h(cl + 1.7), h(cl + 5.3), h(cl + 9.1))) * 95.0, in3 = abs(st - cl - 0.5); if (max(in3.x, max(in3.y, in3.z)) < 0.36) { float dd = length(sp - st); c += mix(vec3(1.0, 0.86, 0.72), vec3(0.78, 0.88, 1.0), h(cl + 3.3)) * (0.05 + 0.55 * pow(h(cl + 7.7), 9.0)) * exp(-dd * dd / (w * w)) * starAmt * smoothstep(0.04, 0.35, y); } }
               c = mix(c, vec3(dot(c, vec3(0.3, 0.5, 0.2))) * vec3(0.92, 0.98, 1.12), 0.45 * starAmt); c += vec3(0.034, 0.024, 0.016) * exp(-max(y, 0.0) * 5.0) * starAmt;
             }
+            // A broken treeline beyond the survey. Its base shades into
+            // the same blue-green haze as the edge of the mapped terrain.
+            if (vDir.y < .033) {
+              vec2 dir = normalize(vDir.xz + .000001);
+              float base = clamp(-cameraPosition.y / 2700., -.102, .004);
+              float row = .018*fbm(dir*41.)+.007*n2(dir*341.);
+              float bank = smoothstep(base + row - .004, base + row, vDir.y);
+              vec3 belt = c * mix(vec3(.37,.54,.59), vec3(.68,.76,.80), n2(dir*132.));
+              vec3 city = mix(c * vec3(.61,.70,.77), belt, smoothstep(base-.032,base, vDir.y));
+              c = mix(c, city, (1.-bank)*day*(1.-cloudy*.6));
+            }
+            // Forward scattering in the direction of the morning sun.
+            float glow=pow(s,5.)*.52+pow(s,24.)*1.7;
+            vec3 veil=mix(vec3(1.,.925,.826),vec3(.53,.64,.83),smoothstep(0.,.74,y));
+            c=mix(c,veil*.94+vec3(1.,.917,.77)*glow,haze*.78);
             gl_FragColor = vec4(c, 1.0);
             #include <tonemapping_fragment>
             #include <colorspace_fragment>
@@ -120,7 +147,9 @@ export class Sky {
     this.sun.shadow.mapSize.set(coarse ? 2048 : 4096, coarse ? 2048 : 4096);
     const sc = this.sun.shadow.camera;
     sc.left = sc.bottom = -62; sc.right = sc.top = 62; sc.near = 1; sc.far = 400;
-    this.sun.shadow.bias = -0.00035;
+    // Keep the depth offset small enough for thin contact shadows at
+    // shoe and wheel level. The depth range spans hundreds of metres.
+    this.sun.shadow.bias = coarse ? -.00012 : -.00006;
     this.sun.shadow.normalBias = 0.035;
     scene.add(this.sun, this.sun.target);
 
@@ -153,9 +182,22 @@ export class Sky {
     const mat = new THREE.MeshLambertMaterial({ color: '#8a9bb2', fog: false, emissive: '#0d1a33', emissiveIntensity: 0 });
     this.skylineMat = mat;
     const k = 2600 / 7200;
+    // Fade the towers into the low-rise belt rather than drawing a hard
+    // horizontal cutoff where the skyline meets the distant ground.
+    mat.onBeforeCompile = shader => {
+      shader.vertexShader = 'varying float cityY;\n' + shader.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\n cityY = (modelMatrix * vec4(position,1.)).y;');
+      shader.fragmentShader = 'varying float cityY;\n' + shader.fragmentShader.replace('#include <opaque_fragment>',
+        'diffuseColor.a *= smoothstep(-25., 26., cityY);\n#include <opaque_fragment>');
+    };
+    mat.transparent = true;
     const parts = [];
-    const tower = (x, z, w, d, h) => { const g = new THREE.BoxGeometry(w * k, h * k, d * k); g.translate(x * k, (h * k) / 2, z * k); parts.push(g); };
+    const tower = (x, z, w, d, h) => { const g = new THREE.BoxGeometry(w * k, h * k + 52, d * k); g.translate(x * k, (h * k - 52) / 2, z * k); parts.push(g); };
     for (let i = 0; i < 46; i++) tower((R() - 0.5) * 1500, (R() - 0.5) * 700, 30 + R() * 40, 30 + R() * 40, 60 + R() * R() * 200);
+    for (let i = 0; i < 230; ++i) {
+      const x = (R()-.5)*5900;
+      tower(x,(R()-.5)*950,32+R()*96,60+R()*85,(21+R()**3*88) * (1-.85*Math.abs(x)/2950));
+    }
     tower(-80, 20, 55, 55, 280); // Bank of America Plaza
     tower(140, -60, 50, 50, 270); // Renaissance Tower
     tower(260, 60, 48, 48, 245); // Comerica
@@ -175,9 +217,9 @@ export class Sky {
     this.ballMat = ball.material;
     group.add(shaft, ball);
     const dir = new THREE.Vector2(-1400, 7200).normalize();
-    group.position.set(dir.x * 2600, -30, dir.y * 2600);
-    group.lookAt(0, -30, 0);
-    this.scene.add(group);
+    group.position.set(dir.x * 2600, -8, dir.y * 2600);
+    group.lookAt(0, -8, 0);
+    this.scene.add(group, eastSkyline());
   }
 
   buildRain() {
@@ -194,9 +236,15 @@ export class Sky {
     this.scene.add(this.rain);
   }
 
+  // A late-summer campus has a high midday sun even when the host clock
+  // is in winter. Live time always follows the current Dallas solar day.
+  solarDate() {
+    return this.timeMode === 'real' ? Date.now() : this.seasonDate ?? Date.now();
+  }
+
   /** Hours (0-24) in Dallas. */
   dallasHours() {
-    if (this.timeMode in TIME_PRESETS) return TIME_PRESETS[this.timeMode](sunTimes());
+    if (this.timeMode in TIME_PRESETS) return TIME_PRESETS[this.timeMode](sunTimes(this.solarDate()));
     if (this.timeMode !== 'real') return Number(this.timeMode);
     const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', hour: 'numeric', minute: 'numeric', second: 'numeric', hour12: false }).formatToParts(new Date());
     const get = (t) => Number(parts.find((p) => p.type === t)?.value || 0);
@@ -211,7 +259,7 @@ export class Sky {
   }
   weather() {
     if (this.wxMode === 'real') return this.live;
-    return { clear: { label: 'Sunny', kind: 'clear' }, cloudy: { label: 'Overcast', kind: 'cloudy' }, rain: { label: 'Rain', kind: 'rain' } }[this.wxMode];
+    return { clear: { label: 'Sunny', kind: 'clear' }, haze: { label:'Hazy', kind:'haze' }, cloudy: { label: 'Overcast', kind: 'cloudy' }, rain: { label: 'Rain', kind: 'rain' } }[this.wxMode];
   }
   weatherText() {
     const w = this.weather();
@@ -223,7 +271,7 @@ export class Sky {
   update(dt, focus, elapsed, cam = null) {
     const hrs = this.dallasHours();
     // Rough solar path for Dallas (lat 32.8°): sunrise ~7, sunset ~18 in winter, wider in summer.
-    const doy = (Date.now() / 86400000) % 365.25;
+    const doy = (this.solarDate() / 86400000) % 365.25;
     const decl = 23.44 * Math.sin(((2 * Math.PI) / 365.25) * (doy - 81));
     const lat = 32.85 * (Math.PI / 180), d = decl * (Math.PI / 180);
     const ha = ((hrs - 12.6) * 15) * (Math.PI / 180); // solar noon ~12:35 CST-ish
@@ -234,11 +282,13 @@ export class Sky {
     const elDeg = (Math.asin(U) * 180) / Math.PI;
     const dir = new THREE.Vector3(E, U, -N).normalize(); // three: +x east, -z north
     const lightDir = dir.clone();
-    if (elDeg < 4) { // moonlight from a fixed high angle
+    if (elDeg < 0) { // moonlight from a fixed high angle
       lightDir.set(-0.3, 0.8, -0.4).normalize();
     }
 
     const w = this.weather();
+    const mist = w.kind==='haze' ? smooth(-6,6,elDeg) : 0;
+    this.uniforms.haze.value=mist;
     const cloudy = w.kind === 'cloudy' ? 0.85 : w.kind === 'rain' ? 1 : w.kind === 'partly' ? 0.25 : 0;
     this.cloudyAmt = lerp(this.cloudyAmt ?? cloudy, cloudy, Math.min(1, dt * 0.5));
     const p = palette(elDeg);
@@ -251,11 +301,17 @@ export class Sky {
     this.uniforms.starAmt.value = this.night * (1 - this.cloudyAmt);
 
     const day = smooth(-4, 18, elDeg);
-    this.sun.color.copy(elDeg > 4 ? p.sun : new THREE.Color('#9fb4ff'));
-    this.sun.intensity = elDeg > 4 ? lerp(1.7, 4.0, day) * (1 - this.cloudyAmt * 0.6) : 0.3;
-    this.hemi.intensity = lerp(0.2, 0.62, day) * (1 - this.cloudyAmt * 0.15) + this.cloudyAmt * 0.25 * day;
-    this.hemi.color.copy(p.hor).lerp(new THREE.Color('#fff6ea'), 0.6);
-    this.hemi.groundColor.set(this.night > 0.5 ? '#1d2233' : '#6d6a52');
+    this.sun.color.copy(elDeg >= 0 ? p.sun : new THREE.Color('#9fb4ff'));
+    this.sun.intensity = elDeg >= 0
+      ? lerp(1.95,4.65,day) * smooth(0,5.4,elDeg) * (1-this.cloudyAmt*.6)
+      : .3 * (1-smooth(-3,0,elDeg));
+    this.hemi.intensity = lerp(0.18, 0.50, day) * (1 - this.cloudyAmt * 0.15) + this.cloudyAmt * 0.25 * day;
+    // Low evening sky still lights west-facing walls as the sun sets.
+    this.hemi.intensity += .62 * smooth(-2,2,elDeg)*(1-smooth(2,7,elDeg));
+    this.hemi.intensity+=.63*mist;
+    this.sun.intensity*=1-.5*mist;
+    this.hemi.color.copy(p.hor).lerp(new THREE.Color('#e3efff'), 0.42).lerp(new THREE.Color('#fff1df'),mist*.83);
+    this.hemi.groundColor.set(this.night > 0.5 ? '#1d2233' : '#6d6a52').lerp(new THREE.Color('#cfc1ab'),mist*.54);
 
     const fogC = p.hor.clone();
     fogC.lerp(new THREE.Color('#9aa3ad').multiplyScalar(day + 0.15), this.cloudyAmt * 0.6);
@@ -263,9 +319,11 @@ export class Sky {
       const n = this.uniforms.starAmt.value, l = fogC.r * 0.3 + fogC.g * 0.5 + fogC.b * 0.2, k = 0.45 * n;
       fogC.setRGB(fogC.r + (l * 0.92 - fogC.r) * k + 0.034 * n, fogC.g + (l * 0.98 - fogC.g) * k + 0.024 * n, fogC.b + (l * 1.12 - fogC.b) * k + 0.016 * n);
     }
-    this.scene.fog.color.copy(fogC);
-    this.scene.fog.near = w.kind === 'rain' ? 60 : 250;
-    this.scene.fog.far = w.kind === 'rain' ? 900 : 2400;
+    const clarity = day * (1-this.cloudyAmt);
+    fogC.multiply(new THREE.Color(1-.39*clarity,1-.30*clarity,1-.23*clarity));
+    this.scene.fog.color.copy(fogC).lerp(new THREE.Color(0xe1dcca),mist);
+    this.scene.fog.near = 18;
+    this.scene.fog.far = w.kind === 'rain' ? 385 : 850 + 510*clarity - mist*888;
 
     // the shadow box grows as the camera climbs, so aerial views keep their tree and building shadows
     const up = cam ? Math.max(0, cam.position.y - focus.y) : 0;
@@ -273,18 +331,27 @@ export class Sky {
     const sc = this.sun.shadow.camera;
     if (sc.right !== half) {
       sc.left = sc.bottom = -half; sc.right = sc.top = half; sc.far = 400 + half * 3;
-      this.sun.shadow.normalBias = 0.035 * (half / 70);
+      this.sun.shadow.normalBias = (2 * half / this.sun.shadow.mapSize.x) * .8;
       sc.updateProjectionMatrix();
     }
-    this.sun.position.copy(focus).addScaledVector(lightDir, 200 + half);
-    this.sun.target.position.copy(focus);
+    // Quantise the shadow origin on the light's texel grid. Translating the
+    // camera a few centimetres no longer makes fine edges shimmer.
+    const step = 2 * half / this.sun.shadow.mapSize.x;
+    const right = new THREE.Vector3(lightDir.z, 0, -lightDir.x).normalize();
+    const upLight = new THREE.Vector3().crossVectors(lightDir, right);
+    const centre = this.sun.target.position.copy(focus);
+    for (const axis of [right, upLight]) {
+      const projection = focus.dot(axis);
+      centre.addScaledVector(axis, step * Math.round(projection / step) - projection);
+    }
+    this.sun.position.copy(centre).addScaledVector(lightDir, 200 + half);
 
     this.uniforms.uTime.value = elapsed;
     this.uniforms.day.value = day;
     this.renderer.toneMappingExposure = lerp(1.42 + 0.55 * (1 - smooth(6, 22, elDeg)), 3.0, this.night); // eyes adapt after dark
     const sk = this.skylineMat; // seven kilometres of haze: the towers are little more than a darker patch of horizon
     sk.color.set('#1c2536').multiplyScalar(this.night > 0.5 ? 0.6 : 1);
-    sk.emissive.copy(fogC).multiplyScalar(0.62).lerp(new THREE.Color('#ffd28a').multiplyScalar(0.13), this.night); sk.emissiveIntensity = 1;
+    sk.emissive.copy(fogC).multiplyScalar(0.54).lerp(new THREE.Color('#ffd28a').multiplyScalar(0.13), this.night); sk.emissiveIntensity = 1;
     this.argon.opacity = this.night;
     this.ballMat.color.copy(sk.color); this.ballMat.emissive.copy(sk.emissive).lerp(new THREE.Color('#ffffff').multiplyScalar(0.8), this.night); this.ballMat.emissiveIntensity = 1;
 
@@ -300,14 +367,17 @@ export class Sky {
     }
     waterUniforms.uTime.value = elapsed; waterUniforms.uSun.value.copy(this.sun.color).multiplyScalar(this.sun.intensity / 4); waterUniforms.uSunDir.value.copy(lightDir);
     this.elevation = elDeg;
-    this.envT -= dt;
+    if (this.envWeather!==w.kind) { this.envWeather=w.kind; this.envT=0; }
+    if (this.envMode !== this.timeMode) { this.envMode = this.timeMode; this.envT = 0; }
+    // A fixed sun and unchanged weather can reuse the filtered cubemap.
+    if (this.timeMode === 'real' || Math.abs(this.envCloud - this.cloudyAmt) > .06) this.envT -= dt;
     if (this.envT <= 0) {
-      this.envT = 6;
+      this.envT = 3; this.envCloud = this.cloudyAmt;
       const rt = this.pmrem.fromScene(this.envScene, 0, 1, 5000);
       this.envRT?.dispose();
       this.envRT = rt;
       this.scene.environment = rt.texture;
-      this.scene.environmentIntensity = 0.72;
+      this.scene.environmentIntensity = .50-.19*mist;
     }
   }
 }

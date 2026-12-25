@@ -24,7 +24,7 @@ export class Scooters {
       landmarks.flagPos ? [landmarks.flagPos.x + 6, landmarks.flagPos.z + 4] : [-12, 232],
       landmarks.flagPos ? [landmarks.flagPos.x - 6, landmarks.flagPos.z - 5] : [-24, 224],
       // Bishop Boulevard & SMU Cox School of Business entrance
-      [-26, 315], [-44, 345], [26, 347], [26, 356], [-24, 385], [-46, 420], [-28, 460],
+      [-26, 315], [-44, 345], [20.5, 324], [20.5, 378], [-24, 385], [-46, 420], [-28, 460],
     ];
     // Add spots near major campus landmarks
     const namedHubs = [

@@ -1,3 +1,4 @@
+import { fillInstances } from './visibility.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { NOISE, scan } from './pbr.js';
@@ -16,15 +17,29 @@ export class NearInstances {
     const mk = (g, mt) => { const m = new THREE.InstancedMesh(g, mt, items.length); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(items.length * 3).fill(1), 3); m.count = 0; m.frustumCulled = false; m.receiveShadow = true; m.castShadow = shadow; group.add(m); return m; };
     this.a = mk(geo, mat); this.b = far ? mk(far, farMat) : null; all.push(this);
   }
-  update(cam) {
-    if (this.last.distanceToSquared(cam) < 4) return;
-    this.last.copy(cam); let a = 0, b = 0;
-    const put = (m, k, t) => { m.setMatrixAt(k, t.m); if (t.c) m.instanceColor.setXYZ(k, t.c.r, t.c.g, t.c.b); };
-    for (const t of this.items) { const e = t.m.elements, d = Math.hypot(e[12] - cam.x, e[14] - cam.z); if (d < this.r) put(this.a, a++, t); else if (this.b && d < this.limit) put(this.b, b++, t); }
-    for (const [m, n] of [[this.a, a], [this.b, b]]) if (m) { m.count = n; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }
+  update(cam, frustum) {
+    const moved = this.last.distanceToSquared(cam) >= 4;
+    if (!moved && !frustum && !this.clipped) return;
+    if (moved) {
+      this.last.copy(cam);
+      this.close = []; this.distant = [];
+      for (const t of this.items) {
+        const e = t.m.elements, dx = e[12] - cam.x, dz = e[14] - cam.z;
+        const d = dx * dx + dz * dz;
+        if (d < this.r * this.r) this.close.push(t);
+        else if (this.b && d < this.limit * this.limit) this.distant.push(t);
+      }
+    }
+    this.clipped = !!frustum;
+    fillInstances(this.a, this.close, frustum);
+    this.a.visible = this.a.count > 0;
+    if (this.b) {
+      fillInstances(this.b, this.distant, frustum);
+      this.b.visible = this.b.count > 0;
+    }
   }
 }
-export function updatePlanting(cam) { for (const p of all) p.update(cam); }
+export function updatePlanting(cam, frustum) { for (const p of all) p.update(cam, frustum); }
 
 let hm = null;
 /** Leafy clipped surface, laid on by world position so neighbouring sections run together. */
@@ -73,6 +88,20 @@ function sprigs(pts, size, R) {
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); return g;
 }
+/** Loose flowering heads and leaf sprays around a mixed border. Reuse
+ * one sprig cloud across the clumps and vary colour with the undergrowth. */
+export function leafyBorder(group, transforms, colors) {
+  const R=rng(914), points=[];
+  for (let i=0;i<112;i++) {
+    const y=R()*1.32-.32, t=i*2.39996323;
+    const r=Math.sqrt(1-y*y);
+    const n=new V3(Math.sin(t)*r,y,Math.cos(t)*r);
+    points.push([n.clone().multiplyScalar(.94+R()*.13),n]);
+  }
+  const items=transforms.map((m,i)=>({m,c:colors[i]}));
+  new NearInstances(group,sprigs(points,.52,R),sprigMaterial(),items,{near:100,shadow:false});
+}
+
 /** Rounded clipped block, w deep (x) by h tall by l long (z), standing on y = 0. */
 function hedgeBlock(w, h, l, open = true) {
   const nz = Math.max(3, Math.round(l / 0.22)), g = new THREE.BoxGeometry(w, h, l, 5, 5, nz), P = g.attributes.position, r = 0.13;
@@ -147,4 +176,75 @@ export function mulchMaterial() {
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vMP; ${NOISE}`).replace('#include <map_fragment>', `{ vec2 p = vMP.xz; float a = vnoise(p * vec2(55., 16.)), b = vnoise((p.yx + p) * vec2(18., 47.)), c = vnoise((p.yx - p) * vec2(41., 15.)); float k = max(a, max(b * .95, c * .9)); diffuseColor.rgb *= .35 + 1.0 * smoothstep(.45, .95, k) + .3 * vnoise(p * 3.); }`);
   };
   return m;
+}
+
+// Trailing ground cover with small, opposite leaves. Let the stem run
+// beyond the shaded centre, with smaller, brighter leaves at its tip.
+function groundcover(detail) {
+  const R=rng(963), positions=[], colors=[], normals=[], indices=[];
+  function point(p,n,k) {
+    positions.push(p.x,p.y,p.z);
+    normals.push(n.x,n.y,n.z);
+    colors.push(.056*k,.147*k,.048*k);
+    return positions.length/3-1;
+  }
+  const count=detail?22:10;
+  for(let i=0;i<count;i++) {
+    const a=i*2.4+R()*.29, length=.87+.43*R();
+    const out=new V3(Math.cos(a),0,Math.sin(a)), side=new V3(-out.z,0,out.x);
+    const tilt=.52+R()*.77;
+    const rise=new V3(0,1,0);
+    const run=t=>out.clone().multiplyScalar(length*t)
+      .addScaledVector(rise,-.69+t*(4.19-t*2.97)*tilt);
+    const levels=detail?4:2;
+    let p=run(.24);
+    const k=.69+R()*.54;
+    for(let j=1;j<=levels;j++) {
+      const t=.24+.76*j/levels, root=run(t);
+      if(detail) {
+        const width=.013;
+        const b=point(p,rise,.17);
+        point(p.clone().addScaledVector(side,width),rise,.24);
+        point(root,rise,.41);
+        point(root.clone().addScaledVector(side,width),rise,.54);
+        indices.push(b,b+1,b+2,b+1,b+3,b+2);
+      }
+      p=root;
+      for(const s of [-1,1]) {
+        const len=(detail?.244:.47)*(.8+R()*.43)*(1.26-t*.35);
+        const d=out.clone().multiplyScalar(.48+R()*.48).addScaledVector(side,s*(.74+R()*.29)).normalize();
+        d.y=R()*1.64-.46;
+        const across=new V3(-d.z,R()*.94-.47,d.x);
+        const n=across.clone().cross(d).normalize().lerp(rise,.45).normalize();
+        const mid=root.clone().addScaledVector(d,len*.52);
+        const shade=k*t*(.56+R()*.7);
+        const b=point(root,n,shade*.21);
+        point(mid.clone().addScaledVector(across,len*.28),n,shade*.82);
+        point(root.clone().addScaledVector(d,len).addScaledVector(rise,-.07),n,shade*1.25);
+        point(mid.clone().addScaledVector(across,-len*.28),n,shade*.54);
+        if(detail) {
+          point(mid.clone().addScaledVector(rise,.047),n,shade*1.18);
+          indices.push(b,b+1,b+4,b+1,b+2,b+4,b+2,b+3,b+4,b+3,b,b+4);
+        } else indices.push(b,b+1,b+2,b,b+2,b+3);
+      }
+    }
+  }
+  const geometry=new THREE.BufferGeometry();
+  for(const [name,values] of [['position',positions],['normal',normals],['color',colors]])
+    geometry.setAttribute(name,new THREE.Float32BufferAttribute(values,3));
+  return geometry.setIndex(indices);
+}
+
+export function trailingPlants(group,items) {
+  const mat=new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,roughness:.87});
+  // Both sides of the leaf scatter skylight.
+  mat.onBeforeCompile=sh=>{
+    sh.fragmentShader=sh.fragmentShader.replace('#include <lights_fragment_end>',`
+      #include <lights_fragment_end>
+      reflectedLight.directSpecular*=.035;
+      reflectedLight.indirectSpecular*=.08;
+    `).replace('#include <normal_fragment_begin>',
+      THREE.ShaderChunk.normal_fragment_begin.replace('float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;', 'float faceDirection = 1.0;'));
+  };
+  new NearInstances(group,groundcover(true),mat,items,{near:42,far:groundcover(false),limit:118});
 }

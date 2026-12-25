@@ -5,12 +5,24 @@ built from real OpenStreetMap data with three.js.
 
 ## Run it
 
-**Easiest:** double-click `SMU Simulator.html`, or `index.html`, which forwards to it. It's a single self-contained file, so you don't need a server. You do need internet for the font and live weather.
+Double-click the generated `SMU Simulator.html` to play offline in a WebGL 2 browser. A fresh checkout needs `npm ci` and `npm run standalone` first. Live weather and the optional web font use the internet.
+
+Start on the Main Quad facing Dallas Hall. Drag to look around, use WASD to explore, or set a destination with M. The gold line follows mapped footpaths and dotted sections connect you to the nearest path. Beyond the pedestrian network, follow the gold marker. Open **Activities** or press J to try Coffee Run.
+
+### iPhone
+
+To upload to an existing website, extract the web ZIP and put its contents together in a dedicated folder such as `smu/`. Keep `index.html`, `phone-worker.js` and `assets/` at the same level. Open that folder's HTTPS address in Safari. A static file host is sufficient. Serve the actual files, including JavaScript and binary assets, without redirecting requests to the main site's home page. The game caches only its own URLs within the folder.
+
+Open the hosted HTTPS game in Safari. You can tap **Free Roam** on the opening photo to go straight to the Quad as soon as the world is ready. Wait for the title menu and choose **Play** to customize your character first. To keep a shortcut, use Safari’s **Share → Add to Home Screen**.
+
+The web build caches the game and phone textures after the first online launch. Allow the download to finish before going offline. A new release, cleared browser data or storage eviction can require a fresh download. Live weather still needs a connection. Opening an HTML file in the iOS Files preview doesn't provide this caching.
+
+For a production preview run `npm run build`, then `npm run play`. The server listens on port 3000 by default and reads the compiled game once at startup. Restart it after a rebuild. It serves Brotli or gzip to compatible browsers and marks versioned assets as immutable. The offline cache requires HTTPS or localhost.
 
 **For development:**
 
 ```bash
-npm install
+npm ci
 npm run dev
 ```
 
@@ -18,7 +30,19 @@ Then open http://localhost:5173 (or the port Vite prints).
 
 After changing code, run `npm run standalone` to regenerate `SMU Simulator.html`. `npm run build` produces a static site in `dist/` that you can host anywhere (Netlify, Vercel, GitHub Pages, Cloudflare Pages).
 
-**PS4 controller:** pair a DualShock 4 and press any button; every menu and ride works from the couch. The button map is in `PS4-CONTROLLER-NOTES.md`.
+**PS4 controller** — Pair a DualShock 4 and press a button. Open **Options → PS4 controller** to adjust stick drift, invert vertical look or change L3 sprint behavior. See the [button guide](PS4-CONTROLLER-NOTES.md).
+
+## Browser checks
+
+Install Playwright Core locally or set `PLAYWRIGHT_CORE` to its module path. Set `CHROME` to your Chromium or Chrome executable.
+
+- `npm run check:phone` builds the web release and checks touch launch, drawing resolution, thumbstick input and an offline reload using a Chromium mobile viewport. Physical iOS testing is still needed for Safari memory limits, thermal behavior and GPU performance.
+- `node tools/check_parts.mjs` compares the optimized surface batches with the original triangles, including 32-bit meshes and texture seams.
+- `node tools/check_water.mjs` checks mobile reflection reuse, camera changes, distance cutoffs and restoration after an interrupted render.
+- `node tools/check_visibility.mjs` checks that mobile geometry packing preserves seams and that camera turns and shadow changes retain every visible triangle. This test runs without a browser.
+- `npm run check:gait` measures foot placement for both character rigs through walk, jog and sprint cycles.
+- `npm run check:roam` enters campus, visits the four stops in order using the movement and collision code, then checks the record, restart and cancellation. It also checks the centre path between the Dallas Hall planting beds and walks from the Dedman Center map arrival up the steps, into the covered entrance and around to the pool. It checks both ramp lanes, the bike aisle and three student walking routes. The Cox walk tests map search, the central and side stairs, handrail collisions, the step-free approaches, the arcades, the columned porches and student routes on the terrace, around the oval lawn and up to the Crow entrance. It also checks direct travel to Miller Courtyard and Cox Family Commons, both overlook balconies, the stairway and the bistro. It walks both flights to the lower level, crosses each classroom at the front, checks both the centre and side aisles and returns to the Commons.
+- `npm run check:controller` uses a virtual DualShock 4 and checks menus, rides, travel to the Commons and Leadership Hall, climbing and descending the stairs, contextual actions and layouts at desktop and phone sizes.
 
 ## Publish on Netlify
 
@@ -44,12 +68,19 @@ The share preview image is `public/og.jpg`. On Netlify builds its URL is made ab
 - **Buildings seated on the slope**:
   - Each building's first floor sits just above its uphill side.
   - A limestone plinth runs down to the lowest ground, so downhill sides show a raised basement.
+- **East campus** — Find Caruth Hall on the map to approach the Lyle sign, curved portico and cupola. The Hillcrest Foundation Amphitheater destination faces the rear arcade and the seating tiers. On the Simmons lawn, look for Harold Clark Simmons Hall’s fanlights and rounded glazed ends, and the curved gable of Annette Caldwell Simmons Hall across the green. These are exterior models with walkable approaches.
 - **Doors and entrance steps**:
   - About 125 doors, placed from OSM entrance points, from footpaths that end at a wall, and a main door on every larger campus hall.
   - Stone steps run from each door down to the real ground level, with landings and cheek walls on the Georgian halls.
+  - Search **Cox** and choose **David B. Miller Business Quadrangle**. The travel point faces the Edwin L. Cox School of Business sign. Walk around either end to reach the steps, or take the sloped approaches into the arcades. For the daytime view of the Maguire arches, walk right along the front lawn and look back toward the chimneys at Noon in Summer. Walk through the central glass doors to enter Fincher. The other halls remain closed. For the evening view, choose Sunset, Clear and Summer.
+  - Search **Miller Courtyard** and choose **Katy and Kyle Miller Courtyard** to arrive inside the quadrangle. Choose **Morning**, **Haze** and **Summer** for the soft light in the courtyard photo. Follow the path to the right around the oval lawn to reach Trammell Crow, or cross the grass through the gaps in the flower beds and look through the five glass bays at Fincher. The glass simulates reflections of the trees across the lawn.
+  - Search **Cox Family Commons** for a direct arrival inside Fincher. From the entrance, walk straight up the main staircase to the overlook. Go around either side of the study tables to the end balconies. On the ground floor, turn right from the entrance for the bistro. Choose **Afternoon** and **Clear** to see the window light across the floor. Travel on foot inside. Vehicles and flight are available again outside.
+  - Turn left after entering Fincher and follow the **Classrooms** sign at the end opposite the bistro. Go down both flights. **B03** is just ahead, with round seminar tables. Follow the hall to your left for **B02**, the large tiered lecture hall, and **B01**, the curved case classroom. Search the map for **Cox Lower Level** or a room code to travel directly there. The minimap switches to the classroom floor plan underground. Open the map and select a room to mark its entrance. The classroom codes, slides, furniture placement and underground connections are fictional interpretations of the supplied photos.
+  - Search **Dedman Center** on the map to visit the recreation center. The exterior includes the dome, a covered entrance, twin stairways, a curving ramp and the outdoor pool terrace. Students follow the brick promenade up both flights of stairs. Choose Afternoon, Clear and Summer for the lighting in the approach view. The doors are closed. The pool and parked bikes are decorative. You can ride your own bike.
   - Dallas Hall, Fondren, McFarlin and Perkins have porticoes on raised podiums with broad flights of steps, and OSM-mapped outdoor staircases are built as real steps.
   - You can walk up all of them.
-- **Real trees**: about 12,400 trees, one wherever the aerial photo shows a canopy, sized to the real crown.
+- **Trees** use aerial canopy measurements. Road and walkway checks move trunks onto the verge where possible. Projected crown size controls the transition from geometry to pre-rendered tree views.
+- **Water** on Medium and High reflects a live mirrored view of the closest visible pool within 54 m. The reflection fades to environment lighting with distance. On phones, Low reprojects a small mirrored view within 24 m, refreshing with camera motion. Desktop Low and phone recovery mode use environment lighting.
 - **Real roofs**:
   - Each roof's color is sampled from the photo.
   - Bright membrane roofs stay flat; everything else gets a true hip roof built from the straight skeleton of its footprint, so L, U and odd shapes work.
@@ -71,15 +102,16 @@ The share preview image is `public/og.jpg`. On Netlify builds its URL is made ab
   - The Main Quad flagpole flying the US and Texas flags
   - Tailgate tents on the Boulevard
   - The downtown Dallas skyline on the horizon, with Reunion Tower and the green-outlined Bank of America Plaza at night
-- **Live Dallas time and weather**: the sun follows real Dallas time and the sky uses current conditions from Open-Meteo. At night windows light up and lamps glow. You can override both in Settings.
-- **Students**: around 100 of them walk the real footpath network. They chat, react to campus chat, and sometimes challenge you to tag.
+- **Light and weather** follow a Dallas sun path. New players start on a summer morning with live weather when available. Choose Live in the time and season menus to follow Dallas time and date. At night windows light up and lamps glow. The optional Celebration of Lights starts off. You can enable it in Settings.
+- **Students** walk the real footpath network, stop to talk and sit on benches and lawns. There are 145 regulars on desktop and a smaller crowd on phones. Turn on name labels in Settings.
 - **Mini-games**
-  - **Tag** (T near anyone): 45 seconds, and whoever is "it" at the end loses.
+  - **Coffee Run** (J) starts a timed pickup at Quad Coffee and three deliveries to the Book exchange, Student press and Flower stand. The stalls and characters are fictional. Both maps show your next stop. Your best time is saved on this device.
+  - **Tag** (T near a student): 45 seconds, and whoever is "it" at the end loses.
   - **Hilltop Tour speedrun** (H): reach 8 landmarks in any order. Your best time is saved.
   - **Find Peruna** (P): the mascot pony got loose. Follow the minimap hints and catch him.
-- **Start flow**: Play → Character (name, suit, shirt, pants, skin, hair, hairstyle, hat including a cowboy hat, backpack, or Shuffle) → World (time of day, weather and season, previewed live behind the panel) → Enter campus. Returning players can Jump Straight In, and the pause menu reopens the same two steps.
-- **Times of day**: Dawn, Morning, Noon, Golden hour, Dusk and Night are placed against today's real Dallas sunrise and sunset, so Golden hour is golden in December too.
-- **Seasons**: Live (by the month in Dallas), Spring, Summer, Autumn or Winter tint the campus trees.
+- **Start flow**: Play → Character (name, suit, shirt, pants, skin, hair, hairstyle, hat including a cowboy hat, backpack, or Shuffle) → World (time of day, weather and season, previewed live behind the panel) → Enter campus. Returning players can Resume Free Roam, and the pause menu reopens the same two steps.
+- **Times of day**: Dawn, Morning, Noon, Afternoon, Golden hour, Sunset, Dusk and Night use the Dallas sun path for the selected season. Live time uses the current date.
+- **Seasons**: Live (by the month in Dallas), Spring, Summer, Autumn or Winter tint the campus trees. Each fixed season also supplies a representative date for preset lighting.
 - **Campus map (M)**: a full-screen, north-up map with every building, street and landmark labelled. Drag to pan, scroll or pinch to zoom, and search places by name. Pick a place to see how far it is, set a waypoint (a gold beam you can see across campus, also on the minimap), or travel straight there.
 - **Area titles**: the name of each landmark, quad and major hall fades in across the screen as you arrive.
 - **Travel bar (1–4)**: walk, bike, e-scooter or helicopter, with live speed. Tap it on phones.
@@ -98,7 +130,8 @@ The share preview image is `public/og.jpg`. On Netlify builds its URL is made ab
 | Scroll | Zoom |
 | E | Hop on/off your bike |
 | I | Suit up as Iron Man (Space take off, W fly, A/D turn, Space/Q up/down, Shift afterburner, V helmet view, I land / suit down) |
-| T | Challenge a nearby student to tag |
+| T | Challenge a nearby student to tag or start Coffee Run at Quad Coffee |
+| J / L | Coffee Run / Campus Passport |
 | H / P | Start the Hilltop Tour / Find Peruna |
 | Enter | Campus chat |
 | Esc | Settings |
@@ -122,14 +155,26 @@ npm run world
 
 - `tools/build_world.py`: converts OSM data into compact local-meter geometry.
 - `src/world.js`: roads, water, collision grid, area names, footpath graph.
-- `src/lite.js`: keeps phones and tablets under their memory limit (small textures from `tools/make_lite_textures.py`, welded geometry, restart after a crash).
+- `tools/packed_assets.mjs` precompresses the map and models for static web hosts. The build compares both decoded mesh packs to their source bytes. Development keeps using the source files. The face atlas in `src/assets/people/portraits.webp` uses lossless WebP.
+- `src/lite.js` packs geometry for phones and tablets. A short-lived worker indexes road meshes while the campus buildings load. Devices without workers use the same algorithm on the main thread.
+- `src/visibility.js` narrows mobile draw lists to visible patches of terrain, buildings and road geometry. The cached sun pass keeps the full landmark index. Live shadows and higher quality modes restore the complete batches.
+- `src/campusSun.js` caches directional shade on mobile using nearby architecture, street furniture and the tree atlas. The map refreshes as the view moves across campus or the sun or season changes. Moving people and vehicles use separate contact shade.
 - `src/buildings.js`: facade textures, walls, cornices, hip roofs and dormers, the aerial-photo ground.
 - `src/post.js`: ambient occlusion, bloom, tone mapping, final colour grade.
 - `src/grass.js`: instanced blades of turf that follow the camera.
 - `src/landmarks.js`: the hand-modeled SMU landmarks, trees, lamps, and tour checkpoints.
 - `src/washburne.js`: Washburne Soccer and Track Stadium (track and pitch surface shader, grandstand, lights).
+- `src/coffee.js` builds the market. `src/directions.js` computes and draws footpath routes.
+- `src/lowerLevel.js` defines the Cox teaching floor, flight heights and classroom locations. `src/lectureWing.js` places the walls, desks, seating and navigation colliders. `src/lectureLight.js` shades the interior using a 3D occupancy texture and fixed lighting.
+- `src/portrait.js` aligns a texture atlas of six generated fictional adult faces with the animated MakeHuman heads. The rig retains the original skin material at the temples, ears and neck. `src/animation.js` handles blinks and study gestures.
+- `src/commons.js` builds the Fincher atrium, stair and overlook within the same scene as the courtyard. The floor height under the end balconies depends on the walker's elevation. `src/commonsFinish.js` estimates occlusion from the density of nearby geometry and projects sunlight through the divided windows. `src/commonsFurniture.js` builds the study tables and seating. The room connections and displays are artistic approximations, including fictional event listings.
+- `src/cox.js`, `src/coxCourt.js`, `src/millerGarden.js` and `src/coxFinish.js` build the 2024 business quadrangle, its paths and its lighting. The three mapped halls locate the complex. Architectural proportions and landscaping are estimates based on the supplied Cox photographs. The fixed sign artwork in `src/data/cox-sign.json` was set in Liberation Serif (SIL Open Font License) and extruded for the bronze lettering.
+- `src/dedman.js` and `src/forecourt.js` build the recreation center, pool terrace, cycling facilities and pedestrian routes. The details and the distant buildings in `src/eastSkyline.js` are visual estimates from two supplied campus photos.
+- `src/grounding.js` adds static ambient shade and contact shadows.
 - `src/sky.js`: sun position, sky shader, clouds, rain, weather, skyline.
-- `src/characters.js`: blocky students, the bike, and Peruna.
+- `src/characters.js` builds bikes and Peruna and exports the student models from `src/people.js`.
+- `src/animation.js` handles character poses, distance-based strides and ground contact.
+- `src/water.js` and `src/reflections.js` handle the pool surface, fountain jets and reflected camera.
 - `src/player.js`: input, movement, collision, camera.
 - `src/npcs.js`: wandering students and their dialogue.
 - `tools/build_traffic.py`, `src/traffic.js`: the road graph with TxDOT volumes, and the car simulation, traffic signals and stop signs.

@@ -1,0 +1,86 @@
+// Check the production build, including its real service worker. Chrome touch
+// emulation is a functional test, not a benchmark of Safari or an iPhone GPU.
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { existsSync } from 'node:fs';
+import { preview } from 'vite';
+
+const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_CORE || 'playwright-core');
+const executablePath = [process.env.CHROME, '/usr/bin/chromium', '/usr/bin/google-chrome',
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find(p => p && existsSync(p));
+// Optionally exercise the exact compressed build that is serving a phone.
+const port = Number(process.env.CHECK_PORT);
+const server = port ? null : await preview({ preview: { host: '127.0.0.1', port: 0 } });
+const base = port ? 'http://127.0.0.1:' + port + '/' : server.resolvedUrls.local[0];
+const url = new URL(process.env.CHECK_PATH || './', base).href;
+let browser;
+try {
+  browser = await chromium.launch({ executablePath, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 3, isMobile: true, hasTouch: true });
+  const errors = [];
+  for (const offline of [false, true]) {
+    await context.setOffline(offline);
+    const page = await context.newPage();
+    page.setDefaultTimeout(150000);
+    page.on('pageerror', err => errors.push(err.message));
+    page.on('console', msg => { if (msg.type() === 'error' && /webgl|shader|three\.js/i.test(msg.text())) errors.push(msg.text()); });
+    page.on('requestfailed', req => { if (req.url().startsWith(url)) errors.push(req.url()); });
+    await page.route(/googleapis|gstatic|open-meteo/, r => r.fulfill({ contentType: 'text/css', body: '' }));
+    // Exercise a tap before the game bundle has even arrived on the cold visit.
+    let release;
+    if (!offline) {
+      const wait = new Promise(resolve => { release = resolve; });
+      await page.route('**/assets/index-*.js', async r => { await wait; await r.continue(); });
+    }
+    const response = await page.goto(url, { waitUntil: 'commit' });
+    if (offline) assert(response.fromServiceWorker(), 'Offline document was not served by the phone cache');
+    if (!offline) {
+      await page.locator('#bootRoam').waitFor({ state: 'visible' });
+      if (process.env.CHECK_SHOTS) await page.screenshot({ path: process.env.CHECK_SHOTS + '/launch.png' });
+      await page.locator('#bootRoam').tap();
+      release();
+    } else {
+      await page.locator('#boot').waitFor({ state: 'detached' });
+      await page.locator('#btnQuick').tap();
+    }
+    await page.waitForFunction(() => !document.querySelector('#boot') && document.querySelector('#tJump')?.offsetWidth);
+    await page.waitForFunction(() => navigator.serviceWorker.controller !== null, null, { polling: 250 });
+    assert.equal(await page.evaluate(() => navigator.serviceWorker.controller.scriptURL),
+      new URL('phone-worker.js',url).href);
+    const size = await page.evaluate(() => {
+      const c = document.querySelector('canvas');
+      return [c.width, c.height];
+    });
+    assert.deepEqual(size, [585, 1266]);
+    if (!offline) {
+      const missing = await page.evaluate(async () => {
+        // A host that forgets assets can return the HTML shell with status 200.
+        const files=performance.getEntriesByType('resource')
+          .filter(r=>r.name.includes('/assets/') && new URL(r.name).origin===location.origin);
+        const bad=[];
+        for (const file of files) {
+          const hit=await caches.match(file.name);
+          if (!hit || hit.headers.get('content-type')?.includes('text/html')) bad.push(file.name);
+        }
+        return bad;
+      });
+      assert.deepEqual(missing, [], 'Phone cache missing assets');
+      const session = await context.newCDPSession(page);
+      const send = (type, points) => session.send('Input.dispatchTouchEvent', { type, touchPoints: points });
+      await send('touchStart', [{ x: 96, y: 640 }]);
+      await send('touchMove', [{ x: 96, y: 550 }]);
+      await page.waitForSelector('#stick.on', { state: 'attached' });
+      await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+      await send('touchEnd', []);
+      await page.waitForSelector('#stick.on', { state: 'detached' });
+    }
+    if (process.env.CHECK_SHOTS) await page.screenshot({ path: process.env.CHECK_SHOTS + (offline ? '/offline.png' : '/play.png') });
+    console.log(offline ? 'Offline relaunch and Resume Free Roam passed.' : 'Cold shortcut, full mobile resolution and touch stick passed.');
+    await page.close();
+    assert.deepEqual(errors, []);
+  }
+} finally {
+  await browser?.close();
+  await server?.close();
+}

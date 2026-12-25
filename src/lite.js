@@ -1,3 +1,5 @@
+import RoadWorker from './roadWorker.js?worker&inline';
+import { weld } from './weld.js';
 import * as THREE from 'three';
 
 // Phones and tablets give a web page a hard memory limit (Safari reloads the page past it, then gives up with
@@ -21,26 +23,53 @@ const small = import.meta.glob('./assets/lite/*.webp', { eager: true, query: '?u
 /** Half-size copy of a texture on touch devices (tools/make_lite_textures.py). */
 export const pick = (file, url) => (LITE && small[`./assets/lite/${file}.webp`]) || url;
 
-/** Join identical corners of a triangle list into an index. */
-function weld(g) {
-  const A = Object.values(g.attributes), n = A[0].count, S = A.reduce((s, a) => s + a.itemSize, 0);
-  const key = new Int32Array(S), f = new Float32Array(key.buffer), size = 1 << Math.ceil(Math.log2(n * 1.5)), table = new Int32Array(size).fill(-1);
-  const first = new Uint32Array(n), index = new Uint32Array(n); let m = 0;
-  const same = (i, j) => { for (const a of A) { const s = a.itemSize, v = a.array; for (let k = 0; k < s; k++) if (v[i * s + k] !== v[j * s + k]) return false; } return true; };
-  for (let i = 0; i < n; i++) {
-    let c = 0, h = 17; for (const a of A) for (let k = 0; k < a.itemSize; k++) f[c++] = a.array[i * a.itemSize + k] + 0;
-    for (let k = 0; k < S; k++) h = Math.imul(h ^ key[k], 0x9e3779b1) ^ (h >>> 15);
-    h ^= h >>> 13; let p = h & (size - 1);
-    while (table[p] >= 0 && !same(first[table[p]], i)) p = (p + 1) & (size - 1);
-    if (table[p] < 0) { first[m] = i; table[p] = m++; }
-    index[i] = table[p];
+function useIndex(g, result) {
+  if (!result) return;
+  for (const [name, array] of Object.entries(result.output)) {
+    const { itemSize, normalized } = g.attributes[name];
+    g.setAttribute(name, new THREE.BufferAttribute(array, itemSize, normalized));
   }
-  if (m > n * 0.8) return;
-  for (const [k, a] of Object.entries(g.attributes)) {
-    const s = a.itemSize, o = new a.array.constructor(m * s); for (let i = 0; i < m; i++) for (let q = 0; q < s; q++) o[i * s + q] = a.array[first[i] * s + q];
-    g.setAttribute(k, new THREE.BufferAttribute(o, s, a.normalized));
+  g.setIndex(new THREE.BufferAttribute(result.index, 1));
+}
+
+function packNormals(g) {
+  const normal = g.attributes.normal;
+  if (!(normal?.array instanceof Float32Array)) return;
+  const b = new Int8Array(normal.count * 4);
+  for (let i = 0; i < normal.count; i++) {
+    for (let k = 0; k < 3; k++) b[i * 4 + k] = Math.round(Math.max(-1, Math.min(1, normal.array[i * 3 + k])) * 127);
   }
-  g.setIndex(new THREE.BufferAttribute(m < 65535 ? new Uint16Array(index) : index, 1));
+  g.setAttribute('normal', new THREE.BufferAttribute(b, 4, true));
+}
+
+// Process large road meshes while the main thread is building architecture.
+// Keep the source usable for collisions and for the serial fallback in slim
+// when a browser denies workers. Only the compact results change ownership.
+export function packRoads(root) {
+  if (!LITE || typeof Worker === 'undefined' || navigator.hardwareConcurrency < 4) return;
+  const pending = root.children.filter(o => o.userData.roadBatch &&
+    o.geometry.attributes.position.count > 30000).map(o => o.geometry);
+  if (!pending.length) return;
+  return new Promise(resolve => {
+    let worker;
+    const finish = () => { clearTimeout(timer); worker?.terminate(); resolve(); };
+    const timer = setTimeout(finish, 8000);
+    try {
+      worker = new RoadWorker();
+      worker.onerror = e => { e.preventDefault(); finish(); };
+      worker.onmessageerror = finish;
+      worker.onmessage = ({ data }) => {
+        useIndex(pending.shift(), data);
+        if (!pending.length) finish();
+      };
+      for (const g of pending) {
+        packNormals(g);
+        const attributes = {};
+        for (const [k, a] of Object.entries(g.attributes)) attributes[k] = { array: a.array, itemSize: a.itemSize };
+        worker.postMessage(attributes);
+      }
+    } catch { finish(); }
+  });
 }
 
 const drop = function () { this.array = null; };
@@ -56,9 +85,8 @@ export function slim(root) {
       const A = Object.values(g.attributes);
       if (!A.some((a) => a.isInterleavedBufferAttribute || a.isInstancedBufferAttribute || a.usage !== THREE.StaticDrawUsage) && !Object.keys(g.morphAttributes).length) {
         g.boundingSphere || g.computeBoundingSphere(); g.boundingBox || g.computeBoundingBox();
-        const N = g.attributes.normal;
-        if (N?.array instanceof Float32Array) { const c = N.count, b = new Int8Array(c * 4); for (let i = 0; i < c; i++) for (let k = 0; k < 3; k++) b[i * 4 + k] = Math.round(Math.max(-1, Math.min(1, N.array[i * 3 + k])) * 127); g.setAttribute('normal', new THREE.BufferAttribute(b, 4, true)); }
-        if (!g.index && !g.groups.length && g.drawRange.count === Infinity && g.attributes.position.count > 600) weld(g);
+        packNormals(g);
+        if (!g.index && !g.groups.length && g.drawRange.count === Infinity && g.attributes.position.count > 600) useIndex(g, weld(g.attributes));
         for (const a of [...Object.values(g.attributes), g.index]) a?.onUpload(drop);
       }
     }

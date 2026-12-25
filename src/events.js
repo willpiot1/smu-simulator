@@ -1,3 +1,5 @@
+import { LITE, slim } from './lite.js';
+import { applyLamplight } from './nightlight.js';
 import * as THREE from 'three';
 import { buildFir, firRadius, starGeometry, luminaria } from './holiday.js';
 import { makePerson, animatePerson, makePony, animatePony, randomLook, cheer } from './characters.js';
@@ -72,6 +74,20 @@ function smokeTexture() {
   return new THREE.CanvasTexture(c);
 }
 
+// Don't allocate hundreds of hidden skeletons and their meshes on a phone.
+// When a seasonal event first turns on, give the new objects the same lighting
+// and geometry preparation as the rest of the campus.
+function prepareEvent(event) {
+  if (event.ready) return;
+  event.build();
+  const finish = root => {
+    applyLamplight(root, terrainHeight(-14, 34));
+    slim(root);
+  };
+  finish(event.group);
+  for (const extra of event.extras) finish(extra.model);
+}
+
 // ================================================================= GAME DAY
 export class GameDay {
   constructor(scene, world, landmarks, npcs) {
@@ -83,6 +99,11 @@ export class GameDay {
     this.score = { home: 0, away: 0 };
     this.nextTD = 25; this.excite = 0; this.flashT = 0; this.waveT = 0; this.nextWave = 40;
     this.beat = 0;
+    if (!LITE) this.build();
+  }
+
+  build() {
+    this.ready = true;
     const R = rng(1911);
     this.tailgate(R);
     this.marchingBand(R);
@@ -250,6 +271,7 @@ export class GameDay {
 
   setActive(on) {
     if (on === this.active) return;
+    if (on) prepareEvent(this);
     this.active = on;
     this.group.visible = on;
     this.npcs.setActive(this.extras, on);
@@ -386,6 +408,11 @@ export class CelebrationOfLights {
     this.group = new THREE.Group(); this.group.visible = false; scene.add(this.group);
     this.active = false; this.ceremonyDone = false; this.extras = [];
     this.uniforms = { uTime: { value: 0 }, uSize: { value: 0.32 }, uAmt: { value: 1 }, uReveal: { value: 1e5 }, uOrigin: { value: new THREE.Vector3() } };
+    if (!LITE) this.build();
+  }
+
+  build() {
+    this.ready = true;
     const R = rng(1225);
     const pos = [], col = [], ph = [], sz = [];
     const warm = new THREE.Color('#ffd9a0'), white = new THREE.Color('#fff4e0');
@@ -519,6 +546,7 @@ export class CelebrationOfLights {
 
   setActive(on) {
     if (on === this.active) return;
+    if (on) prepareEvent(this);
     this.active = on;
     this.group.visible = on;
     this.npcs.setActive(this.extras, on);

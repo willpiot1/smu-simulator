@@ -65,7 +65,7 @@ export function touchUI({ ui, input, playing, pause, openMap, openChat }) {
     b.onclick = () => { show(false); go(); }; box.append(b); return b;
   };
   row('map', 'Campus map', 'Search, set a waypoint, fast travel', openMap);
-  const games = [row('tour', 'Hilltop Tour', 'Race to every landmark', () => $('btnTour').click()), row('horse', 'Find Peruna', 'The mascot is loose on campus', () => $('btnPeruna').click())];
+  const games = [row('tour', 'Hilltop Tour', 'Race to every landmark', () => $('btnTour').click()), row('tour', 'Coffee Run', 'Pick up and deliver three orders', () => $('btnCoffee').click()), row('horse', 'Find Peruna', 'The mascot is loose on campus', () => $('btnPeruna').click())];
   const pass = row('pass', 'Campus Passport', '', () => $('btnPassport').click());
   row('chat', 'Say something', 'Nearby students answer', openChat);
   row('gear', 'Settings', 'Time, weather, season, character', pause);

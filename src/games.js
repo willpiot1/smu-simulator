@@ -222,6 +222,73 @@ class Peruna {
   }
 }
 
+// One pickup and three hand-offs. Only the next stop shows on the maps.
+class CoffeeRun {
+  constructor(ctx) {
+    Object.assign(this, ctx);
+    this.kind = 'coffee';
+    this.busy = true;
+    this.index = 0;
+    this.t = 0;
+    this.record = best.get(this.kind);
+    this.ui.gameStart('COFFEE RUN', this.market.map(s => s.name), 'Pick up the order at Quad Coffee');
+    this.ui.banner('Coffee Run', 'Follow the amber marker to Quad Coffee by the fountain');
+    this.pin = new THREE.Mesh(new THREE.OctahedronGeometry(.32),
+      new THREE.MeshStandardMaterial({color: '#ffc255', emissive: '#e07b13', roughness: .28}));
+    this.scene.add(this.pin);
+    this.refresh();
+  }
+  controls() { return false; }
+  refresh() {
+    const s = this.market[this.index];
+    this.pin.position.set(s.x, s.seller.pos.y + 3.1, s.z);
+    this.ui.gameHint((this.index ? 'Deliver to ' : 'Pick up from ') + s.person +
+      (this.record ? ' · Best ' + fmtTime(this.record) : ''));
+    this.ui.gameList(this.market.map((item,i) => ({
+      text:item.name + (i === this.index ? ' · ' + Math.ceil(this.distance()) + ' m' : ''),
+      next:i === this.index, done:i < this.index
+    })));
+  }
+  distance() {
+    const p = this.player.pos, s = this.market[this.index];
+    return Math.hypot(p.x-s.x,p.z-s.z);
+  }
+  update(dt, t) {
+    this.t += dt;
+    this.pin.rotation.y = t * 1.6;
+    this.pin.position.y = this.market[this.index].seller.pos.y + 3.1 + Math.sin(t*2)*.1;
+    this.ui.gameTimer(fmtTime(this.t));
+    const s = this.market[this.index];
+    if (this.distance() > 2.7 || this.player.flying || Math.abs(this.player.pos.y-s.seller.pos.y)>1.25) {
+      if (Math.floor(this.t*4) !== Math.floor((this.t-dt)*4)) this.refresh();
+      return;
+    }
+    this.npcs.say(s.seller,s.line,4);
+    s.seller.cheer = 1.2;
+    this.index++;
+    if (this.index === this.market.length) {
+      const record = !this.record || this.t < this.record;
+      if (record) best.set(this.kind,this.t);
+      this.ui.banner('All three orders delivered · ' + fmtTime(this.t), record ? 'New personal best' : 'Best ' + fmtTime(this.record));
+      this.cancel();
+    } else {
+      const next = this.market[this.index];
+      this.ui.banner('Next · ' + next.name, next.person + ' · ' + Math.ceil(this.distance()) + ' m');
+      this.refresh();
+    }
+  }
+  markers() {
+    const {x,z} = this.market[this.index];
+    return [{x,z,color:'#f4a433',r:7}];
+  }
+  cancel() {
+    this.scene.remove(this.pin);
+    this.pin.geometry.dispose();
+    this.pin.material.dispose();
+    this.done = true;
+  }
+}
+
 // ---------------------------------------------------------------- manager
 export class Games {
   constructor(ctx) {
@@ -238,7 +305,7 @@ export class Games {
     if (this.current) this.current.cancel();
     this.ctx.ui.hideOffer();
     this.offer = null;
-    this.current = kind === 'tag' ? new Tag(this.ctx, arg, arg2) : kind === 'tour' ? new Tour(this.ctx) : new Peruna(this.ctx);
+    this.current = kind === 'coffee' ? new CoffeeRun(this.ctx) : kind === 'tag' ? new Tag(this.ctx, arg, arg2) : kind === 'tour' ? new Tour(this.ctx) : new Peruna(this.ctx);
   }
   giveUp() {
     if (!this.current) return;
@@ -252,12 +319,26 @@ export class Games {
     if (this.current) {
       this.current.update(dt, t);
       if (this.current.done) { this.current = null; ui.gameEnd(); }
-      if (input.hit('KeyH') || input.hit('KeyP')) ui.banner('Finish or give up first', 'Hold on, one game at a time');
+      if (input.hit('KeyH') || input.hit('KeyP') || input.hit('KeyJ')) ui.banner('Finish or give up first', 'Hold on, one game at a time');
       ui.prompt(null);
       return;
     }
     if (input.hit('KeyH')) return this.start('tour');
     if (input.hit('KeyP')) return this.start('peruna');
+    if (input.hit('KeyJ')) return this.start('coffee');
+    // Landing and exiting a vehicle take priority over nearby interactions.
+    // Otherwise a bystander at touchdown can turn a dismount into a tag game.
+    if (player.flying || player.iron.active) {
+      ui.prompt(null);
+      if (this.offer) { this.offer = null; ui.hideOffer(); }
+      return;
+    }
+    const cart = this.ctx.market[0];
+    if (!this.offer && Math.hypot(player.pos.x-cart.x,player.pos.z-cart.z)<4) {
+      ui.prompt('T', 'Start Coffee Run');
+      if (input.hit('KeyT')) this.start('coffee');
+      return;
+    }
     const near = npcs.nearest(player.pos, 4.5);
     if (near && !this.offer) {
       ui.prompt('T', `Challenge ${near.name} to tag`);

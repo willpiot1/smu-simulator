@@ -9,7 +9,7 @@ const shown = (id) => { const e = $(id); return !!e && !e.classList.contains('hi
 
 // W3C standard mapping
 const X = 0, O = 1, SQ = 2, TRI = 3, L1 = 4, R1 = 5, L2 = 6, R2 = 7, SHARE = 8, OPT = 9, L3 = 10, R3 = 11, UP = 12, DOWN = 13, LEFT = 14, RIGHT = 15, TOUCHPAD = 17;
-const DEAD = 0.14, ON = 0.35;
+const ON = 0.35;
 const YAW = 2.9, PITCH = 1.7; // look speed in radians per second at full tilt
 const SONY = /054c|05c4|09cc|dualshock|dualsense|wireless controller|playstation|ps4/i;
 
@@ -46,10 +46,10 @@ export function readPad(gp) {
 }
 
 /** Radial dead zone, rescaled so movement starts from nothing. */
-function stick(x, y) {
+function stick(x, y, dead) {
   const m = Math.hypot(x, y);
-  if (m < DEAD) return { x: 0, y: 0, m: 0 };
-  const n = Math.min(1, (m - DEAD) / (0.96 - DEAD));
+  if (m < dead) return { x: 0, y: 0, m: 0 };
+  const n = Math.min(1, (m - dead) / (0.96 - dead));
   return { x: (x / m) * n, y: (y / m) * n, m: n };
 }
 
@@ -57,6 +57,7 @@ const K = { x: '<kbd class="ps x">×</kbd>', o: '<kbd class="ps o">○</kbd>', s
 const key = (t) => `<kbd class="ps">${t}</kbd>`;
 const line = (...parts) => parts.map((p) => `<span>${p}</span>`).join('');
 const BAR = {
+  controller: line(`${K.move} Choose`, `${key('◂ ▸')} Adjust`, `${K.o} Done`),
   title: line(`${K.move} Choose`, `${K.x} Select`),
   customize: line(`${K.move} Choose`, `${K.x} Pick`, `${K.t} Shuffle`, `${K.o} Back`, `${key('OPTIONS')} Next`),
   world: line(`${K.move} Choose`, `${K.x} Pick`, `${K.o} Back`, `${key('OPTIONS')} Enter campus`),
@@ -77,6 +78,7 @@ const HELP = `<b>PS4 controller</b><br />Left stick: move · L3: sprint / turbo 
 
 // screens in the order they stack, with where the highlight starts, and what ○ and OPTIONS press
 const MENUS = {
+  controller: { root: 'padSetup', first: 'padDead', back: 'padDone', opt: 'padDone' },
   about: { root: 'about', first: 'btnAboutClose', back: 'btnAboutClose', opt: 'btnAboutClose' },
   passport: { root: 'passport', back: 'btnPassClose', opt: 'btnPassClose' },
   menu: { root: 'padMenu' },
@@ -122,6 +124,19 @@ export class GamepadControl {
     document.body.append(this.menu, this.bar, this.toastEl);
     $('bigmap').append(el('div', { id: 'bmCross', 'aria-hidden': 'true' }));
     $('settings').querySelector('.controls').after(el('div', { class: 'controls padControls' }, HELP));
+    const dialog = $('padSetup');
+    $('btnPadSetup').onclick = () => dialog.showModal();
+    $('padDone').onclick = () => dialog.close();
+    for (const id of ['padDead','padPitch','padSprint']) {
+      const control = $(id);
+      control.value = this.settings[id];
+      control.oninput = control.onchange = () => {
+        this.settings[id] = id === 'padDead' ? Number(control.value) : control.value;
+        $('padDeadValue').textContent = this.settings.padDead + '%';
+        this.savePad();
+      };
+    }
+    $('padDeadValue').textContent = this.settings.padDead + '%';
     this.sens = $('setSens').closest('label').firstChild; this.sensText = this.sens.textContent;
   }
 
@@ -143,6 +158,11 @@ export class GamepadControl {
       this.setActive(false);
       this.prev.fill(0); this.blocked.clear();
       if (playing) this.pause(true);
+    }
+    if (this.connected !== !!p) {
+      this.connected = !!p;
+      $('padLive').textContent = $('padStatus').textContent = p ? 'Connected' : 'Not connected';
+      $('padPair').hidden = !!p;
     }
     this.index = p ? p.index : null;
     return p;
@@ -166,6 +186,7 @@ export class GamepadControl {
   hold(b) { b.forEach((v, i) => { if (v > ON) this.blocked.add(i); }); }
 
   context() {
+    if ($('padSetup').open) return 'controller';
     if (this.ui.chatOpen) return 'chat';
     for (const k of ['about', 'passport', 'menu', 'settings', 'sheet']) if (shown(MENUS[k].root)) return k;
     if (this.bigmap.open) return 'map';
@@ -189,16 +210,19 @@ export class GamepadControl {
     }
     if (p.b.some((v, i) => v > ON && was[i] <= ON)) dispatchEvent(new Event('padpress')); // lets sound start
     if (!this.active) return;
-    const L = stick(p.a[0], p.a[1]), R = stick(p.a[2], p.a[3]);
+    const dead = this.settings.padDead / 100;
+    const L = stick(p.a[0], p.a[1], dead), R = stick(p.a[2], p.a[3], dead);
     if (ctx === 'play') this.play(dt, p, L, R, held, hit);
     else if (ctx) this.screen(ctx, dt, p, L, R, held, hit);
   }
   enter(ctx) {
+    this.zoomTime = 0;
     const from = this.ctx;
     this.ctx = ctx;
     this.hold(this.prev); this.neutral = false; this.dir = ''; this.sprint = false; this.trigger = '';
     if (ctx === 'map') this.startMap();
-    if (from === 'about' && this.under?.isConnected) this.focus(this.under); // back where you were
+    if (from === 'controller' && ctx === 'settings') this.focus($('btnPadSetup'));
+    else if (from === 'about' && this.under?.isConnected) this.focus(this.under); // back where you were
     else { this.under = ctx === 'about' ? this.sel : null; this.focus(null); }
     this.selI = 0;
     this.bar.innerHTML = BAR[ctx] || '';
@@ -215,10 +239,21 @@ export class GamepadControl {
     if (R.m) {
       this.fast = R.m > 0.92 ? Math.min(1, this.fast + dt * 2.2) : 0;
       const k = (0.22 + 0.78 * R.m * R.m) * (1 + this.fast * 0.5) * dt;
-      input.dx += (R.x * YAW * k) / 0.0042; input.dy += (R.y * PITCH * k) / 0.003;
+      input.dx += (R.x * YAW * k) / 0.0042; input.dy += (R.y * PITCH * k) / 0.003 * (this.settings.padPitch === 'invert' ? -1 : 1);
       input.lastLook = performance.now() / 1000;
     } else this.fast = 0;
-    if (hit(R3)) this.zoom(heli ? [player.heli, 24] : iron ? [player.iron, player.iron.flying ? 9 : 6.5] : [player, 7.5]);
+    // Decide on release so recentering never also changes the zoom.
+    if (held(R3)) {
+      this.zoomTime += dt;
+      if (this.zoomTime >= .32 && !air && !iron) {
+        const d = player.yaw - player.camYaw, a = 1-Math.exp(-13*dt);
+        player.camYaw += a*Math.atan2(Math.sin(d),Math.cos(d));
+        player.camPitch += a*(.125-player.camPitch);
+      }
+    } else if (this.zoomTime) {
+      if (this.zoomTime < .32 || air || iron) this.zoom(heli ? [player.heli, 24] : iron ? [player.iron, player.iron.flying ? 9 : 6.5] : [player, 4.65]);
+      this.zoomTime = 0;
+    }
 
     // triggers keep the job they had when pulled, so hopping off a bike mid-pull doesn't fire a web
     const r2 = held(R2) || (this.trigger && p.b[R2] > 0.06) ? p.b[R2] : 0, l2 = p.b[L2] > 0.06 && !this.blocked.has(L2) ? p.b[L2] : 0;
@@ -240,9 +275,10 @@ export class GamepadControl {
       else pad.keys.add('ShiftLeft');
     }
     pad.stick.x = sx; pad.stick.y = sy;
-    if (hit(L3)) this.sprint = !this.sprint;
+    if (this.settings.padSprint === 'hold') this.sprint = held(L3);
+    else if (hit(L3)) this.sprint = !this.sprint;
     this.rest = L.m || r2 ? 0 : (this.rest || 0) + dt;
-    if (this.rest > 0.25 && !held(L3)) this.sprint = false; // stopping ends the sprint
+    if (this.rest > 0.08 && !held(L3)) this.sprint = false; // stopping ends the sprint
     if (this.sprint) pad.keys.add('ShiftLeft');
 
     if (hit(X)) tap('Space');
@@ -251,11 +287,11 @@ export class GamepadControl {
     if (held(O) && air) pad.keys.add('KeyQ');
     if (hit(TRI)) tap(heli || iron ? 'KeyV' : 'KeyX');
     if (hit(SQ)) {
-      if (shown('offer')) $('offerYes').click();
-      else if (heli) tap('KeyC');
-      else if (player.iron.flying) tap('KeyI');
+      if (heli) tap('KeyC');
+      else if (iron) tap('KeyI');
+      else if (shown('offer')) $('offerYes').click();
       else if (shown('prompt')) tap('KeyT');
-      else tap(iron ? 'KeyI' : 'KeyE');
+      else tap('KeyE');
     }
     const step = hit(R1) - hit(L1);
     if (step) {
@@ -281,7 +317,7 @@ export class GamepadControl {
       if (iron.state === 'suiting') return 'SUITING UP…';
       if (iron.state === 'unsuiting') return 'ARMOR DISENGAGING…';
       if (iron.flying) return iron.autoLand ? `LANDING… ${K.x} KEEP FLYING` : j(`${key('R2')} FLY`, `${key('L2')} BRAKE`, `${K.x}/${K.o} UP/DOWN`, `${key('L3')} AFTERBURNER`, `${K.t} HELMET VIEW`, `${K.s} LAND`);
-      return j(`${key('R2')} TAKE OFF`, `${K.t} HELMET VIEW`, `${tag ? key('D-PAD ◂') : K.s} SUIT DOWN`);
+      return j(`${key('R2')} TAKE OFF`, `${K.t} HELMET VIEW`, `${K.s} SUIT DOWN`);
     }
     if (heli.flying) return heli.landing ? `LANDING… ${K.x} KEEP FLYING` : j(`${key('R2')} FLY`, `${key('L2')} REVERSE`, `${K.x}/${K.o} UP/DOWN`, `${key('L3')} BOOST`, `${K.t} VIEW`, `${K.s} LAND`);
     if (player.noBike) return j('TAG', `${key('R2')} RUN`, `${K.x} JUMP`);
@@ -299,11 +335,11 @@ export class GamepadControl {
     if (!on) return;
     m.innerHTML = '<h2>CAMPUS MENU</h2>';
     const add = (box, label, go) => { const b = el('button', { class: 'pill' }); b.textContent = label; b.onclick = () => { this.showMenu(false); go(); }; box.append(b); };
-    const now = games.current, title = { tour: 'Hilltop Tour', peruna: 'Find Peruna', tag: 'Tag' };
+    const now = games.current, title = { coffee: 'Coffee Run', tour: 'Hilltop Tour', peruna: 'Find Peruna', tag: 'Tag' };
     if (now) {
       if (now.kind !== 'tag') add(m, `Restart ${title[now.kind]}`, () => games.start(now.kind));
       add(m, `Give up ${title[now.kind]}`, () => games.giveUp());
-    } else for (const k of ['tour', 'peruna']) add(m, title[k], () => games.start(k));
+    } else for (const k of ['tour', 'peruna', 'coffee']) add(m, title[k], () => games.start(k));
     add(m, 'Campus Map', () => this.bigmap.show(true, this.player));
     add(m, 'Campus Passport', () => this.passport.show(true));
     m.append(el('div', { class: 'lbl' }, 'SAY SOMETHING'));

@@ -1,17 +1,23 @@
+import { reached, guide } from './indoorMap.js';
+import { Directions } from './directions.js';
+import { bakeGroundShade, footShadows } from './grounding.js';
 import { touchUI } from './touch.js';
 import { GamepadControl } from './gamepad.js';
 import { LITE, RECOVERING, say, slim } from './lite.js';
+import { campusSun } from './campusSun.js';
+import { campusBatches, mobileView } from './visibility.js';
 import { mergeStill } from './batch.js';
 import { applyLamplight } from './nightlight.js';
 import { terrainHeight } from './terrain.js';
 import * as THREE from 'three';
 import { World, loadWorldData } from './world.js';
 import { Landmarks } from './landmarks.js';
-import { wallNight } from './pbr.js';
-import { Sky, TIME_PRESETS, sunTimes } from './sky.js';
+import { wallNight, preloadSurfaces } from './pbr.js';
+import { Sky, TIME_PRESETS, sunTimes, seasonDates } from './sky.js';
 import { Player, Input } from './player.js';
 import { Scooters } from './scooters.js';
 import { NPCs } from './npcs.js';
+import { campusMarket } from './coffee.js';
 import { Games } from './games.js';
 import { UI, store } from './ui.js';
 import { randomLook } from './characters.js';
@@ -33,14 +39,16 @@ $('btnAbout2').onclick = () => showAbout(true);
 $('btnAboutClose').onclick = () => showAbout(false);
 
 // Bail out politely when WebGL 2 isn't available (old browsers, blocked GPUs)
-const hasWebGL2 = (() => { try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; } })();
-if (!hasWebGL2) {
+const context = canvas.getContext('webgl2', {
+  alpha: true, antialias: !RECOVERING, powerPreference: 'high-performance',
+});
+if (!context) {
   $('boot').remove();
   $('noWebGL').classList.remove('hidden');
   throw new Error('WebGL 2 unavailable');
 }
 const coarse0 = matchMedia('(pointer: coarse)').matches;
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: !RECOVERING, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ canvas, context });
 renderer.setPixelRatio(Math.min(devicePixelRatio, RECOVERING ? 1 : coarse0 ? 1.5 : 2));
 canvas.addEventListener('webglcontextlost', (e) => {
   e.preventDefault();
@@ -62,7 +70,7 @@ addEventListener('resize', () => {
 });
 
 const coarsePointer = matchMedia('(pointer: coarse)').matches;
-const settings = Object.assign({ gameDay: 'auto', lights: 'auto', time: 'real', wx: 'real', season: 'live', shadows: !coarsePointer, names: true, sens: 1, quality: coarsePointer ? 'low' : 'high', traffic: 'real' }, store.get('settings', {}));
+const settings = Object.assign({ gameDay: 'auto', lights: 'off', time: 'morning', wx: 'real', season: 'summer', shadows: !coarsePointer, names: false, padDead: 14, padPitch: 'normal', padSprint: 'toggle', sens: 1, quality: coarsePointer ? 'low' : 'high', traffic: 'real' }, store.get('settings', {}));
 settings.time = { 8: 'morning', 13: 'noon', 18.6: 'golden', 21.5: 'night' }[settings.time] || settings.time; // older saves stored hours
 const returning = !!store.get('look', null);
 if (LITE) { settings.quality = 'low'; if (RECOVERING) settings.shadows = false; $('setQuality').closest('label').remove(); } // the other levels need more memory than a phone allows
@@ -71,26 +79,30 @@ let playerName = store.get('name', '');
 
 async function boot() {
   ui.bootProgress(0.05, 'Loading the Hilltop…');
-  const data = await loadWorldData((f) => ui.bootProgress(0.05 + f * 0.6, 'Downloading campus…'));
-  await frame();
+  const loading = loadWorldData((f) => ui.bootProgress(0.05 + f * 0.6, 'Downloading campus…'));
+  preloadSurfaces();
+  const data = await loading;
   ui.bootProgress(0.7, 'Raising Dallas Hall…');
   await frame();
   const world = new World(scene, data);
-  await world.build();
+  await world.build(undefined, LITE ? frame : null);
   slim(world.root);
   ui.bootProgress(0.8, 'Planting live oaks…');
   await frame();
   const landmarks = new Landmarks(scene, world);
   landmarks.build();
+  if (LITE) await frame();
   world.buildEntrances();
   landmarks.planting();
+
   ui.bootProgress(0.88, 'Waking up the students…');
   await frame();
   const sky = new Sky(scene, renderer);
-  post = new Post(renderer, scene, camera);
+  post = new Post(renderer, scene, camera, world.cox?.commons);
   const grass = coarse0 ? null : new Grass(scene, world, landmarks);
+  if (grass) post.water.hidden.push(grass.mesh);
   const scooters = new Scooters(scene, world, landmarks);
-  const npcs = new NPCs(scene, world, matchMedia('(pointer: coarse)').matches ? (RECOVERING ? 14 : 34) : 100, landmarks.benchSpots);
+  const npcs = new NPCs(scene, world, matchMedia('(pointer: coarse)').matches ? (RECOVERING ? 14 : 34) : 145, landmarks.benchSpots);
   const traffic = new Traffic(scene, world, { coarse: matchMedia('(pointer: coarse)').matches });
   ui.traffic = traffic;
   const player = new Player(scene, world, look, landmarks, scooters);
@@ -100,15 +112,20 @@ async function boot() {
   const input = new Input(canvas);
   const games = new Games({ scene, world, landmarks, player, npcs, ui });
   ui.buildMinimap(world);
-  ui.bootProgress(1, 'Pony up!');
+  ui.bootProgress(0.95, 'Finishing the quad…');
+  if (LITE) await frame();
   const gameDay = new GameDay(scene, world, landmarks, npcs);
   const lights = new CelebrationOfLights(scene, world, landmarks, npcs);
   const passport = new Passport(world, landmarks, ui);
   const places = new Places(world);
+  games.ctx.market = campusMarket(scene, world, npcs, places);
+  bakeGroundShade(world, landmarks, games.ctx.market);
   const bigmap = new BigMap(world, places);
   mergeStill(landmarks.group, (t) => landmarks.update(t, 0));
   applyLamplight(scene, terrainHeight(-14, 34));
   slim(scene);
+  ui.bootProgress(1, 'Pony up!');
+  if (LITE) await frame();
   start({ world, landmarks, grass, scooters, sky, npcs, player, input, games, gameDay, lights, passport, traffic, places, bigmap });
 }
 const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
@@ -122,6 +139,8 @@ function seasonNow(s) {
 
 function start(S) {
   const { world, landmarks, grass, sky, npcs, player, input, games, gameDay, lights, passport, traffic, places, bigmap } = S;
+  const drawSun = LITE && !RECOVERING ? campusSun(world, landmarks) : null;
+  const drawCampus = LITE ? campusBatches(scene, world.bInfo) : null;
   let mode = 'title'; // title | customize | world | play | paused
   let flowFrom = 'title'; // where the Character → World setup was opened from
   let t = 0;
@@ -132,6 +151,7 @@ function start(S) {
   const applySettings = () => {
     sky.timeMode = settings.time; sky.wxMode = settings.wx;
     landmarks.setSeason(seasonNow(settings.season));
+    sky.seasonDate = seasonDates[settings.season];
     renderer.shadowMap.enabled = settings.shadows;
     sky.sun.castShadow = settings.shadows;
     ui.showNames = settings.names;
@@ -182,19 +202,21 @@ function start(S) {
     else if (step === 'character') { mode = 'customize'; if (coarse) player.yaw = 0.35; ui.buildCustomizer(look, playerName, onLook); }
     else if (step === 'world') { mode = 'world'; buildWorldSetup(); }
   };
-  const onLook = (l) => { look = { ...l }; player.setLook(look); store.set('look', look); };
+  const onLook = (l) => { look = { ...l }; player.setLook(look); applyLamplight(player.model, terrainHeight(-14, 34)); store.set('look', look); };
   const saveName = () => { playerName = $('custName').value.trim().slice(0, 16); store.set('name', playerName); };
   const enterCampus = () => {
     const resumed = flowFrom === 'pause';
     mode = 'play'; goStep('play'); input.enabled = true; canvas.focus();
     if (coarse) player.yaw = player.camYaw;
     if (resumed) return;
+    if (LITE) store.set('look', look);
     if (gameDay.active) ui.banner('It’s Game Day on the Hilltop!', 'Tailgate on the Boulevard, then catch Peruna’s touchdown run at Ford Stadium');
     else if (lights.active) ui.banner('Happy holidays from the Hilltop', 'The Celebration of Lights is on the Main Quad after dark' + say(' · L: Campus Passport', '', ' · D-pad ▾: Campus Passport'));
-    else ui.banner('Welcome to the Hilltop', say('WASD move · 1–4 walk, bike, scooter, helicopter · M campus map · I Iron Man', 'Left thumb moves, right side looks around. The bottom button changes how you travel.', 'Left stick moves · hold R2 to web-swing · L1 R1 change ride · D-pad ▸ challenges'));
+    else if (coarse) ui.banner('Welcome to the Hilltop', 'Drag to look around · Tap Walk to change rides');
   };
   $('btnPlay').onclick = () => { flowFrom = 'title'; goStep('character'); };
-  $('btnQuick').classList.toggle('hidden', !returning);
+  $('btnQuick').classList.toggle('hidden', !returning && !LITE);
+  if (LITE && !returning) $('btnQuick').textContent = 'FREE ROAM';
   $('btnQuick').onclick = () => { flowFrom = 'title'; enterCampus(); };
   $('btnShuffle').onclick = () => { onLook({ ...randomLook(), suit: look.suit || 'student' }); ui.buildCustomizer(look, $('custName').value, onLook); };
   $('btnCustomBack').onclick = () => { saveName(); if (flowFrom === 'pause') { goStep('play'); mode = 'play'; pause(true); } else goStep('title'); };
@@ -225,18 +247,20 @@ function start(S) {
     }
   };
   const buildWorldSetup = () => {
-    const st = sunTimes();
+    const st = sunTimes(sky.seasonDate);
     const live = sky.timeMode; sky.timeMode = 'real'; const now = sky.dallasHours(); sky.timeMode = live;
     chips('wsTime', [
       ['real', 'Live Dallas time', '#c8102e', fmtHours(now)],
       ['dawn', 'Dawn', '#f2a27a', fmtHours(TIME_PRESETS.dawn(st))],
       ['morning', 'Morning', '#f4d27a', fmtHours(TIME_PRESETS.morning(st))],
       ['noon', 'Noon', '#9fd0ff', fmtHours(TIME_PRESETS.noon(st))],
+      ['afternoon', 'Afternoon', '#ffda9d', fmtHours(TIME_PRESETS.afternoon(st))],
       ['golden', 'Golden hour', '#f0a040', fmtHours(TIME_PRESETS.golden(st))],
+      ['sunset', 'Sunset', '#ffb19e', fmtHours(TIME_PRESETS.sunset(st))],
       ['dusk', 'Dusk', '#9a78c8', fmtHours(TIME_PRESETS.dusk(st))],
       ['night', 'Night', '#2a3570', fmtHours(TIME_PRESETS.night(st))],
     ], 'time');
-    chips('wsWx', [['real', 'Live'], ['clear', 'Clear'], ['cloudy', 'Overcast'], ['rain', 'Rain']], 'wx');
+    chips('wsWx', [['real', 'Live'], ['clear', 'Clear'], ['cloudy', 'Overcast'], ['rain', 'Rain'], ['haze', 'Haze']], 'wx');
     chips('wsSeason', [['live', `Live · ${cap(seasonNow('live'))}`], ['spring', 'Spring'], ['summer', 'Summer'], ['autumn', 'Autumn'], ['winter', 'Winter']], 'season');
   };
   // ?shot renders the title fly-over without UI (used to make the social preview image)
@@ -244,6 +268,7 @@ function start(S) {
 
   // ----- full-screen map (M), waypoint and fast travel -----
   let waypoint = null;
+  const directions = new Directions(world);
   const beam = new THREE.Mesh(
     new THREE.CylinderGeometry(2, 2, 160, 16, 1, true),
     new THREE.MeshBasicMaterial({ color: '#ffc53d', transparent: true, opacity: 0.3, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false }),
@@ -251,27 +276,36 @@ function start(S) {
   beam.visible = false;
   scene.add(beam);
   const setWaypoint = (p) => {
-    waypoint = p && { x: p.x, z: p.z, name: p.name };
-    beam.visible = !!p;
-    if (p) beam.position.set(p.x, world.groundHeight(p.x, p.z) + 80, p.z);
+    const arrival = p?.entry?.arrival;
+    waypoint = p && { x: arrival?.[0] ?? p.x, z: arrival?.[1] ?? p.z, name: p.name, lower: p.entry?.lower };
+    beam.visible = false;
   };
   bigmap.onToggle = (on) => { input.enabled = !on && mode === 'play'; if (on) player.iron.silence(); };
-  bigmap.onWaypoint = (p) => { setWaypoint(p); bigmap.show(false); ui.banner('Waypoint set', `${p.name} · follow the gold beam`); };
+  bigmap.onWaypoint = (p) => { setWaypoint(p); bigmap.show(false); ui.banner('Waypoint set', `${p.name} · follow the gold route`); };
   bigmap.onTravel = (p) => {
     if (player.flying || player.iron.active) return 'Land and suit down first to fast-travel';
     if (games.current) return 'No fast travel during a challenge';
-    const [x, z] = places.freeSpot(p.x, p.z);
+    const [x, z, facing, entryY] = p.entry?.arrival ?? places.freeSpot(p.x, p.z);
     const d = Math.hypot(p.x - x, p.z - z);
-    player.teleport(x, z, d > 0.5 ? Math.atan2(p.x - x, p.z - z) : player.yaw);
+    player.teleport(x, z, facing ?? (d > 0.5 ? Math.atan2(p.x - x, p.z - z) : player.yaw),entryY);
     setWaypoint(null);
+    hudT = passport.t = 0; // refresh both the location and passport on the first frame after travel
     bigmap.show(false);
-    if (!p.pin) setTimeout(() => ui.areaTitle(p.name, p.sub || ''), 250);
+    if (!p.pin) ui.areaTitle(p.name, p.sub || '', t);
     return null;
   };
   for (const b of document.querySelectorAll('#travelBar button')) {
     b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (mode === 'play') input.pressed.add(b.dataset.code); });
   }
+  const activities = $('activities');
+  const showActivities = (open) => {
+    activities.setAttribute('aria-expanded', String(open));
+    activities.querySelector('span').textContent = open ? '−' : '+';
+  };
+  activities.onclick = () => showActivities(activities.getAttribute('aria-expanded') !== 'true');
+  $('gamesPanel').addEventListener('click', () => showActivities(false));
   $('btnTour').onclick = () => games.start('tour');
+  $('btnCoffee').onclick = () => games.start('coffee');
   $('btnPeruna').onclick = () => games.start('peruna');
   $('btnGiveUp').onclick = () => games.giveUp();
   $('chatBtn').onclick = () => openChat();
@@ -293,9 +327,10 @@ function start(S) {
     const restore = setInterval(() => { if (!ui.chatOpen) { input.enabled = mode === 'play'; clearInterval(restore); } }, 100);
   };
   if (coarse) ui.touch = touchUI({ ui, input, playing: () => mode === 'play', pause: () => pause(true), openMap: () => { if (mode === 'play') bigmap.show(true, player); }, openChat });
-  const pad = ui.pad = new GamepadControl({ input, ui, player, games, bigmap, places, passport, mode: () => mode, pause, speak });
+  const updateFeet = footShadows(scene, world, player, npcs);
+  const pad = ui.pad = new GamepadControl({ settings, savePad: () => store.set('settings', settings), input, ui, player, games, bigmap, places, passport, mode: () => mode, pause, speak });
   addEventListener('keydown', (e) => {
-    if (e.target.tagName === 'INPUT') return;
+    if ($('padSetup').open || e.target.tagName === 'INPUT') return;
     if (bigmap.open) {
       if (e.code === 'KeyM' || e.code === 'Escape') { e.preventDefault(); bigmap.show(false); }
       else if (e.key === '/' || e.code === 'KeyF') { e.preventDefault(); $('bmSearch').focus(); }
@@ -328,11 +363,13 @@ function start(S) {
   // ----- title camera -----
   const titleCam = (dt) => {
     const c = landmarks.dallasHallTop || new THREE.Vector3(0, 20, 0);
-    const a = t * 0.04 + 0.4;
-    const r = 150;
-    camera.position.set(c.x + Math.sin(a) * r, 62, c.z + Math.cos(a) * r);
-    camera.lookAt(c.x, 14, c.z);
-    ui.setCaption(Math.sin(a) > 0.6 ? 'DALLAS HALL  ·  EST. 1915' : Math.cos(a) > 0 ? 'THE MAIN QUAD  ·  LOOKING NORTH' : 'THE HILLTOP  ·  UNIVERSITY PARK, TX');
+    // A slow arc above the quad keeps the portico in the right half of the menu.
+    const a = .32 + Math.sin(t * .052) * .28;
+    const r = 81 + 6 * Math.cos(t * .065);
+    camera.position.set(c.x + Math.sin(a) * r, 19 + Math.sin(t * .07) * 4, c.z + Math.cos(a) * r);
+    const shift = coarse && innerHeight > innerWidth ? 0 : Math.min(32, camera.aspect * 15);
+    camera.lookAt(c.x - shift * Math.cos(a), 11, c.z + shift * Math.sin(a));
+    ui.setCaption('DALLAS HALL    /    1915');
     void dt;
   };
   const camYaw0 = 0.35; // they start out facing it
@@ -366,7 +403,7 @@ function start(S) {
     else if (post.quality === 'high' && avg > 30) { post.setQuality('medium'); pace.warm = 2500; }
   };
   const loop = () => {
-    keepPace();
+    if (!LITE) keepPace(); // Preserve the selected phone pixel ratio, including during startup.
     if (!onScreen) { clock.getDelta(); requestAnimationFrame(loop); return; }
     const dt = Math.min(clock.getDelta(), 0.05);
     t += dt;
@@ -378,6 +415,7 @@ function start(S) {
         const next = order[(order.indexOf(look.suit || 'student') + 1) % order.length];
         look = { ...look, suit: next };
         player.setLook(look);
+        applyLamplight(player.model, terrainHeight(-14, 34));
         store.set('look', look);
         const label = next === 'spidey' ? 'Spider-Mustang Suit' : next === 'stealth' ? 'Stealth Suit' : 'SMU Student Outfit';
         ui.banner(label, next === 'student' ? 'Back in campus casuals' : say('Hold F or Right-Click to web-swing · G to web-zip', 'Hold Swing to web-swing', 'Hold R2 to web-swing · ○ to web-zip'));
@@ -399,17 +437,31 @@ function start(S) {
       camera.lookAt(p.x, p.y + 4, p.z);
     }
     if (mode !== 'paused') npcs.update(dt, player.pos, t, games);
-    if (mode !== 'paused') traffic.update(dt, mode === 'title' ? camera.position : player.pos, sky.dallasHours(), sky.night, mode === 'play' ? player : null, camera);
+    // Three builds the render list before onBeforeRender. Pick the current
+    // distance here too, including the first frame after fast travel.
+    if (LITE) for (const n of npcs.list) {
+      if (n.model.visible) n.model.userData.selectDetail?.(camera, n.model.position);
+    }
+    const frustum = LITE ? mobileView(camera, renderer, post.quality) : null;
+    if (mode !== 'paused') traffic.update(dt, mode === 'title' ? camera.position : player.pos, sky.dallasHours(), sky.night, mode === 'play' ? player : null, camera, frustum);
     // in the helicopter, keep the sun's shadow box on the ground below rather than up in the air
     const focus = player.flying ? new THREE.Vector3(player.pos.x, world.groundHeight(player.pos.x, player.pos.z), player.pos.z) : player.pos;
     const scenic = mode === 'title' || (mode === 'world' && flowFrom === 'title');
     sky.update(dt, scenic ? (landmarks.dallasHallTop || player.pos) : focus, t, camera);
+    world.cox?.commons.update(player.pos,camera.position,dt,sky);
     grass?.update(camera.position, t, world.groundHeight(camera.position.x, camera.position.z));
+    landmarks.group.visible=world.root.visible;
+    if(!world.root.visible && grass) grass.mesh.visible=false;
     landmarks.update(t, sky.night);
     gameDay.update(dt, t, player, ui);
     lights.update(dt, t, mode === 'play' ? player : { pos: camera.position }, sky.night, ui, mode === 'play');
-    landmarks.updateTreeLOD(camera.position, t);
+    traffic.scene.visible = world.root.visible;
+    if (world.root.visible) {
+      drawCampus?.(frustum, camera.position);
+      landmarks.updateTreeLOD(camera.position, t, camera.fov, frustum);
+    }
     landmarks.forest?.bake(renderer);
+    drawSun?.(renderer, sky, camera);
     for (const m of world.wallMats) m.emissiveIntensity = sky.night * 1.1;
     wallNight.value = sky.night;
     me.bubbleT -= dt;
@@ -419,27 +471,49 @@ function start(S) {
       hudT -= dt;
       if (hudT <= 0) {
         hudT = 0.25;
-        ui.setArea(world.areaAt(player.pos.x, player.pos.z), t, world.inCampus(player.pos.x, player.pos.z));
-        if (waypoint && Math.hypot(waypoint.x - player.pos.x, waypoint.z - player.pos.z) < 14) { ui.banner('You made it', waypoint.name); setWaypoint(null); }
+        ui.setArea(world.lower?.area(player.pos) ?? world.areaAt(player.pos.x, player.pos.z), t, world.inCampus(player.pos.x, player.pos.z));
+        if (reached(player.pos, waypoint)) { ui.banner('You made it', waypoint.name); setWaypoint(null); }
         ui.setClock(sky.clockText(), sky.weatherText());
         ui.setRideHint(player);
       }
       ui.updateAbilities(player, camera);
       ui.updateTravel(player);
-      const markers = [...games.markers(), ...passport.markers(), ...(waypoint ? [{ x: waypoint.x, z: waypoint.z, color: '#ffb400', r: 5 }] : [])];
-      ui.drawMinimap(player, npcs, markers, t);
-      bigmap.tick(dt, player, markers);
+      const pin = guide(world, player.pos, waypoint);
+      const markers = [...games.markers(), ...passport.markers()];
+      if (pin) markers.push({x:pin.x, z:pin.z, color:'#ffb400', r:5});
+      const goal = games.current?.kind === 'coffee' ? guide(world, player.pos, markers[0]) : pin;
+      const path = player.flying || player.iron.flying ? null : goal?.path ?? directions.route(player.pos, goal);
+      beam.visible = !!pin && !pin.path;
+      if (beam.visible && (beam.position.x!==pin.x || beam.position.z!==pin.z || !beam.position.y))
+        beam.position.set(pin.x,world.groundHeight(pin.x,pin.z)+80,pin.z);
+      const localMarkers = world.lower?.contains(player.pos.x,player.pos.y,player.pos.z)
+        ? (goal ? [{x:goal.x,z:goal.z,color:'#ffb400',r:5}] : []) : markers;
+      ui.drawMinimap(player, npcs, localMarkers, t, path, goal);
+      bigmap.tick(dt, player, markers, path, goal);
       if (beam.visible) beam.material.opacity = 0.4 + Math.sin(t * 2.5) * 0.12;
       const people = npcs.list.filter((n) => n.model.visible).map((n) => ({ key: n.id, name: n.name, pos: n.pos, bubble: n.bubble, bubbleT: n.bubbleT, ref: n }));
       people.push(me);
       ui.updateLabels(camera, people, games);
     } else ui.updateLabels(camera, [], null);
 
+    npcs.clearSight(camera.position, player);
+    updateFeet(camera.position);
     if (!bigmap.open) post.render(sky.night); // the map covers the screen: skip the 3D frame
     input.endFrame();
-    if (first) { first = false; ui.bootDone(); }
+    if (first) {
+      first = false;
+      ui.bootDone();
+      if (import.meta.env.PROD && import.meta.env.MODE !== 'standalone' && LITE && 'serviceWorker' in navigator) {
+        // Best effort only. Private mode or a full disk must never block play.
+        navigator.serviceWorker.register('./phone-worker.js').catch(() => {});
+      }
+    }
     requestAnimationFrame(loop);
   };
+  // The touch shortcut can be tapped before the module even arrives. Skip
+  // compiling and rendering the cinematic camera when heading straight into play.
+  if (LITE && $('bootRoam').disabled) enterCampus();
+  $('bootRoam').onclick = enterCampus;
   loop();
   if (import.meta.env.DEV) window.__smu = { ...S, pad, renderer, scene, camera, post, wallNight, THREE }; // dev-only debugging handle
 }

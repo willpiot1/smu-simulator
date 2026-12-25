@@ -131,6 +131,7 @@ export class Helicopter {
     this.rotorAngle = 0;
     this.flying = false;
     this.landing = false;
+    this.touchdown = null;
     this.camYaw = 0; this.camPitch = 0.32; this.camDist = 24;
     this.aerial = false;
     this.fov = 60;
@@ -162,17 +163,54 @@ export class Helicopter {
       this.yaw = player.yaw;
       this.vel.set(0, 0, 0);
     }
-    this.flying = true; this.landing = false;
+    this.flying = true; this.landing = false; this.touchdown = null;
     this.mesh.visible = true;
     this.camYaw = this.yaw; this.camPitch = 0.3; this.camDist = 24; this.aerial = false;
     this.fov = 60;
     this.audio(true);
   }
 
+  // Aim beside low obstacles such as benches. The normal fuselage probe
+  // passes over them, but the skids still need a clear patch at touchdown.
+  clearTouchdown() {
+    // Approximate the stopping point of the exponential horizontal brake.
+    const x = this.pos.x + this.vel.x / 3.8, z = this.pos.z + this.vel.z / 3.8;
+    const ground = this.world.groundHeight(x, z);
+    if (this.world.solidAt(x, ground + 1.8, z)) return null;
+    const patch = { x, y: ground + .04, z };
+    if (!this.world.collide(patch, 1.8) && !this.world.solidAt(x,ground+.02,z)) return null;
+    // Pushing out of one planter can put the skids in another. Check
+    // clearance at both skid and cabin height, then try nearby ground.
+    const clear = (px,pz) => {
+      if (Math.hypot(x-px,z-pz)>5) return null;
+      const y=this.world.groundHeight(px,pz);
+      if (Math.abs(y-ground)>.6 || this.world.solidAt(px,y+.02,pz)) return null;
+      if (this.world.collide({x:px,y:y+.04,z:pz},1.35) ||
+          this.world.collide({x:px,y:y+1.6,z:pz},2.6)) return null;
+      return {x:px,y,z:pz,expires:this.t+5};
+    };
+    const nearest = clear(patch.x,patch.z);
+    if (nearest) return nearest;
+    for (let d=1; d<=5; d+=.5) for (let i=0; i<16; i++) {
+      const a=i*Math.PI/8;
+      const spot=clear(x+Math.sin(a)*d,z+Math.cos(a)*d);
+      if (spot) return spot;
+    }
+    return null;
+  }
+
   /** Put the player back on the ground beside the helicopter. Returns false while it still has to descend. */
   tryExit(player, ui) {
     const surf = this.surfaceBelow(this.pos.x, this.pos.z, this.pos.y + 0.5);
-    if (this.pos.y - surf.y > 1.2) { this.landing = true; ui?.banner('Landing…', 'Setting down on the Hilltop'); return false; }
+    if (!this.landing) {
+      this.touchdown = this.clearTouchdown();
+      this.rechecked = false;
+    }
+    if (this.pos.y - surf.y > 1.2 || (!this.landing && this.touchdown)) {
+      this.landing = true;
+      ui?.banner('Landing…', 'Setting down on the Hilltop');
+      return false;
+    }
     if (surf.roof) { this.landing = false; ui?.banner("Can't drop you on a roof", say('Fly over open ground and press C again', 'Fly over open ground first', 'Fly over open ground and press □ again')); return false; }
     this.flying = false; this.landing = false;
     const r = new THREE.Vector2(Math.cos(this.yaw), -Math.sin(this.yaw));
@@ -206,7 +244,7 @@ export class Helicopter {
     const power = THREE.MathUtils.smoothstep(this.rotor, 0.55, 0.95);
     const surf = this.surfaceBelow(this.pos.x, this.pos.z, this.pos.y + 0.5);
     const onGround = this.pos.y - surf.y < 0.15;
-    if (this.landing) { fwd = 0; lift = -1; if (input.hit('Space')) this.landing = false; }
+    if (this.landing) { fwd = 0; lift = -1; if (input.hit('Space')) { this.landing = false; this.touchdown = null; } }
 
     // ----- flight model: heading + forward speed, vertical speed, a little drift -----
     this.yawRate = THREE.MathUtils.lerp(this.yawRate, turn * (boost ? 0.95 : 1.25), 1 - Math.exp(-3 * dt));
@@ -214,10 +252,21 @@ export class Helicopter {
     const maxV = boost ? 62 : 32;
     const f = new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
     const wantH = onGround ? new THREE.Vector3() : f.clone().multiplyScalar(fwd * maxV * (fwd < 0 ? 0.4 : 1) * power);
-    const hv = new THREE.Vector3(this.vel.x, 0, this.vel.z).lerp(wantH, 1 - Math.exp(-(fwd ? 0.9 : 0.6) * dt));
+    // Auto-land brakes to a hover instead of coasting over obstacles during descent.
+    if (this.touchdown && this.t > this.touchdown.expires) this.touchdown = null;
+    const target = this.landing && this.touchdown;
+    const aligning = target && Math.hypot(target.x - this.pos.x, target.z - this.pos.z) > .55;
+    if (target) {
+      wantH.set(target.x - this.pos.x, 0, target.z - this.pos.z).multiplyScalar(2).clampLength(0, 4);
+    }
+    const hv = new THREE.Vector3(this.vel.x, 0, this.vel.z).lerp(wantH, 1 - Math.exp(-(this.landing ? 3.8 : fwd ? 0.9 : 0.6) * dt));
     const alt = this.pos.y - this.world.groundHeight(this.pos.x, this.pos.z);
     let wantVy = lift * (lift > 0 ? (boost ? 16 : 10) : 9) * power;
     if (this.landing) wantVy = -THREE.MathUtils.clamp((this.pos.y - surf.y) * 0.7, 2.5, 16); // quick descent, gentle touchdown
+    // Hold clearance while moving sideways. Resume descending over the patch.
+    if (aligning) {
+      wantVy = Math.max(wantVy, THREE.MathUtils.clamp((target.y + 2.5 - this.pos.y) * 2, -5, 3));
+    }
     if (lift > 0 && alt > MAX_ALT) wantVy = 0;
     if (alt > MAX_ALT + 5) wantVy = -4;
     const vy = THREE.MathUtils.lerp(this.vel.y, wantVy, 1 - Math.exp(-2.4 * dt));
@@ -235,8 +284,16 @@ export class Helicopter {
       const floor = this.surfaceBelow(this.pos.x, this.pos.z, this.pos.y + 0.5).y;
       if (this.pos.y < floor) { this.pos.y = floor; if (this.vel.y < 0) this.vel.y = 0; }
     }
-    if (this.landing && this.pos.y - this.surfaceBelow(this.pos.x, this.pos.z, this.pos.y + 0.5).y < 0.1) {
-      if (this.tryExit(player, null)) { this.exited = true; return; }
+    if (this.landing && !aligning && this.pos.y - this.surfaceBelow(this.pos.x, this.pos.z, this.pos.y + 0.5).y < 0.1) {
+      // Braking distance varies with the time step. Recheck once at the
+      // actual landing point if we drifted onto a low obstruction.
+      if (!this.rechecked && this.surfaceBelow(this.pos.x,this.pos.z,this.pos.y+.5).roof && this.altitude() < 1.8) {
+        this.rechecked=true;
+        this.touchdown=this.clearTouchdown();
+        if (this.touchdown) return;
+      }
+      this.touchdown = null;
+      if (this.tryExit(player, player.ui)) { this.exited = true; return; }
     }
 
     // ----- attitude: nose down when accelerating forward, bank into turns -----

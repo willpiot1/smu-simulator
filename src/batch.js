@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeParts } from './mergeParts.js';
 
 /** Join still meshes that share a material into one draw per map cell. Anything `move` animates is found by watching it, and left alone. */
 export function mergeStill(root, move, cell = 130) {
@@ -22,9 +22,9 @@ export function mergeStill(root, move, cell = 130) {
   let saved = 0;
   for (const set of groups.values()) {
     if (set.length < 2) continue;
-    const geos = set.map((o) => { const g = o.geometry.clone(); if (!g.index) g.setIndex(Array.from({ length: g.attributes.position.count }, (_, i) => i)); g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld)); return g; });
-    const G = mergeGeometries(geos); geos.forEach((g) => g.dispose()); if (!G) continue;
-    const M = new THREE.Mesh(G, set[0].material); M.castShadow = set[0].castShadow; M.receiveShadow = set[0].receiveShadow; root.add(M);
+    const geos = set.map((o) => { const g = o.geometry.clone(); g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld)); return g; });
+    const G = mergeParts(geos); geos.forEach((g) => g.dispose()); if (!G) continue;
+    const M = new THREE.Mesh(G, set[0].material); M.userData.staticTile = true; M.castShadow = set[0].castShadow; M.receiveShadow = set[0].receiveShadow; root.add(M);
     for (const o of set) { o.parent.remove(o); saved++; } saved--;
   }
   return saved;

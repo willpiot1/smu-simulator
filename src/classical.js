@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeParts } from './mergeParts.js';
 import { surfaceMaterial, NOISE } from './pbr.js';
 
 // A small kit of classical parts (metres), carved rather than boxed: used by Dallas Hall and every campus portico.
@@ -12,8 +12,7 @@ export function stone(color = LIMESTONE) {
   return m;
 }
 
-const plain = (g) => { const q = g.index ? g.toNonIndexed() : g; for (const k of Object.keys(q.attributes)) if (k !== 'position' && k !== 'normal') q.deleteAttribute(k); return q; };
-export const merge = (list) => mergeGeometries(list.map(plain));
+export const merge = parts => mergeParts(parts,['position','normal']);
 export const box = (w, h, d, x = 0, y = 0, z = 0) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
 
 /** Run a moulding profile [[out, y], …] (bottom to top) along a path of [x, z], mitred at the corners. Outward is to the left of travel. */
@@ -183,8 +182,14 @@ export function templeFront({ n, spacing, colH, colR, depth, order = 'corinthian
   // soffit of the entablature and a coffered porch ceiling
   parts.push(box(W + colR * 2, 0.1, colR * 1.9, 0, y0 + 0.05, zc), box(hw * 2 - 0.1, 0.12, f - 0.1, 0, y0 + entH * 0.45, f / 2));
   for (let i = 0; i < n; i++) parts.push(box(0.36, 0.22, f, -W / 2 + i * spacing, y0 + entH * 0.45 - 0.14, f / 2));
-  // pediment
-  const eave = hw + 0.82, top = y1 + 0.94, rise = eave * pitch, len = Math.hypot(eave, rise), a = Math.atan2(rise, eave);
+  const cap = pediment(hw, f, y1+.94, pitch);
+  parts.push(cap.stone);
+  return {stone: merge(parts), roof: cap.roof, hw, f, top: cap.top, frieze: y0 + entH*.72, entH};
+}
+
+export function pediment(hw, f, top, pitch) {
+  const parts = [];
+  const eave = hw + 0.82, rise = eave * pitch, len = Math.hypot(eave, rise), a = Math.atan2(rise, eave);
   const tri = new THREE.Shape(); const sh = (eave - hw) * pitch + 0.12; tri.moveTo(-hw, 0); tri.lineTo(hw, 0); tri.lineTo(hw, sh); tri.lineTo(0, rise + 0.12); tri.lineTo(-hw, sh); tri.closePath(); // runs up behind the raking cornice
   parts.push(new THREE.ExtrudeGeometry(tri, { depth: f - 0.02, bevelEnabled: false }).translate(0, top - 0.02, 0));
   for (const s of [-1, 1]) { // raking cornice, plumb-cut at the apex
@@ -198,7 +203,7 @@ export function templeFront({ n, spacing, colH, colR, depth, order = 'corinthian
   const rp = [], y = (x) => top - 0.06 + (eave - Math.abs(x)) * pitch + 0.72 / Math.cos(a);
   for (const s of [-1, 1]) { const A = [s * eave, y(eave), 0], B = [s * eave, y(eave), f + 0.8], Cc = [0, y(0), f + 0.8], D = [0, y(0), 0]; if (s > 0) rp.push(...A, ...Cc, ...B, ...A, ...D, ...Cc); else rp.push(...A, ...B, ...Cc, ...A, ...Cc, ...D); }
   const roof = new THREE.BufferGeometry(); roof.setAttribute('position', new THREE.Float32BufferAttribute(rp, 3)); roof.computeVertexNormals();
-  return { stone: merge(parts), roof, hw, f, top: y(0), frieze: y0 + entH * 0.72, entH };
+  return { stone: merge(parts), roof, top: y(0) };
 }
 
 /** Weathered copper: verdigris with rain streaks, batten seams and lapped sheets. uv = (seam number, metres up the slope). */
@@ -212,7 +217,7 @@ export function copperMaterial(seams = true) {
         float e = min(f, 1. - f); cS = ${seams ? '1.' : '0.'} * (1. - smoothstep(.035, .035 + w * 1.4, e)) * clamp(.05 / w, 0., 1.); cA = f < .5 ? -1. : 1.;
         float lap = mod(q.y + h21(vec2(id, 3.)) * 1.4, 1.4); float lp = (1. - smoothstep(.0, .02 + v, lap)) * clamp(.03 / v, 0., 1.) * ${seams ? '1.' : '0.'};
         float st = vnoise(vec2(q.x * 3.1, q.y * .22)) * .6 + vnoise(vec2(q.x * 11., q.y * .5)) * .4, bl = fbm2(vec2(q.x * .9, q.y * .6));
-        vec3 a = vec3(.255, .400, .315), b = vec3(.330, .455, .365), d = vec3(.115, .165, .125);
+        vec3 a = vec3(.068, .25, .245), b = vec3(.165, .38, .335), d = vec3(.034, .13, .12);
         vec3 c = mix(a, b, smoothstep(.3, .7, bl)); c = mix(c, d, smoothstep(.55, .85, st) * .55); c *= .92 + .16 * h21(vec2(id, floor((q.y + h21(vec2(id, 3.)) * 1.4) / 1.4)));
         c *= 1. - .35 * lp; c *= 1. + .12 * cS - .28 * (1. - smoothstep(.05, .11, abs(e - .07))) * clamp(.05 / w, 0., 1.) * ${seams ? '1.' : '0.'}; diffuseColor.rgb = c; }`);
   };

@@ -5,6 +5,7 @@ import { Helicopter } from './helicopter.js';
 import { IronSuit } from './ironsuit.js';
 import { beep } from './games.js';
 import { say } from './lite.js';
+import { disposePerson } from './people.js';
 
 export class Input {
   constructor(canvas) {
@@ -122,9 +123,9 @@ export class Player {
     this.frozen = 0;
     this.noBike = false;
     this.camYaw = this.yaw;
-    this.camPitch = 0.32;
-    this.camDist = 7.5;
-    this.camDistSmooth = 7.5;
+    this.camPitch = 0.125;
+    this.camDist = 4.65;
+    this.camDistSmooth = this.camDist;
     this.fovSmooth = 60;
     this.sens = 1;
     this.steerLean = 0;
@@ -133,7 +134,7 @@ export class Player {
 
     this.bike = makeBike();
     scene.add(this.bike);
-    this.bike.visible = true;
+    this.bike.visible = false;
     this.parkBike();
 
     // Personal summonable SMU Mustang E-Scooter
@@ -183,7 +184,7 @@ export class Player {
   }
 
   leftHeli(camera) {
-    this.camYaw = this.heli.yaw; this.camPitch = 0.32;
+    this.camYaw = this.heli.yaw; this.camPitch = 0.125;
     camera.fov = this.fovSmooth = 60; camera.updateProjectionMatrix();
   }
 
@@ -207,6 +208,10 @@ export class Player {
       if (this.heli.tryExit(this, ui)) { this.leftHeli(camera); this.applyGroundTravel(mode); }
       return true;
     }
+    if (mode !== 'walk' && this.world.cox?.commons.inside(this.pos)) {
+      ui?.banner('Inside Cox', 'Walk outside to change vehicles');
+      return false;
+    }
     if (mode !== 'walk' && (this.noBike || (mode === 'heli' && this.noHeli))) {
       ui?.banner(mode === 'heli' ? 'Helicopter grounded' : 'No vehicles right now', 'Finish or give up the current challenge first');
       return false;
@@ -224,7 +229,7 @@ export class Player {
   }
 
   setLook(look) {
-    if (this.model) this.scene.remove(this.model);
+    if (this.model) { this.scene.remove(this.model); disposePerson(this.model); }
     this.look = look;
     this.model = makePerson(look);
     this.model.userData.riding = this.vehicle === 'bike';
@@ -262,6 +267,7 @@ export class Player {
     if (!on) { this.dismount(); return; }
     if (this.vehicle === 'bike') return;
     this.dismount();
+    this.bike.visible = true;
     this.vehicle = 'bike';
     this.model.userData.riding = true;
   }
@@ -287,17 +293,18 @@ export class Player {
     return this.activeScooter ? this.activeScooter.mesh : this.ownScooter;
   }
 
-  teleport(x, z, yaw) {
+  teleport(x, z, yaw, entryY=null) {
     this.iron?.forceOff(this);
     this.web.release(this.vel3, new THREE.Vector2(Math.sin(this.yaw), Math.cos(this.yaw)), false);
     this.web.airAcro = false;
-    this.pos.set(x, this.world.groundHeight(x, z), z);
+    this.eyeY = undefined;
+    this.pos.set(x, this.world.groundHeight(x, z, entryY), z);
     if (yaw !== undefined) { this.yaw = yaw; this.camYaw = yaw; }
     this.speed = 0;
     this.vel.set(0, 0);
     this.vel3.set(0, 0, 0);
     this.vy = 0;
-    if (this.vehicle === 'none') this.parkBike();
+    if (this.vehicle === 'none') this.bike.visible = false;
   }
 
   update(dt, input, camera) {
@@ -319,12 +326,16 @@ export class Player {
       if (!this.iron.active) this.leftIron(camera);
       return;
     }
-    if (input.hit('KeyI') && this.frozen <= 0) {
+    const indoors=this.world.cox?.commons.inside(this.pos);
+    if (indoors && (input.hit('KeyC')||input.hit('KeyI')||input.hit('KeyE')||input.hit('KeyR'))) {
+      this.ui?.banner('Inside Cox','Walk outside to change vehicles');
+    }
+    if (!indoors && input.hit('KeyI') && this.frozen <= 0) {
       if (this.noBike || this.noHeli) this.ui?.banner('Suit locked', 'Finish or give up the current challenge first');
       else if (!this.grounded) this.ui?.banner('Touch down first', 'The armor needs you on your feet to lock on');
       else { this.suitUp(); this.ui?.banner('Suiting up…', 'Armor inbound'); return; }
     }
-    if (input.hit('KeyC') && this.frozen <= 0) {
+    if (!indoors && input.hit('KeyC') && this.frozen <= 0) {
       if (this.noBike || this.noHeli) this.ui?.banner('Helicopter grounded', 'Finish or give up the current challenge first');
       else { this.boardHeli(); this.ui?.banner('SMU Air One', say('W/S fly · A/D turn · Space climb · Q descend · Shift boost · V aerial view · C land', '')); return; }
     }
@@ -337,12 +348,12 @@ export class Player {
     const right = new THREE.Vector2(Math.cos(this.camYaw), -Math.sin(this.camYaw));
 
     // Update live web-swing anchor reticle preview
-    if (!this.noBike && !this.web.active && !this.web.zipping) {
+    if (!indoors && !this.noBike && !this.web.active && !this.web.zipping) {
       this.web.updateTarget(this.pos, fwd);
     }
 
     // Vehicle toggles (disabled during Tag)
-    if (this.noBike) {
+    if (this.noBike || indoors) {
       if (this.riding) this.dismount();
       if (this.web.active || this.web.zipping) this.web.release(this.vel3, fwd, false);
     } else if (this.frozen <= 0) {
@@ -366,8 +377,8 @@ export class Player {
     }
 
     // Web-Swinging & Web-Zip controls (F / Right-Click to swing, G to web-zip)
-    const webHeld = !this.noBike && this.frozen <= 0 && input.webHeld();
-    if (!this.noBike && this.frozen <= 0) {
+    const webHeld = !indoors && !this.noBike && this.frozen <= 0 && input.webHeld();
+    if (!indoors && !this.noBike && this.frozen <= 0) {
       if (input.hit('KeyG')) {
         if (this.riding) this.dismount();
         this.vel3.set(this.vel.x, this.vy, this.vel.y);
@@ -537,7 +548,8 @@ export class Player {
       this.model.userData.pose = 'walk';
     }
 
-    animatePerson(this.model, this.speed, dt, !this.grounded);
+    animatePerson(this.model, this.speed, dt, !this.grounded, this.world,
+      Math.hypot(this.pos.x - before.x, this.pos.z - before.z));
     if (this.vehicle === 'bike') this.bike.userData.pedal(this.model.userData.phase);
     this.web.updateVisuals(this.pos, this.yaw, camera);
 
@@ -555,24 +567,46 @@ export class Player {
   placeCamera(camera, dt, swinging = false) {
     // Dynamic FOV boost when web-swinging or boosting on e-scooter
     const speedExtra = Math.max(0, this.speed - 11);
-    const wantFov = THREE.MathUtils.clamp(60 + speedExtra * (swinging || this.web.airAcro ? 0.65 : 0.4), 60, 76);
+    const foot = !this.riding && !swinging && !this.web.airAcro;
+    const wantFov = Math.min(76, (foot ? 54 + Math.min(this.speed * 0.65, 5) : 60) + speedExtra * (swinging || this.web.airAcro ? 0.65 : 0.4));
     if (Math.abs(wantFov - this.fovSmooth) > 0.05) {
       this.fovSmooth = THREE.MathUtils.lerp(this.fovSmooth, wantFov, 1 - Math.exp(-5 * dt));
       camera.fov = this.fovSmooth;
       camera.updateProjectionMatrix();
     }
 
-    const target = new THREE.Vector3(this.pos.x, this.pos.y + (this.vehicle === 'scooter' ? 2.0 : this.vehicle === 'bike' ? 1.9 : 1.6), this.pos.z);
-    const dir = new THREE.Vector3(-Math.sin(this.camYaw) * Math.cos(this.camPitch), Math.sin(this.camPitch), -Math.cos(this.camYaw) * Math.cos(this.camPitch));
+    const room=this.world.cox?.commons;
+    const inside=room?.inside(this.pos);
+    const lower=this.world.lower;
+    const below=lower?.contains(this.pos.x,this.pos.y,this.pos.z);
+    const descent=inside && foot ? lower.view(this.pos) : 0;
+    const slope=inside && foot ? Math.max(room.stairView(this.pos),descent) : 0;
+    const baseY = slope && this.grounded ? room.bodyHeight(this.pos) : this.pos.y;
+    const target = new THREE.Vector3(this.pos.x, baseY + (this.vehicle === 'scooter' ? 2.0 : this.vehicle === 'bike' ? 1.9 : 1.6-.32*slope), this.pos.z);
+    // Frame the walker just off centre and damp the vertical steps at curbs and stairs.
+    const shoulder = foot ? Math.min(0.54, this.camDist * 0.12) : 0;
+    this.shoulder = THREE.MathUtils.lerp(this.shoulder ?? shoulder, shoulder, 1 - Math.exp(-7 * dt));
+    const side = new THREE.Vector3(-Math.cos(this.camYaw), 0, Math.sin(this.camYaw));
+    const offset = target.clone().addScaledVector(side, this.shoulder);
+    if (!this.world.solidAt(offset.x, offset.y, offset.z)) target.copy(offset);
+    if (this.grounded && Math.abs(target.y - this.eyeY) < 0.65) target.y = THREE.MathUtils.lerp(this.eyeY, target.y, 1 - Math.exp(-11 * dt));
+    this.eyeY = target.y;
+    const pitch=THREE.MathUtils.lerp(this.camPitch,-.47*(descent?Math.cos(this.camYaw):Math.sin(this.camYaw)),slope*.91);
+    const dir = new THREE.Vector3(-Math.sin(this.camYaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(this.camYaw) * Math.cos(pitch));
     const extraPull = swinging || this.web.airAcro ? Math.min(3.5, speedExtra * 0.14) : 0;
-    let dist = this.camDist + extraPull;
-    for (let d = 0.8; d < dist; d += 0.4) {
+    let dist = this.camDist + extraPull + (foot ? 0 : 1.8);
+    if (room) dist = THREE.MathUtils.lerp(dist, Math.min(dist, this.camDist*.78,5.5-2.68*slope),room.approach(this.pos));
+    const approach=below ? 1 : descent ? 1-THREE.MathUtils.smoothstep(this.pos.z,330.5,332.9) : 0;
+    dist=THREE.MathUtils.lerp(dist,Math.min(dist,3.08),approach);
+    for (let d = inside ? .28 : .8; d < dist; d += inside ? .14 : .4) {
       const p = target.clone().addScaledVector(dir, d);
-      if (this.world.solidAt(p.x, p.y, p.z)) { dist = Math.max(1.2, d - 0.5); break; }
+      if ((below && (p.y>lower.height(this.pos.x,this.pos.z,this.pos.y)+3.3 || !lower.contains(p.x,p.y,p.z)&&p.z<330.44)) || this.world.solidAt(p.x,p.y,p.z) || (inside && room.blocksCamera(p))) {
+        dist = Math.max(inside ? .22 : 1.2, d - (inside ? .32 : .5)); break;
+      }
     }
     this.camDistSmooth = dist < this.camDistSmooth ? dist : THREE.MathUtils.lerp(this.camDistSmooth, dist, 1 - Math.exp(-3.5 * dt));
     camera.position.copy(target).addScaledVector(dir, this.camDistSmooth);
-    const gh = this.world.groundHeight(camera.position.x, camera.position.z) + 0.3;
+    const gh = this.world.groundHeight(camera.position.x, camera.position.z,inside?this.pos.y:null) + 0.3;
     if (camera.position.y < gh) camera.position.y = gh;
     camera.lookAt(target);
   }

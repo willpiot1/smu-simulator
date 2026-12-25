@@ -9,7 +9,7 @@ const require = createRequire(import.meta.url);
 const lib = [process.env.PLAYWRIGHT_CORE, 'playwright-core', '/workspace/toy-opus-passes/_tools/node_modules/playwright-core'].find((p) => { try { return p && require.resolve(p); } catch { return false; } });
 if (!lib) { console.error('playwright-core not found: npm install --no-save playwright-core, or set PLAYWRIGHT_CORE'); process.exit(2); }
 const { chromium } = require(lib);
-const chrome = [process.env.CHROME, '/usr/bin/google-chrome', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find((p) => p && existsSync(p));
+const chrome = [process.env.CHROME, '/usr/bin/chromium', '/usr/bin/google-chrome', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find((p) => p && existsSync(p));
 const SHOTS = process.env.CHECK_SHOTS;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
@@ -33,7 +33,7 @@ async function open(options, connected = true) {
   await page.route(/open-meteo/, (r) => r.fulfill({ json: { current: { temperature_2m: 75, weather_code: 0, cloud_cover: 5, wind_speed_10m: 4, precipitation: 0 } } }));
   await page.addInitScript((on) => {
     if (!localStorage.getItem('smusim.settings')) localStorage.setItem('smusim.settings', JSON.stringify({ time: 'noon', wx: 'clear', season: 'summer', gameDay: 'off', lights: 'off', quality: 'low', shadows: false, traffic: 'light' }));
-    const s = window.__ds4 = { on, b: new Array(17).fill(0), a: [0, 0, 0, 0] };
+    const s = window.__ds4 = { on, b: new Array(18).fill(0), a: [0, 0, 0, 0] };
     navigator.getGamepads = () => (s.on ? [{
       id: 'Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 09cc)', mapping: 'standard', index: 0, connected: true, timestamp: performance.now(),
       buttons: s.b.map((v) => ({ value: v, pressed: v > 0.1, touched: v > 0 })), axes: s.a.slice(),
@@ -108,6 +108,11 @@ async function desktop() {
   ok(fine > 0 && quick < 0 && -quick > fine * 5, 'right stick looks: fine near the centre, fast at the edge', { fine, quick });
   await axes(0, 0, 0, 0); s = await P(); await axes(0, 0, 0, -1); await frames(4); await axes(0, 0, 0, 0); ok((await P()).pitch < s.pitch, 'right stick up looks up');
   s = await P(); await tap(11); ok((await P()).dist !== s.dist, 'R3 zooms');
+  s = await P(); await btn(11); await frames(50); await btn(11, 0);
+  ok((await P()).dist === s.dist && await get(() => {
+    const p = window.__smu.player;
+    return Math.cos(p.yaw - p.camYaw) > .999 && Math.abs(p.camPitch - .125) < .01;
+  }), 'holding R3 recentres the camera without zooming');
   await btn(X, 1); ok(await until(() => !window.__smu.player.grounded, null, 15000), '× jumps'); await btn(X, 0);
   await until(() => window.__smu.player.grounded);
   await btn(R2, 1); ok(await until(() => window.__smu.player.web.active, null, 20000), 'R2 swings a web (primary action)');
@@ -125,6 +130,27 @@ async function desktop() {
   const was = await get(() => document.getElementById('setTime').value); await tap(RIGHT);
   ok(await get((w) => document.getElementById('setTime').value !== w && JSON.parse(localStorage.getItem('smusim.settings')).time !== w, was), 'left / right change a setting'); await tap(LEFT);
   await T.shot('desktop-pause-settings');
+  for (let i = 0; i < 22 && await hi() !== 'btnPadSetup'; i++) await tap(DOWN);
+  await tap(X);
+  ok(await get(() => document.getElementById('padSetup').open && document.getElementById('padLive').textContent === 'Connected'), 'DualShock setup opens with live connection status');
+  await T.shot('desktop-controller');
+  await tap(RIGHT); await tap(DOWN); await tap(RIGHT); await tap(DOWN); await tap(RIGHT);
+  const saved = await get(() => JSON.parse(localStorage.getItem('smusim.settings')));
+  ok(saved.padDead === 16 && saved.padPitch === 'invert' && saved.padSprint === 'hold', 'controller preferences persist', saved);
+  await tap(O); ok(await hi() === 'btnPadSetup', '○ returns to pause from controller setup', await hi());
+  await tap(O);
+  // Start still so leftover momentum from the zip cannot mask stick drift.
+  await get(() => window.__smu.player.teleport(-16, 168, Math.PI));
+  await frames(8);
+  s = await P(); await axes(0, -.15, 0, -1); await frames(6); await axes(0, 0, 0, 0); e = await P();
+  ok(e.pitch > s.pitch && Math.hypot(e.x - s.x, e.z - s.z) < .02, 'inverted look and adjusted dead zone applied in game', {s,e});
+  await axes(0,-1,0,0); await frames(15); await btn(L3); await frames(12);
+  const heldSpeed = (await P()).sp;
+  await btn(L3,0); await frames(16);
+  ok(heldSpeed > (await P()).sp * 1.35, 'hold mode ends the sprint on L3 release');
+  await axes(0,0,0,0); await frames(8);
+  await tap(OPT); for (let i = 0; i < 22 && await hi() !== 'btnPadSetup'; i++) await tap(UP);
+  await tap(X); await tap(LEFT); await tap(DOWN); await tap(LEFT); await tap(DOWN); await tap(LEFT); await tap(OPT);
   await tap(O); ok(!(await visible('settings')), '○ resumes');
   await tap(OPT); await tap(OPT); ok(!(await visible('settings')), 'OPTIONS resumes too');
 
@@ -142,15 +168,29 @@ async function desktop() {
   await T.shot('desktop-heli'); await btn(R2, 0);
   await tap(OPT); await get(() => document.getElementById('btnEditChar').click()); await frames(2); await tap(O);
   ok(await visible('settings'), 'Back from World while flying returns to pause'); await tap(O);
-  await tap(SQ); ok(await until(() => !window.__smu.player.heli.flying, null, 180000), '□ lands');
+  await tap(SQ);
+  const flight = () => get(() => {
+    const {player:{heli:h},pad} = window.__smu;
+    const {x,y,z}=h.pos;
+    return {mode:pad.context(),landing:h.landing,flying:h.flying,x,y,z,surface:h.surfaceBelow(x,z,y+.5)};
+  });
+  const descent = await flight();
+  const landed = await until(() => !window.__smu.player.heli.flying, null, 180000);
+  ok(landed, '□ lands', {descent,end:await flight()});
   await tap(LEFT); ok(await until(() => window.__smu.player.iron.state === 'ground', null, 120000), 'D-pad left suits up as Iron Man');
   await btn(R2, 1); ok(await until(() => window.__smu.player.iron.flying, null, 20000), 'R2 blasts off');
   await btn(L3, 1); ok(await until(() => window.__smu.player.iron.boosting, null, 20000), 'L3 lights the afterburner'); await btn(L3, 0); await btn(R2, 0);
   await tap(SQ); ok(await until(() => window.__smu.player.iron.state === 'ground', null, 240000), '□ lands the suit');
+  await get(() => { const { npcs, player } = window.__smu; npcs.list[0].pos.copy(player.pos); });
+  await frames(2);
+  ok(!(await visible('prompt')), 'a student at touchdown cannot claim the dismount button');
   await tap(SQ); ok(await until(() => !window.__smu.player.iron.active, null, 120000), '□ takes it off');
+  ok(await get(() => !window.__smu.games.current), 'exiting near a student does not start a challenge');
 
   console.log('\nMap, passport, challenges');
   await get(() => window.__smu.player.teleport(-16, 168, Math.PI));
+  await tap(17); ok(await visible('bigmap'), 'touchpad click opens the map');
+  await tap(17); ok(!(await visible('bigmap')), 'touchpad click closes the map');
   await tap(UP); ok(await visible('bigmap'), 'D-pad up opens the map');
   const V = () => get(() => ({ ...window.__smu.bigmap.view, sel: window.__smu.bigmap.sel?.name })); let v = await V();
   await axes(1, 0, 0, 0); await frames(6); await axes(0, 0, 0, 0); ok((await V()).x > v.x, 'left stick pans');
@@ -163,6 +203,43 @@ async function desktop() {
   await get(() => { window.__smu.games.current.t = 99; });
   await tap(RIGHT); await tap(X); ok(await get(() => window.__smu.games.current?.t < 50), 'the tour can be restarted');
   await tap(RIGHT); await tap(DOWN); await tap(X); ok(await get(() => !window.__smu.games.current), 'and given up');
+  // Walk the interior with the same left-stick input used outside.
+  await get(()=>window.__smu.player.teleport(79,351,Math.PI/2));
+  await tap(17);
+  for(let i=0;i<8 && !(await V()).sel?.includes('Family Commons');i++) await tap(RIGHT);
+  ok((await V()).sel?.includes('Family Commons'),'D-pad finds Cox Family Commons');
+  await tap(X);
+  ok(await get(()=>Math.abs(window.__smu.player.pos.x-89.8)<.35),'× travels inside Fincher');
+  await axes(0,-1,0,0);
+  const climbed=await until(()=>window.__smu.player.pos.x>105.62,null,60000);
+  await axes(0,0,0,0);
+  ok(climbed && await get(()=>Math.abs(window.__smu.player.pos.y+3.83)<.15),'left stick climbs to the overlook');
+  await get(()=>window.__smu.player.teleport(94.55,336.8,Math.PI));
+  await axes(0,-1,0,0);
+  const down=await until(()=>window.__smu.player.pos.z<315.9,null,60000);
+  await axes(0,0,0,0);
+  ok(down && await get(()=>Math.abs(window.__smu.player.pos.y+15.216)<.12),'left stick descends into B level');
+  await tap(17);
+  for(let i=0;i<9 && !(await V()).sel?.includes('B02');i++)await tap(RIGHT);
+  ok((await V()).sel?.includes('B02'),'D-pad selects Leadership Hall');
+  await tap(X);
+  ok(await get(()=>window.__smu.world.lower.area(window.__smu.player.pos)?.name.startsWith('B02')),'× arrives on the classroom floor');
+  await axes(0,-1,0,0);
+  const front=await until(()=>window.__smu.player.pos.z<297.4,null,60000);
+  await axes(0,0,0,0);
+  ok(front && await get(()=>window.__smu.player.pos.y< -16),'left stick reaches the front of the tiered classroom');
+  // The map may have selected a market stall. Exercise both meanings of
+  // square at explicit locations so the prompt cannot silently change.
+  await get(() => {
+    const { games, player } = window.__smu, cart = games.ctx.market[0];
+    player.teleport(cart.x, cart.z, 0);
+  });
+  await frames(3);
+  ok(await get(() => document.getElementById('promptText').textContent === 'Start Coffee Run'), 'cart offers Coffee Run');
+  await tap(SQ);
+  ok(await get(() => window.__smu.games.current?.kind) === 'coffee', '□ collects coffee at the cart');
+  await get(() => window.__smu.games.giveUp());
+  await get(() => window.__smu.player.teleport(-16, 168, Math.PI));
   await get(() => { const { npcs, player } = window.__smu, n = npcs.list[0]; n.pos.set(player.pos.x + 1, player.pos.y, player.pos.z + 1); });
   if (await until(() => !document.getElementById('prompt').classList.contains('hidden'), null, 8000)) { await tap(SQ); ok(await get(() => window.__smu.games.current?.kind) === 'tag', '□ challenges someone to tag'); await get(() => window.__smu.games.giveUp()); }
   else ok(false, 'a tag prompt appears next to someone');

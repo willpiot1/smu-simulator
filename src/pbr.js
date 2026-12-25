@@ -1,3 +1,4 @@
+import { groundShade } from './grounding.js';
 import * as THREE from 'three';
 import { pick, release } from './lite.js';
 import brickD from './assets/pbr/brick_d.webp?url';
@@ -24,6 +25,11 @@ import bloomD from './assets/pbr/bloom_d.webp?url';
 // Photo-scanned surfaces (Poly Haven, CC0). *_n packs the normal's xy in RG and roughness in B.
 const URLS = { brickD, brickN, brickId, slateD, slateN, concreteD, concreteN, asphaltD, asphaltN, barkD, barkN, leafD, leafN, turfD, turfN, hedgeD, hedgeN, sprigD, bloomD };
 const cache = new Map(), loader = new THREE.TextureLoader();
+// Start decoding while the campus is being assembled, before shader compilation.
+export function preloadSurfaces() {
+  for (const name of Object.keys(URLS)) scan(name);
+}
+
 export function scan(name) {
   let t = cache.get(name);
   if (t) return t;
@@ -63,12 +69,12 @@ export function wallMaterial(style) {
       tStone: { value: scan('concreteD') }, tStoneN: { value: scan('concreteN') }, uWN: wallNight,
     });
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 aWall; varying vec4 vWall; varying vec3 vWP; varying vec3 vWN; varying vec2 vWM;')
+      .replace('#include <common>', '#include <common>\nattribute vec4 aWall; flat varying vec4 vWall; varying vec3 vWP; flat varying vec3 vWN; varying vec2 vWM;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWall = aWall; vWM = uv; vWP = (modelMatrix * vec4(position, 1.)).xyz; vWN = normalize(mat3(modelMatrix) * normal);');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
 #define KIND ${kind}
-varying vec4 vWall; varying vec3 vWP; varying vec3 vWN; varying vec2 vWM;
+flat varying vec4 vWall; varying vec3 vWP; flat varying vec3 vWN; varying vec2 vWM;
 uniform sampler2D tBrick, tBrickN, tBrickId, tStone, tStoneN; uniform float uWN;
 ${NOISE}
 vec3 fN = vec3(0,0,1); float fRough = .9, fSun = 1., fGlass = 0., fAO = 1.; vec3 fEmis = vec3(0);
@@ -98,7 +104,7 @@ vec3 brickWall(vec2 p, float px, vec3 tint, out vec3 n, out float r){
   // broad tonal drift of a hundred-year-old wall
   float w = fbm2(p * .23) ; c *= .84 + .32 * w; c = mix(c, vec3(dot(c, vec3(.33))) * vec3(1.02,.98,.93), .10 + .10 * vnoise(p * .7));
   n = vec3((nr.rg * 2. - 1.) * vec2(1.25, 1.25) * (1. - far * .7), 1.); r = mix(.72, .95, nr.b);
-  return c * tint;
+  return c * tint * vec3(1.03, .84, .78);
 }
 vec3 stoneCol(vec2 p, vec3 base, out vec3 n, out float r){
   vec3 s = texture2D(tStone, p * .55).rgb; vec3 nr = texture2D(tStoneN, p * .8).rgb; float l = dot(s, vec3(.33)) / .30;
@@ -148,7 +154,8 @@ vec3 room(vec2 q, vec3 rd, vec2 lo, vec2 hi, float seed, float glow){
   #endif
   float fl = clamp(floor(p.y / fh), 0., nf - 1.), bi = clamp(floor(p.x / bw), 0., max(nb - 1., 0.));
   vec2 c = vec2(p.x - (bi + .5) * bw, p.y - fl * fh); // from the bay's centre line, above this floor
-  float wallSeed = h21(floor(vWall.xy * 7.3)); vec2 cell = vec2(bi, fl) + wallSeed * 91.;
+  float pattern = floor(fract(vWall.w) * 16. + .5);
+  float wallSeed = h21(floor(vWall.xy * 7.3 + .001) + floor(abs(vWN.xz)*12. + .01) + pattern); vec2 cell = vec2(bi, fl) + wallSeed * 91.;
   float ground = step(fl, .5), top = step(nf - 1.5, fl) * step(1.5, nf);
 
   // ---- window proportions by building type ----
@@ -156,6 +163,11 @@ vec3 room(vec2 q, vec3 rd, vec2 lo, vec2 hi, float seed, float glow){
   vec3 trim = vec3(.80,.78,.72), stoneBase = vec3(.60,.545,.44); float lintel = 1., shut = 0.;
 #if KIND == 0 || KIND == 1
   if (nf > 2.5 && top > .5) { wh = 1.55; grid.y = 4.; }
+  if (pattern == 1.) { grid = vec2(2., 3.); D = .19; casing = .074; }
+  if (pattern == 2.) { grid = vec2(3., 6.); trim = vec3(.52,.50,.41); }
+  if (pattern == 3.) { grid = vec2(2., 2.); trim = vec3(.13,.16,.14); lintel = 0.; }
+  if (pattern >= 5.) { hw=.69; wh=2.25; sill=1.; casing=.073; grid=vec2(3.,6.); D=.22; }
+  if (pattern == 4.) { grid = vec2(3., 5.); D = .215; }
   if (fh > 6.5) { hw = .95; wh = min(6.4, fh - 3.2); sill = 1.6; grid = vec2(4., 10.); casing = .34; D = .30; } // assembly halls: one tall stone-framed window per bay
   #if KIND == 1
     if (ground > .5) { arch = 1.; hw = .72; wh = min(2.95, fh - .75); sill = .42; ringW = .24; lintel = 0.; grid = vec2(3., 5.); D = .24; }
@@ -169,14 +181,35 @@ vec3 room(vec2 q, vec3 rd, vec2 lo, vec2 hi, float seed, float glow){
 #elif KIND == 5
   hw = .60; wh = 1.95; sill = .85; if (top > .5 && nf > 2.5) { arch = step(.5, mod(bi, 2.)); } if (ground > .5) { sill = .7; }
 #endif
+  if (pattern == 6. && ground > .5) { arch=1.; hw=.96; wh=3.55; grid=vec2(4.,7.); sill=.47; D=.147; ringW=.17; }
+  if (pattern == 5. && abs(bi+.5-nb*.5)<.6) {
+    // Only the principal elevations have a door. Caruth's second-storey
+    // tripartite window has a solid surround, replacing the generic sash.
+    bool caruth=distance(vWP.xz,vec2(156.9,288.9))<3.;
+    bool entrance=caruth || distance(vWP.xz,vec2(171.4,303.95))<3. || distance(vWP.xz,vec2(244.35,53.3))<3.;
+    if ((ground>.5 && entrance) || (caruth && fl==1.)) has=0.;
+  }
   wh = min(wh, fh - sill - .55); hw = min(hw, bw * .5 - (KIND == 4 ? 0. : .22)); if (wh < .5 || hw < .22) has = 0.;
   vec2 o = c - vec2(0., sill); float sd = has > .5 ? sdOpen(o, hw, wh, arch) : 9.;
 
   // ---- wall surface ----
   vec3 n = vec3(0,0,1), wc; float rr = .9; vec3 tint = vColor.rgb;
 #if KIND == 0 || KIND == 1
-  wc = brickWall(p, px, tint, n, rr);
-  float belt = nf > 1.5 ? abs(p.y - (fh + .10)) - .13 : 9.;
+  vec3 kiln = pattern == 1. ? vec3(1.04,.90,.80) : pattern == 2. ? vec3(.77,.74,.77) :
+              pattern == 3. ? vec3(1.12,1.17,1.02) : vec3(1.);
+  wc = brickWall(p, px, tint * kiln, n, rr);
+  if (pattern == 3. && has > .5 && arch < .5) {
+    // Vertical soldier course over the opening. Fade the mortar at subpixel widths.
+    float head = cov(max(abs(o.x) - hw - .12, abs(o.y - wh - .115) - .115), px);
+    float joint = bar(mod(o.x, .082)-.041, .005, px);
+    vec3 clay = vec3(.245,.074,.046) * (.74+.4*h21(cell + floor(o.x/.082)));
+    wc = mix(wc, mix(clay, vec3(.42,.37,.30), joint), head);
+  }
+  if (pattern == 6. && ground > .5) {
+    wc = ashlar(p,.49,1.2,vec3(.78,.737,.645),px,.007,n,rr);
+    wc = mix(wc,vec3(.78,.737,.645),.33);
+  }
+  float belt = nf > 1.5 && pattern != 5. ? abs(p.y - (fh + .10)) - .13 : 9.;
   float bc = cov(belt, px);
   if (bc > 0.) { vec3 n2; float r2; vec3 s = stoneCol(p, stoneBase * 1.05, n2, r2); n2.y += (smoothstep(-.03, 0., belt)) * sign(p.y - fh - .10) * .8; wc = mix(wc, s, bc); n = mix(n, n2, bc); }
   float bs = p.y - (fh - .03); // drip shadow under the belt
@@ -229,7 +262,8 @@ vec3 room(vec2 q, vec3 rd, vec2 lo, vec2 hi, float seed, float glow){
       float ly = o.y - wh; float splay = hw + .07 + max(ly, 0.) * .34;
       float dl = max(abs(o.x) - splay, abs(ly - .17) - .17);
       float dk = max(abs(o.x) - (.085 + max(ly, 0.) * .10), abs(ly - .19) - .22);
-      dS = min(dS, min(dl, dk));
+      if (pattern == 1.) dS = min(dS, max(abs(o.x) - hw - .11, abs(ly-.12)-.12));
+      else dS = min(dS, min(dl, dk));
       float kj = bar(abs(o.x) - (.085 + max(ly,0.)*.10), .005, px) * step(0., ly + .03) * step(ly, .42);
       wc *= 1. - .3 * kj * step(dl, 0.);
     }
@@ -246,12 +280,12 @@ vec3 room(vec2 q, vec3 rd, vec2 lo, vec2 hi, float seed, float glow){
     if (ringW > 0. && o.y > wh - hw) { // rubbed-brick arch with a stone key
       float rg = abs(sd - ringW * .5) - ringW * .5; float a = atan(o.x, o.y - (wh - hw)); float cr = cov(rg, px);
       float jn = bar(mod(a * (hw + ringW * .5) + .04, .08) - .04, .006, px); vec3 b = vec3(.30,.105,.062) * (.85 + .3 * h21(vec2(floor((a * (hw + ringW*.5) + .04) / .08), bi)));
-      b = mix(b, vec3(.42,.37,.30), jn); float key = cov(abs(a) * (hw + .12) - .10, px); b = mix(b, stoneBase * 1.12, key); wc = mix(wc, b, cr); }
+      b = pattern==6. ? stoneBase*(1.09-.13*jn) : mix(b, vec3(.42,.37,.30), jn); float key = cov(abs(a) * (hw + .12) - .10, px); b = mix(b, stoneBase * 1.12, key); wc = mix(wc, b, cr); }
     if (shut > .5) { float sx = abs(o.x) - hw - .07 - .24; float dsh = max(abs(sx) - .22, abs(o.y - wh * .5) - wh * .5 - .03); float cc = cov(dsh, px);
       vec3 sc = wallSeed < .7 ? vec3(.022,.034,.028) : vec3(.022,.028,.045); float lv = mod(o.y, .05); n.y = mix(n.y, (lv / .05 - .4) * 1.2 * clamp(.03/px,0.,1.), cc * step(abs(sx), .17)); wc = mix(wc, sc, cc); rr = mix(rr, .5, cc); }
   #endif
     // corner darkening where wall meets the opening
-    fAO *= 1.;
+    fAO *= .72 + .28 * smoothstep(0., .125, abs(sd));
     // ---- inside the opening ----
     if (sd < px) {
       vec2 sl = -Vt.xy / Vt.z; vec2 q = o + sl * D; float sq = sdOpen(q, hw, wh, arch);
@@ -270,6 +304,13 @@ vec3 room(vec2 q, vec3 rd, vec2 lo, vec2 hi, float seed, float glow){
         float bw2 = KIND == 4 ? .025 : .0125; float mu = max(bar(gx, bw2, wpx), grid.y > 1.5 ? bar(gy, bw2, wpx) : 0.);
         if (KIND != 4 && KIND != 2 && arch < .5) mu = max(mu, bar(q.y - my, .028, wpx));
         if (arch > .5) mu = max(mu, bar(q.y - (wh - hw), .03, wpx));
+        bool fan = pattern == 6. && arch > .5;
+        if (fan && q.y > wh-hw) {
+          vec2 hub=vec2(q.x,q.y-wh+hw);
+          float radius=length(hub);
+          float spoke=radius*sin(6.*atan(hub.y,hub.x))/6.;
+          mu=max(bar(hub.y,.047,wpx),max(bar(spoke,.026,wpx),bar(radius-.22,.036,wpx)));
+        }
         float wood = max(fr, mu);
         // glass
         vec2 pane = floor(gq / g); float ps = h21(pane + cell * 3.1);
@@ -280,12 +321,25 @@ vec3 room(vec2 q, vec3 rd, vec2 lo, vec2 hi, float seed, float glow){
         float bh = h21(cell + 4.4); vec2 bq = q + sl * .06; float bot = wh * (1. - (bh < .35 ? 0. : bh < .8 ? (bh - .35) * 1.3 : 1.));
         float bl = cov(bot - bq.y, px); float slat = .84 + .16 * smoothstep(.2, .8, abs(fract(bq.y / .05) * 2. - 1.)) ; slat = mix(slat, .92, smoothstep(.01, .04, px));
         vec3 blc = vec3(.50,.48,.43) * slat * (.30 * (1. - uWN) + glow * vec3(.9,.62,.32)); if (KIND == 4) bl *= .5;
-        rm = mix(rm, blc, bl);
+        if (KIND == 3 || ((KIND == 0 || KIND == 1) && h21(cell + 18.9) > .72)) {
+          float curtain = cov(hw * (.28 + bh*.58) - abs(bq.x), px);
+          float fold = .84 + .16 * cos(bq.x * 37. + bh*5.) * (1. - smoothstep(.012,.08,px));
+          vec3 cloth = mix(vec3(.54,.37,.24),vec3(.63,.64,.58),step(.4,bh));
+          rm = mix(rm, cloth * fold * (.34*(1.-uWN) + glow * vec3(.85,.59,.33)), curtain);
+        } else rm = mix(rm, blc, bl);
         float gsun = cov(sdOpen(q + ls * D, hw, wh, arch), max(.012, px));
+        // A wavering treeline in old glass breaks up the repeated dark panes.
+        vec3 R = reflect(-V,N);
+        float az = atan(R.x,R.z);
+        float skyline = .09 + .32 * fbm2(vec2(az * 13.,wallSeed*7.)) - vWP.y * .015;
+        float viewSky = smoothstep(skyline-.055,skyline+.055,R.y+tilt.y*3.);
+        vec3 outdoor = mix(vec3(.009,.021,.019), vec3(.13,.225,.33), viewSky);
+        rm = mix(rm * .74, outdoor, (.26 + .54 * pow(1. - Vt.z, 2.)) * (1. - uWN));
+        if (fan) rm = mix(rm,vec3(.011,.026,.043)+outdoor*.19,.8*(1.-glow));
         iem = rm * (1. - wood); ic = mix(vec3(.004,.006,.006), trim, wood); ir = mix(.045, .48, wood); ig = 1. - wood; isun = gsun;
         in_ = normalize(vec3(tilt * (1. - wood), 1.));
         // moulded edges of the frame catch light
-        in_.x += fr * (1. - smoothstep(casing - .02, casing, -sq)) * 0.;
+        in_.xy -= sdGrad(q, hw, wh, arch) * fr * smoothstep(casing-.02, casing, -sq) * .58;
         iao = mix(.62, 1., smoothstep(0., .16, -sq)); 
       }
       float k = cov(sd, px);
@@ -341,12 +395,13 @@ export function surfaceMaterial(kind, { color = '#ffffff', scale = 1, rough = 1,
   return m;
 }
 
-/** Roads and walks. Scans are laid in world space so junctions run through; walks take tooled joints from the ribbon's uv. */
+/** Roads and walks. Scans are laid in world space so junctions run through; walks share a single expansion-joint grid across intersections. */
 export function pavingMaterial(kind, off) {
   const road = kind === 'road';
   const m = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.9, metalness: 0, polygonOffset: true, polygonOffsetFactor: off, polygonOffsetUnits: off });
   m.defines = { USE_UV: '' };
   m.onBeforeCompile = (sh) => {
+    groundShade(sh, 'vPP.xz');
     Object.assign(sh.uniforms, { tD: { value: scan(road ? 'asphaltD' : 'concreteD') }, tN: { value: scan(road ? 'asphaltN' : 'concreteN') } });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPP = (modelMatrix * vec4(position, 1.)).xyz;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
@@ -359,15 +414,52 @@ varying vec3 vPP; uniform sampler2D tD, tN; ${NOISE} vec3 pN = vec3(0., 1., 0.);
         vec2 cr = q * .16 + (vec2(vnoise(q * .5), vnoise(q * .5 + 9.)) - .5) * 1.1; float cd = abs(vnoise(cr * 1.3) - .5) / 1.3; float tar = (1. - smoothstep(.0018, .0018 + px * .12 + .001, cd)) * step(.52, vnoise(q * .045 + 3.)) * clamp(.03 / px, 0., 1.);
         c *= 1. - .62 * tar; pR = mix(.93, .55, tar);
         vec3 n = mix(texture2D(tN, q / 4.).rgb, texture2D(tN, q.yx / 6.7 + .37).rgb, w) * 2. - 1.; pN = normalize(vec3(n.x * .9, 1., -n.y * .9)); diffuseColor.rgb = c; }`
+        : kind === 'promenade' ? `{
+        // Concentric stretcher courses. Keep the seams and the footpath's
+        // darker edge continuous across the fan triangles at each bend.
+        vec2 rel=vPP.xz-vec2(333.,698.);
+        vec2 p=vec2(rel.x+rel.y,rel.y-rel.x)*.70710678;
+        float x=p.x-8.;
+        float across=(p.y-27.5-.0126*x*x)*inversesqrt(1.+.000635*x*x);
+        float along=x*(1.+.000103*x*x)-across*.025*x;
+        // The west end ties into the circular edge of Doak Walker Plaza.
+        float west=1.-smoothstep(282.,291.,vPP.x);
+        across=mix(across,23.3-length(vPP.xz-vec2(285.7,733.6)),west);
+        float apron=abs(across);
+        vec2 q=vec2(along,across)*vec2(4.,8.);
+        vec2 px=max(fwidth(q),vec2(.001));
+        q.x+=.5*mod(floor(q.y),2.);
+        float seed=h21(floor(q));
+        vec2 d=abs(fract(q)-.5);
+        vec2 seam=smoothstep(vec2(.486,.468)-.48*px,vec2(.5)+.48*px,d)*clamp(.7/px,0.,1.);
+        float fade=1.-smoothstep(.44,1.5,max(px.x,px.y));
+        vec3 worn=texture2D(tD,vPP.xz*.44).rgb;
+        float clay=smoothstep(3.38,3.42,apron);
+        vec3 c=mix(vec3(.314,.097,.068),vec3(.092,.084,.083),clay);
+        c*=1.+(.72*seed-.36)*fade;
+        c*=.87+.24*fbm2(vPP.xz*.23);
+        c*=.74+.87*worn;
+        diffuseColor.rgb=mix(c,vec3(.117,.083,.068),max(seam.x,seam.y)*.72);
+        pR=.78; vec2 n=texture2D(tN,vPP.xz*.57).rg-.5;
+        pN=normalize(vec3(n.x,1.,-n.y)); }`
         : `{
-        vec2 q = vPP.xz; float d = vUv.y * 9., slab = floor(d / 1.5), px = max(fwidth(q.x) + fwidth(q.y), 1e-3);
-        vec3 s = texture2D(tD, q / 3.).rgb, s2 = texture2D(tD, q.yx / 5.3 + .4).rgb; float l = dot(mix(s, s2, .5), vec3(.33)) / .30;
-        vec3 c = vec3(.73, .575, .395) * mix(1., l, .75) * (.86 + .28 * fbm2(q * .55)) * (.93 + .14 * h21(vec2(slab, floor(q.x * .02))));
-        float j = (1. - smoothstep(.007, .007 + px * 1.1, abs(mod(d + .75, 1.5) - .75))) * clamp(.02 / px, 0., 1.);
-        float grime = smoothstep(.62, .5, .5 - abs(vUv.x - .5) + .5) ; float e = min(vUv.x, 1. - vUv.x);
-        c *= 1. - .55 * j; c *= 1. - .22 * smoothstep(.10, 0., e) * (.4 + vnoise(q * 2.7)); // soil creeps in from the lawn
-        c *= .90 + .16 * vnoise(q * 1.3);
-        vec3 n = texture2D(tN, q / 1.7).rgb * 2. - 1.; float br = sin(d * 420.) * clamp(.004 / px - .5, 0., 1.) * .10;
+        vec2 q = vPP.xz; vec2 slab = q / vec2(2.4,1.8);
+        vec2 px = max(fwidth(q),vec2(.0001));
+        vec3 s = texture2D(tD, q / 3.).rgb, s2 = texture2D(tD, q.yx / 5.3 + .4).rgb;
+        float l = dot(mix(s, s2, .5), vec3(.33)) / .30;
+        vec3 c = vec3(.57,.49,.395) * mix(1.,l,.75) * (.86 + .28*fbm2(q*.55)) * (.955 + .09*h21(floor(slab)));
+        vec2 e = abs(fract(slab + .5) - .5) * vec2(2.4,1.8);
+        vec2 groove = (1. - smoothstep(vec2(.004),.006+px,e)) * min(.012/px,vec2(1.));
+        c *= 1. - .53 * max(groove.x,groove.y) - .11 * (1.-smoothstep(.01,.052,min(e.x,e.y)));
+        // An occasional repaired seam and pale aggregate at worn joints.
+        float wear = vnoise(q * 6.4 + 21.);
+        float chips = (1. - smoothstep(.01,.065,min(e.x,e.y))) * smoothstep(.56,.85,wear);
+        float nearSlab = 1. - smoothstep(.012,.056,max(px.x,px.y));
+        float hairline = abs(vnoise(q*1.15+vnoise(q*5.)*.27)-.48);
+        float crack = (1.-smoothstep(.002,.008+max(px.x,px.y),hairline)) * smoothstep(.63,.81,vnoise(q*.76));
+        c *= (.85 + .245*vnoise(q*1.3)) * (1.+nearSlab*(.14*wear-.07-.35*chips-.31*crack));
+        c = mix(c,c*vec3(.85,.81,.76),smoothstep(.53,.78,fbm2(q*.21+4.)));
+        vec3 n = texture2D(tN, q / 1.7).rgb * 2. - 1.; float br = sin(q.y * 420.) * clamp(.004 / px.y - .5, 0., 1.) * .10;
         pN = normalize(vec3(n.x * .55 + br, 1., -n.y * .55)); pR = .86; diffuseColor.rgb = c; }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = pR;')
       .replace('#include <normal_fragment_maps>', '{ vec3 up = normalize(normal); if (dot(up, (viewMatrix * vec4(0., 1., 0., 0.)).xyz) < 0.) up = -up; normal = normalize(up + (viewMatrix * vec4(pN.x, 0., pN.z, 0.)).xyz); }');

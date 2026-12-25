@@ -1,12 +1,16 @@
 import * as THREE from 'three';
-import { LITE } from './lite.js';
+import { LITE, packRoads } from './lite.js';
 import { buildBuildingMeshes, buildAerialGround, buildEntrances, buildStepWays } from './buildings.js';
 import { terrainHeight, terrainUnder, flattenTerrain } from './terrain.js';
+import { prepareCox, buildCox } from './cox.js';
+import { prepareDedman, buildDedman } from './dedman.js';
 import { flattenWashburne } from './washburne.js';
 import { pavingMaterial, surfaceMaterial } from './pbr.js';
 import { waterMaterial } from './water.js';
 import { loadPeople } from './people.js';
 import { loadHorses } from './horse.js';
+import worldUrl from './data/world.json?url';
+import { loadSurvey } from './packedAsset.js';
 import imagery from './data/imagery.json';
 
 // ---------- small geometry helpers ----------
@@ -166,8 +170,10 @@ export class World {
   /** Push a circle at pos (Vector3, y = feet) out of colliders. Returns true if it hit something. */
   collide(pos, r) {
     let hit = false;
+    const below = this.lower?.contains(pos.x,pos.y,pos.z) ?? false;
     for (const col of this.nearArea(pos.x, pos.z, r + 1)) {
-      if (pos.y > col.h - 0.2) continue;
+      if (below !== !!col.lower) continue;
+      if (pos.y > col.h - 0.2 || pos.y < col.minY) continue;
       if (col.type === 'circle') {
         const dx = pos.x - col.x, dz = pos.z - col.z, d = Math.hypot(dx, dz), m = col.r + r;
         if (d < m && d > 1e-6) { pos.x = col.x + (dx / d) * m; pos.z = col.z + (dz / d) * m; hit = true; }
@@ -195,21 +201,25 @@ export class World {
   }
   /** Is the point (x, y, z) inside solid geometry? (used for camera occlusion) */
   solidAt(x, y, z) {
+    const below = this.lower?.contains(x,y,z) ?? false;
     for (const col of this.near(x, z)) {
-      if (y > col.h) continue;
+      if (below !== !!col.lower) continue;
+      if (y > col.h || y < col.minY) continue;
       if (col.type === 'circle') { if (Math.hypot(x - col.x, z - col.z) < col.r) return true; continue; }
       if (x < col.minx || x > col.maxx || z < col.minz || z > col.maxz) continue;
       if (pointInPoly(x, z, col.pts)) return true;
     }
-    return y < this.groundHeight(x, z) - 0.3;
+    return y < this.groundHeight(x, z, below ? y : null) - 0.3;
   }
   groundHeight(x, z, refY = null) {
+    const lower = this.lower?.height(x,z,refY);
+    if (lower!=null) return lower;
     let h = terrainHeight(x, z);
     for (const f of this.heightFns) h = Math.max(h, f(x, z));
     const a = this.patchGrid.get(this.key(Math.floor(x / this.cell), Math.floor(z / this.cell)));
     if (a) for (const p of a) {
       if (x < p.minx || x > p.maxx || z < p.minz || z > p.maxz) continue;
-      const v = p.fn(x, z);
+      const v = p.fn(x, z, refY);
       if (v !== null && v > h) h = v;
     }
     // allow landing & walking on rooftops when the player is at or above eave/ridge level
@@ -276,8 +286,10 @@ export class World {
     this.named.unshift({ name, pts, zone: true, minx, maxx, minz, maxz });
   }
 
-  async build(onTile) {
+  async build(onTile, yieldFrame) {
     this.buildAreas();
+    this.dedman = prepareDedman(this);
+    this.cox = prepareCox(this);
     // the Washburne track & soccer stadium sits on one level pad
     flattenWashburne();
     // the stadium floor is a level field sunk into the slope
@@ -289,10 +301,18 @@ export class World {
     }
     buildAerialGround(this.root, imagery, onTile, this.lawnMask(imagery));
     this.buildWater();
+    if (yieldFrame) await yieldFrame();
     this.buildRoads();
+    const packed = packRoads(this.root);
+    if (yieldFrame) await yieldFrame();
     this.buildStats = buildBuildingMeshes(this, this.root, { displayName, STONE });
+    if (yieldFrame) await yieldFrame();
+    buildDedman(this);
+    if (yieldFrame) await yieldFrame();
+    if (this.cox) buildCox(this);
     this.buildGraph();
     buildStepWays(this, this.root);
+    if (packed) await packed;
   }
   /** Doors and entrance steps; call after landmarks so steps respect porticoes. */
   buildEntrances() { this.stairStats = buildEntrances(this, this.root); }
@@ -331,7 +351,7 @@ export class World {
     for (const t of manifest.tiles) { x0 = Math.min(x0, t.x); z0 = Math.min(z0, t.z); x1 = Math.max(x1, t.x + t.s); z1 = Math.max(z1, t.z + t.s); }
     const w = Math.ceil(x1 - x0), h = Math.ceil(z1 - z0);
     const c = document.createElement('canvas'); c.width = w; c.height = h;
-    const g = c.getContext('2d');
+    const g = c.getContext('2d', { willReadFrequently: true });
     g.fillStyle = '#000'; g.fillRect(0, 0, w, h);
     const poly = (pts) => { g.beginPath(); pts.forEach(([x, z], i) => (i ? g.lineTo(x - x0, z - z0) : g.moveTo(x - x0, z - z0))); g.closePath(); g.fill(); };
     if (this.campus) { g.fillStyle = '#800000'; poly(this.campus); } // R: campus, unmapped = mid ("probably turf")
@@ -345,6 +365,7 @@ export class World {
     }
     g.fillStyle = '#000';
     for (const a of this.data.areas) if (a.t === 'parking' || a.t === 'plaza' || a.t === 'water') poly(toPts(a.p));
+    if (this.dedman) poly(this.dedman.deck);
     // G: SMU's red brick-paver plazas (limestone-edged in the shader via the soft mask edge)
     g.fillStyle = '#00ff00';
     for (const a of this.brickPlazas()) poly(a.pts);
@@ -359,7 +380,12 @@ export class World {
     g.globalCompositeOperation = 'lighter'; g.fillStyle = '#0000ff';
     for (const a of this.data.areas) if (a.t === 'parking') poly(toPts(a.p));
     g.globalCompositeOperation = 'source-over';
-    let px = g.getImageData(0, 0, w, h).data; if (LITE) px = Uint8Array.from({ length: w * h }, (_, i) => px[i * 4]); // red alone is all that is read back
+    let px = g.getImageData(0, 0, w, h).data;
+    if (LITE) { // Only the red channel is queried by the simulation.
+      const red = new Uint8Array(w * h);
+      for (let i = 0; i < red.length; i++) red[i] = px[i * 4];
+      px = red;
+    }
     this.lawnData = { px, st: LITE ? 1 : 4, x0, z0, w, h };
     const tex = new THREE.CanvasTexture(c);
     tex.flipY = false;
@@ -369,9 +395,13 @@ export class World {
 
   buildAreas() {
     const groups = { grass: [], pitch: [], parking: [], plaza: [], water: [] };
+    const fountains = this.data.pois.filter(p => p.t === 'fountain' && this.inCampus(p.x,p.z));
     for (const a of this.data.areas) {
       const pts = toPts(a.p);
       if (a.t === 'stadium') { this.stadiumArea = { pts, name: a.n }; continue; }
+      // The modelled basin supplies its own coping and raised surface.
+      // An overlapping OSM polygon would compete for the reflection plane.
+      if (a.t === 'water' && a.n && fountains.some(p => a.n === p.n && pointInPoly(p.x,p.z,pts))) continue;
       if (groups[a.t]) groups[a.t].push(pts);
       if (a.t === 'water') pts.swim = a.s === 'swimming' || /Aquatic/.test(a.n || '');
       if (a.n && a.t !== 'water') {
@@ -391,7 +421,12 @@ export class World {
     const swim = this.waterPolys.filter((p) => p.swim), other = this.waterPolys.filter((p) => !p.swim);
     for (const [set, opt] of [[swim, { swim: true, deep: 1.3 }], [other, { deep: 0.6 }]]) {
       if (!set.length) continue;
-      const mesh = new THREE.Mesh(this.flatPolyGeo(set, 0, C('#ffffff'), null, level), waterMaterial(opt)); mesh.receiveShadow = true; this.root.add(mesh);
+      const mesh = new THREE.Mesh(this.flatPolyGeo(set, 0, C('#ffffff'), null, level), waterMaterial(opt));
+      mesh.userData.pools = set.map(points => {
+        const y = level(points);
+        return new THREE.Box3().setFromPoints(points.map(([x,z]) => new THREE.Vector3(x,y,z)));
+      });
+      mesh.receiveShadow = true; this.root.add(mesh);
     }
     const pos = [], tri = (a, b, c) => pos.push(...a, ...b, ...c), quad = (a, b, c, d) => { tri(a, b, c); tri(a, c, d); };
     for (const raw of this.waterPolys) {
@@ -414,9 +449,10 @@ export class World {
     const roads = this.data.roads;
 
     // ---- spatial index of road centrelines, so curbs and markings stop at intersections ----
-    const SEG = 24, segGrid = new Map();
+    const SEG = 24, segGrid = new Map(), paths = new Map();
     roads.forEach((r, ri) => {
-      if (r.t !== 'road') return;
+      if (r.t !== 'road' && r.t !== 'foot') return;
+      const grid = r.t === 'road' ? segGrid : paths;
       const p = toPts(r.p);
       for (let i = 1; i < p.length; i++) {
         const [ax, az] = p[i - 1], [bx, bz] = p[i];
@@ -424,14 +460,14 @@ export class World {
         for (let gx = Math.floor((Math.min(ax, bx) - pad) / SEG); gx <= Math.floor((Math.max(ax, bx) + pad) / SEG); gx++)
           for (let gz = Math.floor((Math.min(az, bz) - pad) / SEG); gz <= Math.floor((Math.max(az, bz) + pad) / SEG); gz++) {
             const k = gx * 100003 + gz;
-            if (!segGrid.has(k)) segGrid.set(k, []);
-            segGrid.get(k).push([ri, ax, az, bx, bz, r.w / 2]);
+            if (!grid.has(k)) grid.set(k, []);
+            grid.get(k).push([ri, ax, az, bx, bz, r.w / 2]);
           }
       }
     });
     /** True when (x, z) lies on another road's carriageway (plus margin). */
-    const onOtherRoad = (x, z, self, margin = 0) => {
-      const list = segGrid.get(Math.floor(x / SEG) * 100003 + Math.floor(z / SEG));
+    const onOtherRoad = (x, z, self, margin = 0, grid = segGrid) => {
+      const list = grid.get(Math.floor(x / SEG) * 100003 + Math.floor(z / SEG));
       if (!list) return false;
       for (const [ri, ax, az, bx, bz, hw] of list) {
         if (ri === self) continue;
@@ -440,6 +476,8 @@ export class World {
       }
       return false;
     };
+
+    this.onPavement = (x,z,pad) => onOtherRoad(x,z,-1,pad) || onOtherRoad(x,z,-1,pad,paths);
 
     // ---- surface textures ----
     const canvasTex = (c, repeat) => {
@@ -452,43 +490,92 @@ export class World {
     };
     // ---- ribbons with along-the-path UVs ----
     const ribbon = (filter, y, mat, worldUV, uvScale = 0.125, along = 9) => {
-      const pos = [], uvs = [];
+      // Count first instead of repeatedly growing multi-megabyte JS arrays.
+      // Keep double precision for collision, exactly as in the source survey.
+      const bends = 10, plans = [];
+      let vertices = 0, width = 2;
       for (const r of roads) {
         if (!filter(r)) continue;
-        const p = toPts(r.p), hw = r.w / 2;
-        let dist = 0;
+        const p = toPts(r.p), hw = r.w / 2, segments = [];
         for (let i = 1; i < p.length; i++) {
           const [ax, az] = p[i - 1], [bx, bz] = p[i];
           const dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz) || 1;
-          const nx = (-dz / l) * hw, nz = (dx / l) * hw;
-          const n = Math.max(1, Math.ceil(l / 3)); // follow the slope every 3 m
-          const V = (x, z, u, d) => { pos.push(x, T(x, z) + y, z); uvs.push(worldUV ? x * uvScale : u, worldUV ? z * uvScale : d / along); };
-          for (let k = 0; k < n; k++) {
-            const f0 = k / n, f1 = (k + 1) / n;
-            const x0 = ax + dx * f0, z0 = az + dz * f0, x1 = ax + dx * f1, z1 = az + dz * f1;
-            const d0 = dist + l * f0, d1 = dist + l * f1;
-            V(x0 + nx, z0 + nz, 0, d0); V(x1 - nx, z1 - nz, 1, d1); V(x1 + nx, z1 + nz, 0, d1);
-            V(x0 + nx, z0 + nz, 0, d0); V(x0 - nx, z0 - nz, 1, d0); V(x1 - nx, z1 - nz, 1, d1);
-          }
-          dist += l;
+          // The grade changes across the path at the stadium cut.
+          const detailed = r.t === 'foot' && this.dedman && Math.min(ax,bx)<298 &&
+            Math.max(ax,bx)>271 && Math.min(az,bz)<718 && Math.max(az,bz)>696;
+          const n = Math.max(1, Math.ceil(l / (detailed ? 1.2 : 3)));
+          const strips = detailed ? Math.ceil(r.w / 1.25) : 1;
+          segments.push({ax,az,dx,dz,l,n,strips});
+          width = Math.max(width,strips+1);
+          vertices += 6*n*strips;
         }
-        // round joints at bends
-        for (let i = 1; i < p.length - 1; i++) {
-          const [x, z] = p[i], N = 10;
-          for (let j = 0; j < N; j++) {
-            const a0 = (j / N) * Math.PI * 2, a1 = ((j + 1) / N) * Math.PI * 2;
-            const pt = (a) => [x + Math.cos(a) * hw, z + Math.sin(a) * hw];
-            const [x0, z0] = pt(a0), [x1, z1] = pt(a1);
-            const Vj = (vx, vz) => { pos.push(vx, T(vx, vz) + y, vz); uvs.push(worldUV ? vx * uvScale : 0.5, worldUV ? vz * uvScale : 0.05); };
-            Vj(x, z); Vj(x1, z1); Vj(x0, z0);
+        vertices += Math.max(p.length-2,0)*bends*3;
+        plans.push({p,hw,segments});
+      }
+      const pos = new Float64Array(vertices*3), uvs = new Float32Array(vertices*2);
+      let i3=0, i2=0;
+      // Two rotating cross sections let adjacent triangles reuse the exact
+      // same terrain samples. Keep separate corners for flat shading.
+      const rows=new Float64Array(5*Math.max(2*width,bends+2));
+      function sample(i,x,z,u,v) {
+        rows[i]=x; rows[i+1]=T(x,z)+y; rows[i+2]=z;
+        rows[i+3]=worldUV ? x*uvScale : u;
+        rows[i+4]=worldUV ? z*uvScale : v;
+      }
+      function emit(i) {
+        pos[i3++]=rows[i]; pos[i3++]=rows[i+1]; pos[i3++]=rows[i+2];
+        uvs[i2++]=rows[i+3]; uvs[i2++]=rows[i+4];
+      }
+      for (const {p,hw,segments} of plans) {
+        let dist=0;
+        for (const {ax,az,dx,dz,l,n,strips} of segments) {
+          const nx=(-dz/l)*hw, nz=(dx/l)*hw;
+          let a=0, b=5*width;
+          for (let k=0;k<=n;k++) {
+            const t=k/n;
+            for (let m=0;m<=strips;m++) {
+              const u=m/strips;
+              sample(b+m*5,ax+dx*t+nx*(2*u-1),az+dz*t+nz*(2*u-1),1-u,(dist+l*t)/along);
+            }
+            if (k) for (let j=0;j<5*strips;j+=5) {
+              emit(a+j+5); emit(b+j); emit(b+j+5);
+              emit(a+j+5); emit(a+j); emit(b+j);
+            }
+            const tmp=a; a=b; b=tmp;
+          }
+          dist+=l;
+        }
+        for (let i=1;i<p.length-1;i++) {
+          const [x,z]=p[i];
+          sample(0,x,z,.5,.05);
+          for(let j=0;j<=bends;j++){
+            const angle=j/bends*Math.PI*2;
+            sample(5*(j+1),x+Math.cos(angle)*hw,z+Math.sin(angle)*hw,.5,.05);
+            if (j) { emit(0); emit(5*(j+1)); emit(5*j); }
           }
         }
       }
+      // Index the actual raised ribbon triangles, including bend caps. Using terrain alone
+      // left pedestrians ankle-deep in paths and caused wheels to vanish on cross-slopes.
+      for (let i = 0; i < pos.length; i += 9) {
+        const ax = pos[i], ay = pos[i+1], az = pos[i+2];
+        const bx = pos[i+3], by = pos[i+4], bz = pos[i+5];
+        const cx = pos[i+6], cy = pos[i+7], cz = pos[i+8];
+        const dx = bx - ax, dz = bz - az, ex = cx - ax, ez = cz - az;
+        const det = dx * ez - dz * ex;
+        if (Math.abs(det) < 1e-6) continue;
+        this.addHeightPatch(Math.min(ax,bx,cx), Math.max(ax,bx,cx), Math.min(az,bz,cz), Math.max(az,bz,cz), (x, z) => {
+          const u = ((x - ax) * ez - (z - az) * ex) / det;
+          const v = ((z - az) * dx - (x - ax) * dz) / det;
+          return u >= -1e-6 && v >= -1e-6 && u + v <= 1.000001 ? ay + (by - ay) * u + (cy - ay) * v : null;
+        });
+      }
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
       geo.computeVertexNormals();
       const mesh = new THREE.Mesh(geo, mat);
+      mesh.userData.roadBatch = true;
       mesh.receiveShadow = true;
       this.root.add(mesh);
       return mesh;
@@ -496,20 +583,43 @@ export class World {
     const roadMat = pavingMaterial('road', -1);
     ribbon((r) => r.t === 'road' && r.w >= 10, 0.11, roadMat, true);
     ribbon((r) => r.t === 'road' && r.w < 10, 0.12, roadMat, true);
-    ribbon((r) => r.t === 'foot' && !r.s, 0.16, pavingMaterial('walk', -1.5), false);
+    ribbon((r) => r.t === 'foot' && !r.s && !r.pavers, 0.16, pavingMaterial('walk', -1.5), false);
+    if (this.dedman) this.dedman.promenade = ribbon(r => r.pavers, .202, pavingMaterial('promenade', -2), false);
 
     // ---- curbs and paint ----
-    const curbPos = [], curbCol = [], paint = [];
+    // Allocate typed storage once. Expanding both ordinary JS arrays for
+    // each corner used to copy millions of doubles during a cold start.
+    let maxCurb = 0, maxPaint = 0;
+    for (const r of roads) {
+      if (r.t !== 'road' || r.w < 6.5) continue;
+      const p = r.p;
+      for (let i = 2; i < p.length; i += 2) {
+        const length = Math.hypot(p[i] - p[i-2], p[i+1] - p[i-1]) || 1;
+        const segments = Math.ceil(length / 2);
+        maxCurb += segments * 6;
+        if (r.w >= 10) maxPaint += segments * (r.w >= 13 ? 4 : 2);
+      }
+    }
+    const batch = count => ({ pos: new Float32Array(count * 18), col: new Float32Array(count * 18), end: 0 });
+    const curbs = batch(maxCurb), paint = batch(maxPaint);
     const curbC = C('#c9c4b8'), curbTopC = C('#d8d3c7');
     const yellow = C('#d9b13b'), white = C('#e9e8e2');
-    const tri = (arr, colArr, c, ...v) => { for (const q of v) { arr.push(...q); colArr?.push(c.r, c.g, c.b); } };
+    const tri = (target, c, ...corners) => {
+      const { pos, col } = target;
+      let i = target.end;
+      for (const q of corners) {
+        pos[i] = q[0]; pos[i+1] = q[1]; pos[i+2] = q[2];
+        col[i] = c.r; col[i+1] = c.g; col[i+2] = c.b;
+        i += 3;
+      }
+      target.end = i;
+    };
     const stripe = (x0, z0, x1, z1, off, half, c) => {
       const dx = x1 - x0, dz = z1 - z0, l = Math.hypot(dx, dz) || 1, nx = -dz / l, nz = dx / l;
       const a = (x, z, o) => [x + nx * o, T(x + nx * o, z + nz * o) + 0.145, z + nz * o];
       const A = a(x0, z0, off - half), B = a(x1, z1, off - half), Cc = a(x1, z1, off + half), D = a(x0, z0, off + half);
-      tri(paint.pos, paint.col, c, A, Cc, B, A, D, Cc);
+      tri(paint, c, A, Cc, B, A, D, Cc);
     };
-    paint.pos = []; paint.col = [];
     roads.forEach((r, ri) => {
       if (r.t !== 'road') return;
       const p = toPts(r.p), hw = r.w / 2;
@@ -543,13 +653,13 @@ export class World {
             const t0 = P(x0, z0, o1, CH), t1 = P(x1, z1, o1, CH);
             const b0 = P(x0, z0, o1, -0.05), b1 = P(x1, z1, o1, -0.05);
             if (side > 0) {
-              tri(curbPos, curbCol, curbC, f00, f01, f11, f00, f11, f10);
-              tri(curbPos, curbCol, curbTopC, f01, t0, t1, f01, t1, f11);
-              tri(curbPos, curbCol, curbC, t0, b0, b1, t0, b1, t1);
+              tri(curbs, curbC, f00, f01, f11, f00, f11, f10);
+              tri(curbs, curbTopC, f01, t0, t1, f01, t1, f11);
+              tri(curbs, curbC, t0, b0, b1, t0, b1, t1);
             } else {
-              tri(curbPos, curbCol, curbC, f00, f11, f01, f00, f10, f11);
-              tri(curbPos, curbCol, curbTopC, f01, t1, t0, f01, f11, t1);
-              tri(curbPos, curbCol, curbC, t0, b1, b0, t0, t1, b1);
+              tri(curbs, curbC, f00, f11, f01, f00, f10, f11);
+              tri(curbs, curbTopC, f01, t1, t0, f01, f11, t1);
+              tri(curbs, curbC, t0, b1, b0, t0, t1, b1);
             }
           }
         }
@@ -570,18 +680,19 @@ export class World {
       const pad = r.w / 2 + 3;
       this.roadsNamed.push({ name: r.n, pts: p, w: r.w, minx: minx - pad, maxx: maxx + pad, minz: minz - pad, maxz: maxz + pad });
     }
-    const colored = (pos, col, mat) => {
+    const colored = ({ pos, col, end }, mat) => {
       const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      geo.setAttribute('position', new THREE.BufferAttribute(pos.subarray(0, end), 3));
+      geo.setAttribute('color', new THREE.BufferAttribute(col.subarray(0, end), 3));
       geo.computeVertexNormals();
       const m = new THREE.Mesh(geo, mat);
+      m.userData.roadBatch = true;
       m.receiveShadow = true;
       this.root.add(m);
       return m;
     };
-    colored(curbPos, curbCol, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide }));
-    colored(paint.pos, paint.col, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
+    colored(curbs, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide }));
+    colored(paint, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
   }
 
   /** Is this spot on a carriageway or within pad metres of one? */
@@ -660,6 +771,8 @@ export class World {
       const pts = toPts(a.p);
       let cx = 0, cz = 0, ar = 0;
       for (let i = 0; i < pts.length; i++) { const [x1, z1] = pts[i], [x2, z2] = pts[(i + 1) % pts.length]; cx += x1 / pts.length; cz += z1 / pts.length; ar += (x1 * z2 - x2 * z1) / 2; }
+      // The pale court below Dallas Hall has its own limestone paving.
+      if (Math.abs(cx + 15) < 5 && cz > 38 && cz < 63) continue;
       if (this.inCampus(cx, cz) || Math.hypot(cx - bx, cz - bz) < 160) this._brick.push({ pts, cx, cz, area: Math.abs(ar) });
     }
     return this._brick;
@@ -678,7 +791,7 @@ export class World {
 
 // The map is bundled into the JS so the game also works from a plain file:// double-click.
 export async function loadWorldData(onProgress) {
-  const [{ default: data }] = await Promise.all([import('./data/world.json'), loadPeople(), loadHorses()]);
+  const [data] = await Promise.all([loadSurvey(worldUrl), loadPeople(), loadHorses()]);
   onProgress?.(1);
   return data;
 }

@@ -4,6 +4,15 @@ Pair a DualShock 4 (Bluetooth or USB), open the game and press any button. "PS4 
 the on-screen hints switch to PlayStation buttons. That first press only wakes the controller; it doesn't pick anything.
 Touch a key, the mouse or the screen and the normal hints come back.
 
+## Controller settings
+
+In the pause menu, open **PS4 controller**. The game shows connection status and a button guide. Use the D-pad to move between settings, left or right to change a value, and ○ to return. Changes save automatically on this device.
+
+- Increase the **stick dead zone** if a resting stick drifts. The default is 14% for both sticks.
+- Choose **inverted vertical look** to look up by pulling the right stick down.
+- Choose **hold** to sprint only while L3 is pressed. L2 also works as a held sprint on foot.
+- Tap **R3** to change distance. Hold it on foot or on wheels to centre the view behind the player.
+
 ## Menus (title, character, world, pause, passport, about, campus menu)
 
 | Button | What it does |
@@ -22,7 +31,7 @@ The highlight starts on the obvious choice, so × × × goes from the title to c
 | Button | On foot | Bike / e-scooter | Helicopter | Iron Man suit |
 | --- | --- | --- | --- | --- |
 | Left stick | Walk | Steer and ride | Turn, fly | Walk; turn, fly |
-| L3 (click) | Sprint until you stop | Turbo | Boost | Sprint / afterburner |
+| L3 (click) | Sprint until you stop by default | Turbo | Boost | Sprint / afterburner |
 | Right stick | Look | Look | Look | Look |
 | R3 (click) | Zoom: close, normal, far | same | same | same |
 | R2 | Hold to web-swing (run, during tag) | Throttle | Lift off, throttle | Take off, throttle |
@@ -38,9 +47,14 @@ The highlight starts on the obvious choice, so × × × goes from the title to c
 | D-pad up, or touchpad click | Campus map |
 | D-pad down, or SHARE | Campus Passport |
 | D-pad left | Iron Man suit on / off (land the helicopter first) |
-| D-pad right | Campus menu: Hilltop Tour, Find Peruna, restart, give up, quick chat |
+| D-pad right | Campus menu: Hilltop Tour, Find Peruna, Coffee Run, restart, give up, quick chat |
 | OPTIONS | Pause and settings |
+| □ near Quad Coffee | Start Coffee Run and follow the gold route on the map |
 | □ / ○ | Accept / turn down when someone challenges you to tag |
+
+Inside Cox Family Commons, use the left stick to walk up or down the stairs. The follow camera adjusts to the slope. Turn left from the entrance and follow the Classrooms sign down to the teaching floor. The main stairs straight ahead lead up to the overlook. Walk outside to change vehicles.
+
+To jump to class, open the map with the touchpad, tap D-pad right to cycle through nearby landmarks, then press × on B01, B02 or B03. The left stick moves between desks and the right stick looks around.
 
 ## Campus map
 

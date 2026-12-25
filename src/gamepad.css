@@ -64,3 +64,27 @@ body.pad.touch #settings, body.pad.touch #passport, body.pad.touch #about { max-
 body.pad.touch #bmCard { bottom: calc(var(--strip) + 12px); }
 body.pad.touch #padBar kbd { display: inline-block !important; }
 @media (max-width: 640px) { body.pad:not(.touch) #padBar { flex-wrap: wrap; justify-content: center; width: max-content; max-width: 94vw; border-radius: 16px; } }
+
+#settings { max-height: 92vh; overflow: auto; }
+.padSetup, #padSetup label, .padHeader { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.padSetup { width: 100%; padding: 11px 12px; border: 1px solid #ffffff35; border-radius: 6px; background: #071428aa; font-weight: 600; }
+#padStatus, #padLive { font-size: 11px; color: #ffdc9b; }
+#padSetup { width: min(510px, 94vw); max-height: 89vh; color: #fbf6eb; background: #101d31; border: 1px solid #fff3; border-radius: 14px; padding: clamp(18px,4vw,32px); margin: auto; overflow: auto; }
+#padSetup::backdrop { background: #030c1dbb; }
+.padHeader h2 { font: 600 26px Georgia, serif; margin: 0; }
+#padSetup p { color: #bbc7d8; font-size: 13px; line-height: 1.5; margin: 14px 0; }
+.padBindings { margin: 18px 0; padding: 18px 0; border-block: 1px solid #fff2; font-size: 13px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px 8px; }
+.padBindings em { font-style: normal; padding-left: 6px; color: #bbc7d8; }
+#padSetup label { padding: 7px 0; font-size: 14px; }
+#padSetup select { background: #24344e; color: white; padding: 6px; border-radius: 5px; border: none; }
+#padSetup output { margin-left: auto; color: #ffdc9b; }
+#padSetup input { width: 35%; accent-color: #dc2743; }
+#padDone { margin-top: 19px; width: 100%; }
+@media(max-width:480px) { .padBindings { font-size: 11px; } .padBindings em { display:block; } }
+@media (max-height: 735px) {
+  #padSetup { max-height: 95vh; padding: 15px 20px; }
+  #padSetup p { margin: 8px 0; }
+  .padBindings { padding: 12px 0; margin: 10px 0; row-gap: 8px; }
+  #padSetup label { padding: 5px 0; }
+  #padDone { margin-top: 10px; }
+}

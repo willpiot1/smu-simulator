@@ -29,6 +29,15 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
 #boot .bar { background: rgba(255,255,255,0.35); box-shadow: 0 1px 6px rgba(0,0,0,0.4); }
 #boot #bootMsg { opacity: 0.9; }
 @media (prefers-reduced-motion: reduce) { #boot .bootPhoto { animation: none; } }
+#bootRoam { display: none; }
+@media (pointer: coarse) {
+  #boot { transition-duration: 160ms; }
+  #bootRoam { display: flex; align-items: center; justify-content: space-between;
+    margin-top: 24px; min-height: 46px; padding: 0 20px; border-radius: 5px; background: #c7203b;
+    font-size: 12px; font-weight: 800; letter-spacing: .17em; touch-action: manipulation; }
+  #bootRoam span { font: 23px/1 sans-serif; }
+  #bootRoam:disabled { color: white; opacity: 1; background: #0f1f5cba; }
+}
 #boot.fade { opacity: 0; pointer-events: none; }
 .title { font-weight: 300; font-size: clamp(30px, 6.4vw, 66px); letter-spacing: 0.42em; padding-left: 0.42em; text-align: center;
   text-shadow: 0 2px 30px rgba(0,0,0,0.35); }
@@ -124,6 +133,12 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
 @keyframes areaTitle { 0% { opacity: 0; letter-spacing: 0.5em; transform: translateY(6px); } 16% { opacity: 1; transform: none; }
   72% { opacity: 1; } 100% { opacity: 0; } }
 #areaTitle.show .atName { animation: areaTrack 4.6s ease-out forwards; }
+/* Keep long landmark names clear of the building and the player. */
+#areaTitle.long { top: max(60px, 8vh); left: 2.6vw; right: auto; text-align: left; max-width: 45vw;
+  text-shadow: 0 1px 4px #07121f, 0 1px 14px #07121fcc; }
+#areaTitle.long .atName { font-size: clamp(16px, 1.65vw, 30px); letter-spacing: .06em; font-weight: 600;
+  padding: 0; text-wrap: balance; animation: none; }
+#areaTitle.long .atSub { font-size: clamp(10px, .8vw, 14px); letter-spacing: .12em; padding: 0; margin-top: 5px; }
 @keyframes areaTrack { from { letter-spacing: 0.44em; } to { letter-spacing: 0.3em; } }
 @media (prefers-reduced-motion: reduce) { #areaTitle.show .atName { animation: none; } }
 #banner { position: absolute; left: 50%; top: 22%; transform: translateX(-50%); padding: 14px 26px; border-radius: 16px; text-align: center;
@@ -367,3 +382,58 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
   background: rgba(255,252,244,0.8); padding: 6px 12px; border-radius: 999px; white-space: nowrap; pointer-events: none; }
 #bmHint kbd { border-color: rgba(60,45,30,0.3); background: rgba(60,45,30,0.06); }
 @media (max-width: 640px) { #bmHint { display: none; } #bmCard { bottom: 16px; } #bmZoom { top: auto; bottom: 200px; transform: none; } }
+
+/* A campus masthead that leaves the live flyover unobstructed. */
+.edition, .wordmark span { font: 600 12px/1.2 Inter, sans-serif; letter-spacing: .31em; }
+.edition { display: flex; align-items: center; gap: 14px; color: #fff4d9; }
+.edition::before { content: ''; width: 36px; height: 3px; background: #ff4d5f; }
+.wordmark { font: bold clamp(84px,min(14vw,23vh),196px)/.95 Georgia, 'Liberation Serif', serif; letter-spacing: -.07em; margin-left: -.045em; color: #fff8ec; text-shadow: 0 4px 22px #0002; }
+.wordmark span { display: block; text-align: center; font-size: .141em; letter-spacing: .59em; padding-left: .75em; }
+#titleMenu { align-items: flex-start; padding-left: 7vw; gap: clamp(9px,1.9vh,20px);
+  background: linear-gradient(90deg,#08182bee 0%,#0a1c34bd 20%,#11203555 44%,transparent 72%), linear-gradient(0deg,#06122899,transparent 20%); }
+#titleMenu .pill { width: clamp(220px,23vw,315px); min-width: 0; display: flex; justify-content: space-between; align-items: center;
+  border-radius: 5px; padding: 0 21px; height: clamp(40px,6.2vh,60px); font-size: 12px; letter-spacing: .17em; font-weight: 800; background: #0b182c80; }
+#titleMenu .primary { background: #c7203b; border-color: #fb566988; margin-top: 4vh; }
+#titleMenu .primary span { font: 23px/1 sans-serif; }
+#titleMenu .pill:hover, #titleMenu .pill:focus-visible { background: #fff8ec; color: #181e29; }
+#titleMenu #btnAbout { padding-left: 0; font-size: 11px; }
+#titleCaption { left: auto; right: 24px; bottom: 36px; font-size: 11px; font-weight: 600; }
+#titleMenu .fanNote { text-align: left; left: 7vw; letter-spacing: .03em; }
+#boot .edition { margin-bottom: 16px; }
+#boot .bar { height: 3px; }
+#bootFill { background: #ee3654; }
+#activities { position: absolute; top: 14px; right: 65px; display:flex; align-items: center; gap: 14px; height: 36px; border-radius: 5px; font-weight: 600; font-size: 12px; padding: 0 14px; }
+#activities span { font-size: 18px; }
+#activities[aria-expanded=false] + #gamesPanel, #hud:has(#gameHud:not(.hidden)) #activities, body.touch #activities { display: none; }
+#activities, #gamesPanel .gameBtn, #gameHud { background: #0e192de0; border: 1px solid #ffffff35; }
+#gamesPanel .gameBtn { border-radius: 5px; padding: 12px 15px; }
+#activities:hover, #gamesPanel .gameBtn:hover { background: #ac1e36; }
+body.pad #activities { right: 128px; }
+@media (min-width: 740px) {
+  body:not(.touch) #hud { background: linear-gradient(0deg,#07121f85,transparent 21%),linear-gradient(180deg,#07121f42,transparent 14%); }
+  body:not(.touch) #minimapWrap { top: auto; bottom: 26px; left: 24px; width: clamp(112px,18vh,178px); }
+  body:not(.touch) #minimap { width: 100%; height: auto; border: 2px solid #f3ecd1bf; box-shadow: 0 2px 14px #0006, 0 0 0 4px #121d2570; }
+  body:not(.touch) #areaName { font-weight: 700; margin-top: 11px; }
+  body:not(.touch) #areaSub { display: none; }
+  body:not(.touch) #chat { top: 14px; left: 20px; bottom: auto; display: flex; flex-direction: column-reverse; align-items: flex-start; }
+  body:not(.touch) #chatBtn, body:not(.touch) #travelBar, body:not(.touch) #btnSettings { border-radius: 5px; background: #0e192dbc; border: 1px solid #ffffff35; }
+  body:not(.touch) #clock { top: 18px; text-shadow: 0 1px 4px #000; }
+  body:not(.touch) #travelBar { left: auto; right: 20px; bottom: 26px; transform: none; gap: 0; padding: 4px; }
+  body:not(.touch) #travelBar button { border-radius: 4px; width: 44px; height: 36px; }
+  body:not(.touch) #travelBar button.on { background: #bd1d36; color: white; }
+  body:not(.touch) #travelBar svg { width: 21px; height: 21px; }
+  body:not(.touch) #rideHint { bottom: 82px; font-size: 11px; letter-spacing: .05em; text-shadow: 0 1px 4px #000; }
+  body:not(.touch) #placeCard { bottom: 100px; right: 20px; width: min(27vw,290px); border-radius: 5px; background: #0e192dc9; border-left: 3px solid #db2941; }
+  body:not(.touch) #placeCard::after { display: none; }
+  body:not(.touch) #gameHud { border-radius: 6px; }
+  body:not(.touch) #banner { top: 11%; font-size: 14px; background: #0e192dd9; border-radius: 5px; padding: 12px 20px; border-left: 3px solid #db2941; }
+}
+@media (max-width: 739px), (max-height: 480px) {
+  #titleMenu { padding-left: 6vw; gap: 9px; }
+  #titleMenu .fanNote { left: 6vw; right: 6vw; font-size: 9px; }
+  .wordmark { font-size: min(24vw,21vh); }
+  .edition { font-size: 10px; }
+  #titleCaption { display: none; }
+  #titleMenu .primary { margin-top: 2vh; }
+  #titleMenu .pill { height: 37px; width: 204px; }
+}
