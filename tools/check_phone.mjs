@@ -55,6 +55,10 @@ try {
       await page.waitForFunction(() => document.querySelector('#areaName').textContent.includes('Cox Family Commons'));
       console.log('Free Roam opened in the Commons.');
     }
+    if (new URL(url).hash==='#rankin') {
+      await page.waitForFunction(()=>document.querySelector('#areaName').textContent==='Rankin Avenue');
+      console.log('Free Roam opened on Rankin Avenue.');
+    }
     const shop = {'#snider':"Kuby's Sausage House",'#hillcrest':"Bubba's Cooks Country"}[new URL(url).hash];
     if (shop) {
       await page.waitForFunction(name=>document.querySelector('#areaName').textContent===name,shop);

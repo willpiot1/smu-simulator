@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { LITE, packRoads } from './lite.js';
 import { buildBuildingMeshes, buildAerialGround, buildEntrances, buildStepWays } from './buildings.js';
 import { terrainHeight, terrainUnder, flattenTerrain } from './terrain.js';
+import { Homes } from './homes.js';
+import gardenWalks from './data/garden_walks.json';
 import { prepareShops } from './plaza.js';
 import { prepareCox, buildCox } from './cox.js';
 import { prepareDedman, buildDedman } from './dedman.js';
@@ -308,6 +310,7 @@ export class World {
     this.buildRoads();
     const packed = packRoads(this.root);
     if (yieldFrame) await yieldFrame();
+    this.homes = new Homes(this);
     this.shops = prepareShops(this, toPts, pointInPoly);
     this.buildStats = buildBuildingMeshes(this, this.root, { displayName, STONE });
     if (yieldFrame) await yieldFrame();
@@ -362,6 +365,12 @@ export class World {
     if (this.campus) { g.fillStyle = '#800000'; poly(this.campus); } // R: campus, unmapped = mid ("probably turf")
     g.fillStyle = '#ff0000'; // R: mapped lawn
     for (const a of this.data.areas) if (a.t === 'grass') poly(toPts(a.p));
+    // The aerial includes roof parallax and baked tree shadows. Cover the
+    // front gardens too, then cut out streets, plazas and parking below.
+    g.strokeStyle = '#ff0000'; g.lineJoin = 'round'; g.lineWidth = 35;
+    for (const b of this.data.buildings) if (b.k === 'house') {
+      poly(toPts(b.p)); g.stroke();
+    }
     const T = this.data.trees, stride = this.data.treeFormat === 'x,z,r,h' ? 4 : 3;
     for (let i = 0; i < T.length; i += stride) {
       const x = T[i], z = T[i + 1], r = T[i + 2];
@@ -451,7 +460,8 @@ export class World {
 
   buildRoads() {
     const T = (x, z) => terrainHeight(x, z);
-    const roads = this.data.roads;
+    // Keep inferred garden sidewalks out of the named roads and NPC graph.
+    const roads = this.data.roads.concat(gardenWalks.map(p => ({t:'foot', w:1.36, p})));
 
     // ---- spatial index of road centrelines, so curbs and markings stop at intersections ----
     const SEG = 24, segGrid = new Map(), paths = new Map();
@@ -509,7 +519,19 @@ export class World {
           const detailed = r.t === 'foot' && this.dedman && Math.min(ax,bx)<298 &&
             Math.max(ax,bx)>271 && Math.min(az,bz)<718 && Math.max(az,bz)>696;
           const n = Math.max(1, Math.ceil(l / (detailed ? 1.2 : 3)));
-          const strips = detailed ? Math.ceil(r.w / 1.25) : 1;
+          // A single 8.5 m chord across a crowned street can dip below
+          // the ground. Only subdivide where the centre rises above it.
+          let strips = detailed ? Math.ceil(r.w / 1.25) : 1;
+          if (r.t === 'road' && hw > 3) {
+            const u=-dz/l*hw, v=dx/l*hw;
+            for (let j=0;j<=n;j++) {
+              const x=ax+dx*j/n, z=az+dz*j/n;
+              if (T(x,z) > .5*(T(x-u,z-v)+T(x+u,z+v))+.05) {
+                strips=Math.ceil(r.w/3);
+                break;
+              }
+            }
+          }
           segments.push({ax,az,dx,dz,l,n,strips});
           width = Math.max(width,strips+1);
           vertices += 6*n*strips;

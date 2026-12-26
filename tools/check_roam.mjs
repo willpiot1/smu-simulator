@@ -90,6 +90,43 @@ try {
   assert.deepEqual(shops.issues,[]);
   assert.equal(shops.routes,7);
   assert(shops.names>=51 && shops.blocks>0 && shops.tris>0);
+  const homes = await page.evaluate(() => {
+    const {world,traffic,THREE,wallNight}=window.__smu;
+    const r=world.homes, issues=[];
+    let maxSteps=0,blocked=0;
+    for(const {lots} of r.cells.values())for(const s of lots){
+      if(!(s.half>=.86 && s.curb>s.depth+s.run && s.H>2.5))issues.push([s.x,s.z,s.half,s.H]);
+      maxSteps=Math.max(maxSteps,s.steps);
+      const x=s.x+s.nx*s.depth*.6,z=s.z+s.nz*s.depth*.6;
+      if(world.groundHeight(x,z)<s.F-.001)issues.push([x,z,'landing']);
+      if(world.collide(new THREE.Vector3(x,s.F,z),.32))blocked++;
+    }
+    const here=new THREE.Vector3(-530,world.groundHeight(-530,-425),-425);
+    if(world.collide(here,.35))issues.push('Rankin start obstructed');
+    if(world.areaAt(here.x,here.z)?.name!=='Rankin Avenue')issues.push('Rankin label');
+    const t=performance.now();
+    r.update(here);
+    const cost=performance.now()-t;
+    const visible=[...r.active].filter(b=>b.mesh.visible);
+    const shader={uniforms:{},vertexShader:'',fragmentShader:''};
+    r.material.onBeforeCompile(shader);
+    if(shader.uniforms.dark!==wallNight || !Number.isFinite(shader.uniforms.dark.value))
+      issues.push('Invalid night lighting on residential glazing');
+    const tris=visible.reduce((n,b)=>n+b.mesh.geometry.index.count/3,0);
+    for(const b of visible)if(!Number.isFinite(b.mesh.geometry.boundingSphere.radius))issues.push('Invalid block');
+    r.update(new THREE.Vector3(0,2,0));
+    if(visible.some(b=>b.mesh))issues.push('Rankin retained at Dallas Hall');
+    for(let ti=0;ti<4;ti++){
+      const pos=new THREE.Vector3();
+      traffic.pushPlayer.call({cars:[{x:0,y:0,z:0,yaw:0,wid:1.84,len:4.9,ti}]},{pos});
+      if(!(pos.x>1.26))issues.push('Car collision '+ti);
+    }
+    return {total:r.count,maxSteps,blocked,issues:issues.slice(0,12),cost,blocks:visible.length,tris};
+  });
+  console.log('Residential survey',homes);
+  assert.deepEqual(homes.issues,[]);
+  assert.equal(homes.blocked,0);
+  assert(homes.total>=2300 && homes.blocks>0 && homes.blocks<40 && homes.tris>0 && homes.tris<90000);
   const stops = await page.evaluate(() => {
     const { games, places, world } = window.__smu;
     for (const name of ['Quad Coffee','Book exchange','Student press','Flower stand']) {
@@ -141,6 +178,26 @@ try {
   await page.waitForFunction(() => window.__smu.games.current?.kind === 'coffee');
   await page.locator('#btnGiveUp').click();
   assert.equal(await page.evaluate(() => window.__smu.games.current), null);
+  await page.evaluate(() => {
+    const {world,player,input,camera}=window.__smu;
+    const lots=[...world.homes.cells.values()].flatMap(block=>block.lots);
+    input.keys.add('KeyW');
+    for(const [x,z] of [[-600,-438],[-550,-327],[-446,391]]) {
+      const distance=s=>Math.hypot(s.x-x,s.z-z);
+      const lot=lots.reduce((a,b)=>distance(a)<distance(b)?a:b);
+      const {nx,nz,curb}=lot;
+      player.teleport(lot.x+nx*(curb-.4),lot.z+nz*(curb-.4),Math.atan2(-nx,-nz));
+      for(let j=0;j<400 && distanceToDoor()> .48;j++){
+        player.update(1/60,input,camera);
+        input.endFrame();
+      }
+      function distanceToDoor(){return Math.hypot(player.pos.x-lot.x,player.pos.z-lot.z);}
+      if(distanceToDoor()>.55 || Math.abs(player.pos.y-lot.F)>.06)
+        throw Error('Blocked porch at '+[lot.x,lot.z]+' from '+player.pos.toArray());
+    }
+    input.keys.delete('KeyW');
+  });
+  console.log('Rankin, Milton and Granada walk-ups passed.');
   // The limestone crosswalk between the four beds must remain wide enough
   // for the player travelling from the lawn to Dallas Hall.
   await page.evaluate(() => {

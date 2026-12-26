@@ -1927,18 +1927,24 @@ export class Landmarks {
     for (let i = 0; i < T.length; i += stride) {
       const [x, z, r] = [T[i], T[i + 1], T[i + 2]];
       const mh = stride === 4 ? T[i + 3] : 0; // lidar canopy height (0 = unknown)
-      if (w.solidAt(x, terrainHeight(x, z) + 2, z)) continue;
-      if ([[0, 0], [0.9, 0], [-0.9, 0], [0, 0.9], [0, -0.9]].some(([a, b]) => w.groundHeight(x + a, z + b) - terrainHeight(x + a, z + b) > 0.25)) continue; // not through steps or podiums
+      const blocked = (a,b) => w.solidAt(a,terrainHeight(a,b)+2,b) ||
+        (!w.inCampus(a,b) && w.groundHeight(a,b)-terrainHeight(a,b)>.1 && !w.onPavement(a,b,0)) ||
+        [[0,0],[.9,0],[-.9,0],[0,.9],[0,-.9]].some(([u,v]) =>
+          w.groundHeight(a+u,b+v)-terrainHeight(a+u,b+v) > .25);
+      // Preserve the measured street canopy when its centre falls on
+      // a new porch. Look for the trunk in the adjoining garden.
+      const obstructed = blocked(x,z);
+      if (obstructed && (r<2.7 || w.inCampus(x,z))) continue;
       if ((this.clearings || []).some(([cx, cz, cr]) => Math.hypot(x - cx, z - cz) < cr + r * 0.6)) continue; // statue plazas
       // A canopy centroid can be several metres from its trunk. Search the
       // verge before accepting a tree over a footpath or a carriageway.
       const margin = .24 + .062*r;
-      if (!w.onPavement(x,z,margin)) list.push([x,z,r,mh]);
+      if (!obstructed && !w.onPavement(x,z,margin)) list.push([x,z,r,mh]);
       else {
         verge: for (let d=.8; d<=Math.min(5,r+.9); d+=.75) {
           for (let j=0; j<12; j++) {
             const angle = j*Math.PI/6 + i*.31, a = x + d*Math.cos(angle), b = z + d*Math.sin(angle);
-            if (w.onPavement(a,b,margin) || !w.lawnAt(a,b) || w.solidAt(a,terrainHeight(a,b)+1,b)) continue;
+            if (w.onPavement(a,b,margin) || !w.lawnAt(a,b) || blocked(a,b)) continue;
             if (w.groundHeight(a,b)-terrainHeight(a,b) > .23) continue;
             if ((this.clearings || []).some(([cx,cz,cr]) => Math.hypot(a-cx,b-cz) < cr+r*.6)) continue;
             list.push([a,b,r,mh]);

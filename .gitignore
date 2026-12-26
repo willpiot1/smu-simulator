@@ -9,3 +9,5 @@ data/lidar-cache
 SMU Simulator.html
 .claude
 media/
+
+__pycache__/

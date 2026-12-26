@@ -1,3 +1,4 @@
+import { packedRoofs } from './tools/roof_pack.mjs';
 import { packedAssets } from './tools/packed_assets.mjs';
 import { packedTerrain } from './tools/terrain_pack.mjs';
 import { phoneBuild } from './tools/phone_build.mjs';
@@ -18,7 +19,7 @@ export default defineConfig(({ mode }) => {
   const standalone = mode === 'standalone';
   return {
     base: './',
-    plugins: [packedAssets(standalone), packedTerrain(), absoluteOgImage(), !standalone && phoneBuild()],
+    plugins: [packedAssets(standalone), packedTerrain(), packedRoofs(), absoluteOgImage(), !standalone && phoneBuild()],
     json: { stringify: true },
     build: {
       assetsInlineLimit: standalone ? 100_000_000 : 4096,

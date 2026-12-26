@@ -209,6 +209,11 @@ function start(S) {
     if (coarse) player.yaw = player.camYaw;
     if (resumed) return;
     if (LITE) store.set('look', look);
+    if (location.hash === '#rankin') {
+      player.teleport(-530,-425,-1.91);
+      player.camPitch = -.025;
+      return;
+    }
     if (location.hash === '#snider' || location.hash === '#hillcrest') {
       const snider=location.hash==='#snider';
       // A portrait screen crops the marquee head-on. Approach along the
@@ -477,6 +482,7 @@ function start(S) {
     traffic.scene.visible = world.root.visible;
     if (world.root.visible) {
       world.shops.update(camera.position,frustum);
+      world.homes.update(camera.position,frustum);
       drawCampus?.(frustum, camera.position);
       landmarks.updateTreeLOD(camera.position, t, camera.fov, frustum);
     }

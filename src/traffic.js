@@ -29,7 +29,7 @@ const PAINT = [['#f1f1ee', 23], ['#141518', 20], ['#5b5f64', 16], ['#b3b7bb', 13
   ['#2e4636', 2], ['#7b6a52', 3], ['#cfc8b6', 3], ['#3b6fa8', 2], ['#8c8f93', 2]].map(([c, w]) => [new THREE.Color(c), w]);
 const PAINT_W = PAINT.reduce((a, p) => a + p[1], 0);
 
-const TYPES = [[0.33, 'sedan'], [0.37, 'suv'], [0.17, 'pickup'], [0.13, 'hatch']].map(([share, k]) => ({ share, L: BODIES[k].L + 0.2, W: BODIES[k].W, body: BODIES[k] }));
+const TYPES = [[0.33, 'sedan'], [0.37, 'suv'], [0.17, 'pickup'], [0.13, 'hatch']].map(([share, k]) => ({ share, L: BODIES[k].L + 0.2, W: BODIES[k].W, height: Math.max(...BODIES[k].top.map(p => p[1])), body: BODIES[k] }));
 
 // IDM parameters
 const A_MAX = 1.7, B_COMF = 2.8, HEADWAY = 1.3, S0 = 2.2;
@@ -623,7 +623,7 @@ export class Traffic {
     for (const c of this.cars) {
       const dx = p.x - c.x, dz = p.z - c.z;
       if (dx * dx + dz * dz > 16) continue;
-      const top = c.y + TYPES[c.ti].cab[1];
+      const top = c.y + TYPES[c.ti].height;
       if (p.y > top - 0.3 || p.y < c.y - 1) continue;
       const sy = Math.sin(c.yaw), cy = Math.cos(c.yaw);
       const f = dx * sy + dz * cy, lat = dx * cy - dz * sy;
@@ -631,8 +631,8 @@ export class Traffic {
       if (Math.abs(f) >= hz || Math.abs(lat) >= hx) continue;
       // push out along the shallowest side
       const pf = hz - Math.abs(f), pl = hx - Math.abs(lat);
-      if (pf < pl) { const o = Math.sign(f) * pf; p.x += sy * o; p.z += cy * o; }
-      else { const o = Math.sign(lat) * pl; p.x += cy * o; p.z -= sy * o; }
+      if (pf < pl) { const o = (Math.sign(f) || 1) * pf; p.x += sy * o; p.z += cy * o; }
+      else { const o = (Math.sign(lat) || 1) * pl; p.x += cy * o; p.z -= sy * o; }
     }
   }
 

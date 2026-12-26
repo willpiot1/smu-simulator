@@ -88,11 +88,14 @@ export function campusSun(world, landmarks) {
   let atlas, initialized = false;
   // The plaza is streamed after launch. Reuse its existing buffers in the
   // local sun pass so awnings can shade the pavement on phones, too.
-  if(world.shops)world.shops.onBlock=mesh=>{
+  const addBlock = mesh => {
     const caster=new T.Mesh(mesh.geometry,solid);
     scene.add(caster);
     if(mesh.geometry.boundingSphere.distanceToPoint(center)<span*.55)center.x=Infinity;
+    return () => scene.remove(caster);
   };
+  if (world.shops) world.shops.onBlock = addBlock;
+  if (world.homes) world.homes.onBlock = addBlock;
   return (renderer, sky, camera) => {
     const weight = !renderer.shadowMap.enabled && world.root.visible
       ? T.MathUtils.smoothstep(sky.elevation, 1, 9) * (1 - sky.cloudyAmt * .66) : 0;

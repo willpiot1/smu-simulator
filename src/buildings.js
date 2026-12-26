@@ -2,7 +2,9 @@ import { eastFootprint } from './eastHalls.js';
 import * as THREE from 'three';
 import { groundShade } from './grounding.js';
 import { LITE, pick, release } from './lite.js';
-import roofs from './data/roofs.json';
+import roofData from './data/roofs.json';
+import { unpackRoofs } from './elevation.js';
+import frontages from './data/homes.json';
 import { wallMaterial, surfaceMaterial, scan, NOISE } from './pbr.js';
 import { terrainHeight, terrainUnder, TERRAIN_BOUNDS } from './terrain.js';
 
@@ -572,7 +574,20 @@ const C = (hex) => new THREE.Color(hex);
 function polyArea(pts) { let a = 0; for (let i = 0; i < pts.length; i++) { const [x1, z1] = pts[i], [x2, z2] = pts[(i + 1) % pts.length]; a += x1 * z2 - x2 * z1; } return a / 2; }
 
 /** Membrane (white) roofs, huge footprints and garages get flat roofs; everything else gets a hip roof. */
+function underCanopy(b) {
+  if (!b.rc) return false;
+  const c = parseInt(b.rc.slice(1),16);
+  return ((c>>8)&255) > (c>>16)+5 && ((c>>8)&255) > (c&255)+5;
+}
+
 export function isFlatRoof(b, pts) {
+  // A bright shingle roof can resemble a white membrane from above.
+  // Prefer measured inward slope. A canopy-coloured return over a house
+  // can also be the top of an oak, which is a poor guide to a flat roof.
+  if (b.k === 'house') {
+    if (b.lf === 0) return false;
+    if (!b.flat && (underCanopy(b) || (pts.length > 5 && b.lf === 1))) return false;
+  }
   if (b.flat || b.k === 'parking') return true; // bright membrane roof in the aerial photo, or a garage
   if (b.lf != null) return b.lf === 1; // measured by lidar (tools/build_lidar.py)
   return Math.abs(polyArea(pts)) > 9000;
@@ -655,9 +670,17 @@ export function cleanRing(pts) {
 }
 
 /** Hip roof from the straight skeleton. Returns false if the skeleton failed. */
+const roofs=unpackRoofs(roofData);
+
 function skeletonRoof(slateBuf, trimBuf, baked, h, pitch, maxRise, col, dormers, dormerCol = col) {
   // baked by tools/bake_roofs.mjs: vertices [x, y(north), t] and one polygon per footprint edge
   if (!baked) return false;
+  if (baked.tri) {
+    const {v,tri}=baked, points=new Array(v.length/3), cap=maxRise/pitch;
+    for(let i=0;i<v.length;i+=3) points[i/3]=[v[i],h+Math.min(v[i+2],cap)*pitch,-v[i+1]];
+    for(let i=0;i<tri.length;i+=3) slateBuf.tri(points[tri[i]],points[tri[i+1]],points[tri[i+2]],col);
+    return true;
+  }
   const sk = { vertices: [], polygons: baked.f };
   for (let i = 0; i < baked.v.length; i += 3) sk.vertices.push([baked.v[i], baked.v[i + 1], baked.v[i + 2]]);
   const tcap = maxRise / pitch;
@@ -805,7 +828,28 @@ export function buildBuildingMeshes(world, root, { displayName, STONE }) {
     // eave line (absolute): measured by lidar where available, otherwise estimated from floors/type
     const flatRoof = east ? b.n !== 'Annette Caldwell Simmons Hall' : isFlatRoof(b, pts);
     const lidar = b.lt != null;
-    const h = harold ? F+15 : b.n === 'Caruth Hall' ? F+14.5 : Math.max(F + 2.6, lidar ? (flatRoof ? b.lt : b.le) : ground.max + b.h);
+    let h = harold ? F+15 : b.n === 'Caruth Hall' ? F+14.5 : Math.max(F + 2.6, lidar ? (flatRoof ? b.lt : b.le) : ground.max + b.h);
+    const residence = style === 'house' && frontages[bi];
+    let home, rise;
+    if (style === 'house') {
+      const canopy = underCanopy(b);
+      if (canopy) {
+        // Avoid green shingles from foliage in the overhead image.
+        const v = .075 + roofC.g*.46;
+        roofC.setRGB(v*1.04, v, v*.98);
+      }
+      if (!flatRoof && roofs[bi] && b.lf === 1) {
+        // When lidar could not separate the roof from trees it reports one
+        // top elevation. Split that height between the roof and occupied floors.
+        const height = Math.min(h-F, canopy ? 10.85 : 12.35);
+        rise = Math.min(4.4, Math.sqrt(area)*.20, Math.max(1.15,height*.34));
+        h = F+Math.max(2.83, height-rise);
+      } else if (canopy) h = Math.min(h,F+8.15);
+      if (residence) {
+        home = world.homes.add(pts, residence, F, h, flatRoof, b.lp, roofC);
+        tint.set('#'+home.wall);
+      }
+    }
     const bottom = ground.min - 0.5;
     const base = F; // limestone plinth below the first floor
     const corniceH = georgian ? 0.9 : 0;
@@ -821,7 +865,7 @@ export function buildBuildingMeshes(world, root, { displayName, STONE }) {
     const arcade = harold || !east && style === 'campus' && (b.n === 'Hughes-Trigg Student Center' || b.n === 'Dallas Hall' || (b.n && area > 900 && nh % 10 < 4 && !/Parking|Garage|Coliseum|Service|Dallas Hall/.test(b.n)));
     // Store the joinery pattern in the fractional part of the floor count.
     // All the walls of a single building share a vocabulary, including the returns.
-    const pattern = harold ? 6 : east ? 5 : style !== 'campus' || b.n === 'Dallas Hall' ? 0 : 1 + ((nh || bi) % 4);
+    const pattern = home ? home.style : harold ? 6 : east ? 5 : style !== 'campus' || b.n === 'Dallas Hall' ? 0 : 1 + ((nh || bi) % 4);
     const W = T.walls[arcade ? 'campusArch' : style];
     let u = 0;
     for (let i = 0; i < pts.length; i++) {
@@ -842,8 +886,11 @@ export function buildBuildingMeshes(world, root, { displayName, STONE }) {
       } else { // whole bays fitted to this wall, clear of the corner stones; whole storeys fitted to its height
         const H = wallTop - F, clear = L < 3 ? 0 : 1;
         const yt = georgian ? h - 0.3 : wallTop; // the frieze and dentils are part of the panel
-        const bays = L < 1.7 ? 0 : Math.max(clear, Math.round((L - (georgian ? 0.8 : 0)) / bay));
-        const floors = east ? 3 : Math.max(1, Math.round(H / floor));
+        const entry = home && residence[0] === i;
+        const bays = entry ? residence[1] : L < 1.7 ? 0 : Math.max(clear, Math.round((L - (georgian ? 0.8 : 0)) / bay));
+        const floors = home ? home.floors : east ? 3 : Math.max(1, Math.round(H / floor));
+        // Fractional bay count identifies the opening occupied by the entry.
+        const slot = entry ? (residence[2]+1)/32 : plain;
         if (!LITE && style === 'campus' && L > 2.5 && H / floors > 2.8 && bays && L / bays > 2.15) {
           const key = Math.floor(cx / 140) + ':' + Math.floor(cz / 140);
           if (!trim.has(key)) trim.set(key, []);
@@ -906,7 +953,7 @@ export function buildBuildingMeshes(world, root, { displayName, STONE }) {
           if (floors > 1 && L > 5) piece(L/2, F+fh-.1, L, .105, .10);
         }
         W.wallQuad([ax, base, az], [bx, base, bz], [bx, yt, bz], [ax, yt, az], tint, L, 0, yt - F,
-          [L, H, (east ? Math.round(L / (harold ? 4.24 : 3.64)) + .25 : bays + plain), floors + pattern/16]);
+          [L, H, (east ? Math.round(L / (harold ? 4.24 : 3.64)) + .25 : bays + slot), floors + pattern/16]);
       }
       const pa = u / 2.4, pb = (u + L) / 2.4;
       T.plinth.quad([ax, bottom, az], [bx, bottom, bz], [bx, base, bz], [ax, base, az], plinthC, [pa, bottom / 1.2, pb, bottom / 1.2, pb, base / 1.2, pa, base / 1.2]);
@@ -936,6 +983,10 @@ export function buildBuildingMeshes(world, root, { displayName, STONE }) {
       if (lidar && b.lp) { // measured slope and ridge height
         pitch = Math.min(1.3, Math.max(0.2, b.lp));
         maxRise = Math.min(georgian ? 8 : 12, Math.max(0.8, b.lt - h));
+      }
+      if (rise) {
+        maxRise = rise;
+        pitch = Math.min(1.12, Math.max(.42, rise / (Math.sqrt(area)*.26)));
       }
       if (b.n === 'Dallas Hall') { pitch = 0.32; maxRise = 3; } // the dome (modelled separately) skews its lidar ridge
       let slate = roofC.clone();
@@ -985,7 +1036,7 @@ export function buildBuildingMeshes(world, root, { displayName, STONE }) {
     }
     if (east) ridgeH = h + (harold ? 5.84 : 5.1);
     const col = world.addPolyCollider(pts, ridgeH + 0.4, name);
-    col.binfo = { pts, F, top: h, ridge: ridgeH, cx, cz, gmin: ground.min, style, area, name, retail: !!retail, bespoke: !!east || !!retail, main: !!b.n };
+    col.binfo = { pts, F, top: h, ridge: ridgeH, cx, cz, gmin: ground.min, style, area, name, retail: !!retail, bespoke: !!east || !!retail || !!home, main: !!b.n };
     world.bInfo.push(col.binfo);
     if (name) world.named.push({ name, pts, minx: col.minx, maxx: col.maxx, minz: col.minz, maxz: col.maxz, h, floor: F, cx, cz });
   });
@@ -1128,6 +1179,11 @@ export function buildAerialGround(root, manifest, onTile, lawn) {
     const map = release(loader.load(pick(t.f.replace('.webp', ''), url), () => onTile?.()));
     map.colorSpace = THREE.SRGBColorSpace;
     map.anisotropy = 8;
+    // Square exports in geographic degrees extend past the north and
+    // south edges of each metric tile. Match the frontage survey crop.
+    const latitudeScale = 111320 * Math.cos(32.84545 * Math.PI / 180) / 110540;
+    map.repeat.y = latitudeScale;
+    map.offset.y = (1-latitudeScale)*.5;
     const mat = new THREE.MeshStandardMaterial({ map, roughness: 0.97, metalness: 0 });
     patch(mat);
     const seg = t.hi ? 128 : 64; // 3 m / 6 m vertex spacing

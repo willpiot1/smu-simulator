@@ -175,7 +175,17 @@ vec3 room(vec2 q, vec3 rd, vec2 lo, vec2 hi, float seed, float glow){
 #elif KIND == 2
   hw = .72; wh = 2.7; sill = .75; D = .28; grid = vec2(2., 4.);
 #elif KIND == 3
-  hw = .50; wh = 1.5; sill = .8; lintel = 0.; shut = step(.45, wallSeed) ; grid = vec2(3., 4.); D = .09; has *= step(h21(cell * 1.7), .8);
+  hw = .565; wh = 1.76; sill = .68; lintel = 0.; grid = vec2(3., 5.); D = .14;
+  float doorBay = floor(fract(vWall.z)*32.+.5)-1.;
+  if (pattern == 0.) { shut=step(2.36,bw); lintel=1.; }
+  if (pattern == 1.) { hw=.70; grid=vec2(2.,4.); trim=vec3(.08,.06,.045); }
+  if (pattern == 2.) { hw=.76; wh=2.15; arch=ground; ringW=.164; trim=vec3(.12,.109,.095); }
+  if (pattern == 3.) { hw=.96; wh=1.92; grid=vec2(3.,2.); trim=vec3(.045,.043,.042); casing=.08; }
+  if (pattern == 4.) { hw=.76; grid=vec2(2.,4.); shut=step(3.1,bw); wh=1.92; }
+  if (pattern == 7.) { hw=.77; wh=2.02; grid=vec2(4.,5.); casing=.09; }
+  if (ground>.5 && bi==doorBay) has=0.;
+  // Only omit an occasional secondary window. Keep the street rhythm.
+  if (doorBay<0. && L>7.) has*=step(.12,h21(cell*1.7));
 #elif KIND == 4
   hw = bw * (wallSeed < .5 ? .5 : .40); wh = 1.75; sill = .85; lintel = 0.; grid = vec2(3., 1.); trim = vec3(.13,.14,.15); casing = .04; D = .12;
 #elif KIND == 5
@@ -217,8 +227,25 @@ vec3 room(vec2 q, vec3 rd, vec2 lo, vec2 hi, float seed, float glow){
 #elif KIND == 2
   wc = ashlar(p, .42, 1.05, vec3(.62,.555,.43) * tint, px, 0., n, rr);
 #elif KIND == 3
-  if (wallSeed < 2.) { float painted = step(.55, dot(tint, vec3(.33))); vec3 b = brickWall(p, px, vec3(1), n, rr);
-    float bl = dot(b, vec3(.33)); wc = mix(b * tint * 2.6, tint * (.62 + bl * 1.1), painted); wc = min(wc, vec3(.86)); }
+  if (pattern==2.) wc=ashlar(p,.28,.68,tint,px,.004,n,rr);
+  else if (pattern==4.) {
+    wc=stoneCol(p,tint,n,rr);
+    float board = mod(p.y,.175);
+    wc *= .94+.48*board-.38*bar(board-.009,.009,px);
+    n.y += .105;
+  } else if (pattern==3.) wc=stoneCol(p,tint,n,rr);
+  else {
+    vec3 b = brickWall(p, px, vec3(1), n, rr);
+    float bl = dot(b, vec3(.33));
+    wc = min(tint * mix(.40+bl*3.4,.67+bl*1.76,step(.46,dot(tint,vec3(.33)))), vec3(.9));
+  }
+  fAO *= .58+.42*smoothstep(0.,.52,H-p.y);
+  if (doorBay>=0. && ground>.5 && bi==doorBay) {
+    // Dark threshold remains readable even outside the porch draw radius.
+    wc *= .55+.45*smoothstep(.55,1.48,abs(c.x));
+    float door=sdBox2(c-vec2(0.,1.11),vec2(.5,1.11));
+    wc=mix(wc,vec3(.057,.037,.025),cov(door,px));
+  }
 #elif KIND == 4
   if (wallSeed < .45) wc = brickWall(p, px, vec3(1.05), n, rr) * mix(vec3(1), tint, .5); else { wc = ashlar(p, fh * .5, 2.4, tint * .72, px, .004, n, rr); }
 #elif KIND == 5

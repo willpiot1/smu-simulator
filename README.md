@@ -9,6 +9,14 @@ Double-click the generated `SMU Simulator.html` to play offline in a WebGL 2 bro
 
 Start on the Main Quad facing Dallas Hall. Drag to look around, use WASD to explore, or set a destination with M. The gold line follows mapped footpaths and dotted sections connect you to the nearest path. Beyond the pedestrian network, follow the gold marker. Open **Activities** or press J to try Coffee Run.
 
+### Neighborhood walks
+
+Append `#rankin` to the game URL and choose **Free Roam** to start on Rankin Avenue west of Snider Plaza. Head west along the north side of the street or turn east toward the plaza. The houses are exterior models with walkable paths and porches.
+
+The game uses OpenStreetMap building outlines, street names and tagged entrances, USGS lidar elevations and USDA/USGS NAIP imagery. `tools/build_homes.py` estimates which wall faces a street and looks for paving in the aerials. It skips tiny footprints and approaches crossing another building. The current data includes 2,336 frontages on 55 named streets. Façade materials, porch styles, planting and precise entry positions are interpretations. The image and elevation surveys can predate renovations.
+
+Run the frontage bake after the imagery and lidar stages if rebuilding the map. The frontage and roof tables use building order from `world.json`. The web and standalone builds triangulate the residential roofs once and check lossless coordinate recovery. Nearby porch details stream in blocks and are released as you move away.
+
 ### Snider Plaza and Hillcrest Avenue
 
 Use **Free Roam** with `#snider` at the end of the game URL to arrive outside Kuby’s on the Daniel Avenue end of Snider Plaza. Turn right to follow the shops north. Use `#hillcrest` for Bubba’s, then turn left to walk south toward Mustang Donuts. For the best direct sunlight, choose **Morning** for the west side of Snider Plaza and Hillcrest, or **Afternoon** for the east side of the plaza. The signs and displays light up after dark.

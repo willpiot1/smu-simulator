@@ -2,44 +2,10 @@ import * as T from 'three';
 import { shopSurvey } from './storefronts.js';
 import { shopMaterial, roomIndex } from './shopWindows.js';
 import { terrainHeight } from './terrain.js';
-import { applyLamplight } from './nightlight.js';
-import { slim } from './lite.js';
+import { Block } from './streetBatch.js';
 
 const palette={tile:'f2ebd9',cream:'e3d4bb',buff:'c7a77e',rust:'92533c',red:'a15c48'};
 const white='f7edda',dark='262725',brass='c59a56',stone='d6c8af',iron='293337';
-const colors=new Map();
-function pigment(c) {
-  if(!colors.has(c))colors.set(c,new T.Color('#'+c));
-  return colors.get(c);
-}
-
-// Unit local coordinates: +x to the viewer's right, +z towards the viewer.
-// One opaque indexed draw per block includes glazing, lettering and pavement.
-class Block {
-  pos=[]; uv=[]; colour=[]; index=[]; finish=[];
-  quad(a,b,c,d,tint,kind=0,u=0,v=0,w=1,h=1) {
-    const n=this.finish.length, {r,g,b:blue}=pigment(tint);
-    this.pos.push(...a,...b,...c,...d);
-    this.index.push(n,n+1,n+2,n+2,n+3,n);
-    this.finish.push(kind,kind,kind,kind);
-    this.colour.push(r,g,blue,r,g,blue,r,g,blue,r,g,blue);
-    this.uv.push(u,v,u+w,v,u+w,v+h,u,v+h);
-  }
-  mesh(material) {
-    const g=new T.BufferGeometry();
-    g.setIndex(this.index);
-    g.setAttribute('position',new T.Float32BufferAttribute(this.pos,3));
-    g.setAttribute('uv',new T.Float32BufferAttribute(this.uv,2));
-    g.setAttribute('color',new T.Uint8BufferAttribute(this.colour.map(x=>Math.round(x*255)),3,true));
-    g.setAttribute('finish',new T.Uint8BufferAttribute(this.finish,1));
-    g.computeVertexNormals();g.computeBoundingSphere();
-    const mesh=new T.Mesh(g,material);
-    mesh.castShadow=mesh.receiveShadow=true;
-    applyLamplight(mesh,terrainHeight(-14,34));
-    slim(mesh);
-    return mesh;
-  }
-}
 
 function buildBay(batch,s){
   const {x,z,nx,nz,width:w,trim,awning:a,use,door,y0}=s;
