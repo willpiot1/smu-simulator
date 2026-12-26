@@ -1,3 +1,4 @@
+import { belowDeck, terraceGuide } from './terraceRoute.js';
 import { rooms, southRooms, southAt, center, roomAt, rows, axis, flights, steps, tread, contains } from './classrooms.js';
 
 // A surface waypoint at the same x,z as a classroom must stay active while
@@ -5,6 +6,9 @@ import { rooms, southRooms, southAt, center, roomAt, rows, axis, flights, steps,
 // counts as arriving in class, even from the adjacent corridor.
 export function reached(p, goal) {
   if (!goal) return false;
+  if(goal.name==='Hughes-Trigg Terrace')return belowDeck(p.x,p.y,p.z) && Math.hypot(p.x-goal.x,p.z-goal.z)<4;
+  if(belowDeck(p.x,p.y,p.z))return false;
+  if(goal.name==='Hughes-Trigg Bridge')return p.x>=91 && p.x<=111 && Math.abs(p.z-202)<2;
   const below = contains(p.x, p.y, p.z);
   if (below !== !!goal.lower) return false;
   if(goal.fincher==='upper') return p.y>-4.62 && p.y<.5 && p.x>=89 && p.x<=108 &&
@@ -38,6 +42,8 @@ export function guide(world, p, goal) {
     path.push([pin.x, pin.z]);
     return {...pin, path};
   }
+  const terrace=terraceGuide(p,goal);
+  if(terrace)return terrace;
   if (goal.fincher==='upper') {
     if(!world.cox.commons.inside(p)) return {x:81,z:351};
     const dir=goal.z>351?1:-1;

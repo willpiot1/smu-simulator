@@ -220,10 +220,10 @@ export function furnish({M,box,beam,cyl,panel,block,label,geom,level,seats}) {
   // Glazed international study area, behind the arch (03:34 and 04:01).
   // Tall transom, continuous chair rail, and folded pennants on projecting poles.
   for(const x of [90.89,97.94,101.85,105.77])
-    desk(x,-17.89,x<95?2.53:2.67,.034,Math.round(x));
+    desk(x,-18.43,x<95?2.53:2.67,.034,Math.round(x));
   box(fabric,98.48,.038,-17.85,18.57,.008,5.46);
   for(const y of [.21,2.33,2.46,3.81]){
-    box(milk,107.91,y,-17.86,.146,.071,5.51);
+    box(milk,107.91,y,-18.91,.146,.071,3.3);
     box(milk,102.05,y,-20.48,11.52,.072,.197);
   }
   for(let i=0;i<9;i++) box(milk,97.63+1.22*i,1.27,-20.464,.061,2.105,.211);
@@ -274,8 +274,8 @@ export function furnish({M,box,beam,cyl,panel,block,label,geom,level,seats}) {
     }
   });
   relief.transparent=true;relief.depthWrite=false;
-  panel(relief,107.84,1.29,-17.86,4.52,2.033);
-  label('GLOBAL  BUSINESS',107.83,3.07,-17.86,3.28,.31);
+  panel(relief,107.84,1.29,-18.91,3.18,2.033);
+  label('GLOBAL  BUSINESS',107.83,3.07,-18.91,2.77,.31);
   // Bistro counter and the warm recess behind the end arch.
   box(walnut,94.61,1.87,20.48,9.61,3.7,.19);
   box(wood,94.5,.564,18.42,7.46,1.13,.91);

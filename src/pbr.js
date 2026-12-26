@@ -489,6 +489,38 @@ varying vec3 vPP; uniform sampler2D tD, tN; ${NOISE} vec3 pN = vec3(0., 1., 0.);
         float crack = (1.-smoothstep(.002,.008+max(px.x,px.y),hairline)) * smoothstep(.63,.81,vnoise(q*.76));
         c *= (.85 + .245*vnoise(q*1.3)) * (1.+nearSlab*(.14*wear-.07-.35*chips-.31*crack));
         c = mix(c,c*vec3(.85,.81,.76),smoothstep(.53,.78,fbm2(q*.21+4.)));
+        // The fire lane east of Fincher has brick fields with stepped
+        // cream bands. The walks into Centennial change to small gray tiles.
+        if(q.x>115. && q.x<181. && q.y>313. && q.y<417.8){
+          float across=abs(q.x-123.25+.020*(q.y-351.));
+          float band=abs(mod(q.y-335.+4.,8.)-4.);
+          bool lane=across<4.12 && q.y<401.;
+          vec2 p=lane?vec2(q.x+.02*q.y,q.y)*vec2(5.,9.):q*3.48;
+          vec2 span=fwidth(p);
+          if(lane)p.x+=mod(floor(p.y),2.)*.5;
+          float pale=step(across,.17)+step(2.96,across)+step(band,.27)+
+            step(abs(across-1.59),.19)+step(abs(across-1.59),.57)*step(band,1.14);
+          vec3 color=lane?mix(vec3(.295,.136,.103),vec3(.555,.493,.418),min(1.,pale)):vec3(.431,.399,.359);
+          vec2 seam=smoothstep(vec2(.012),span+.039,abs(fract(p+.5)-.5));
+          float fade=1.-smoothstep(.39,1.26,max(span.x,span.y));
+          c=color*(.61+.39*l)*(1.+fade*(.221*(h21(floor(p))-.5)-.38*(1.-seam.x*seam.y)));
+          if(lane && (abs(q.y-331.)<.044 || abs(q.y-371.)<.044))c*=.24;
+        }
+        // The broad east-west crossing between Clements and Cox changes
+        // from poured concrete to pale interlocking blocks with a border.
+        if(q.x>6. && q.x<157. && abs(q.y-257.83-q.x*.017)<3.52){
+          vec2 u=vec2(q.x,q.y-q.x*.017-257.83);
+          vec2 cell=u*vec2(4.,5.25);
+          vec2 span=fwidth(cell);
+          cell.x+=.5*mod(floor(cell.y),2.);
+          float inset=smoothstep(.23,.32,abs(fract(cell.y)-.5));
+          cell.x+=.072*inset;
+          vec2 edge=smoothstep(vec2(.015),span+.044,abs(fract(cell+.5)-.5));
+          float fade=1.-smoothstep(.35,1.1,max(span.x,span.y));
+          float block=.96+fade*(.18*(h21(floor(cell))-.5)-.41*(1.-edge.x*edge.y));
+          vec3 paver=vec3(.417,.377,.348)*block*(.52+.48*l);
+          c=mix(paver,c,smoothstep(3.14,3.17,abs(u.y)));
+        }
         vec3 n = texture2D(tN, q / 1.7).rgb * 2. - 1.; float br = sin(q.y * 420.) * clamp(.004 / px.y - .5, 0., 1.) * .10;
         pN = normalize(vec3(n.x * .55 + br, 1., -n.y * .55)); pR = .86; diffuseColor.rgb = c; }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = pR;')

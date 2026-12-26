@@ -51,7 +51,8 @@ export function buildCommons({world,group,Y,Z,solid,materials}) {
   const patch=(x,z,l,w,h)=>world.addHeightPatch(x,x+l,Z+z,Z+z+w,()=>Y+h);
   const area=(x,z,w,d)=>[[x,Z+z],[x+w,Z+z],[x+w,Z+z+d],[x,Z+z+d]];
   const lower=lowerLevel(world);
-  // The sole line of sight to campus from the atrium. Include the complete
+  const eastViews=[-16,16].map(d=>new T.Box3(new T.Vector3(107.6,Y,Z+d-1.3),new T.Vector3(109.1,Y+3.15,Z+d+1.3)));
+  // The main line of sight to campus from the atrium. Include the complete
   // west glazing and its surrounds, so rotation never reveals a missing bay.
   const windows=new T.Box3(new T.Vector3(82,Y-1,Z-13),new T.Vector3(88.8,Y+11.5,Z+13));
   const inside=p=>lower.contains(p.x,p.y,p.z) || p.x>82.7&&p.x<108.56&&Math.abs(p.z-Z)<(p.x<87.96?12.35:p.y>Y+3.5?33.6:20.9)&&p.y<Y+11.6;
@@ -107,7 +108,7 @@ export function buildCommons({world,group,Y,Z,solid,materials}) {
       if(inside(cam) && Math.abs(cam.z-Z)>21.12 && cam.y>Y+level &&
          Math.abs(pos.z-Z)>20.46 && inside(pos)) world.root.visible=false;
       if(!room.visible) return;
-      if(frustum && inside(pos) && inside(cam) && cam.x>89 && !frustum.intersectsBox(windows))
+      if(frustum && inside(pos) && inside(cam) && cam.x>89 && !frustum.intersectsBox(windows) && !eastViews.some(box=>frustum.intersectsBox(box)))
         world.root.visible=false;
       for(const [sign,wing] of wings) {
         wing.visible=inside(cam) && cam.y>Y+3.15 && sign*(cam.z-Z)>-20.9;
@@ -156,8 +157,15 @@ export function buildCommons({world,group,Y,Z,solid,materials}) {
   patch(82.95,-12.14,5.15,24.28,.034);
   patch(88,-20.8,20.45,41.6,.034);
   box(plaster,98.1,11.54,0,20.6,.22,41.75);
-  box(plaster,108.25,5.7,0,.41,11.54,42);
-  block(108.45,0,1.05,42);
+  for(const [z,width] of [[0,29.6],[-19.1,3.8],[19.1,3.8]]){
+    box(plaster,108.25,5.7,z,.41,11.54,width);
+    block(108.45,z,1.05,width);
+    box(stone,108,.18,z,.21,.16,width);
+  }
+  for(const sign of [-1,1]){
+    box(plaster,108.25,7.25,sign*16,.41,8.5,2.4);
+    block(108.45,sign*16,1.05,2.4,11.55,3);
+  }
   // The overlook wraps around both ends. The floor below is still
   // accessible. Use the feet height to distinguish the two walks.
   world.addHeightPatch(88,108.2,Z-33.5,Z+33.5,(x,z,y)=>
@@ -195,7 +203,7 @@ export function buildCommons({world,group,Y,Z,solid,materials}) {
       }
     }
     for(const x of [89.16,94.62,100.1]) box(milk,x,7.99,s*17.84,.45,.25,6.04);
-    for(const y of [.18,4.55,7.96]) box(stone,108,y,s*10.22,.21,.16,20.4);
+    for(const y of [4.55,7.96]) box(stone,108,y,s*10.22,.21,.16,20.4);
   }
   // Brass-capped iron guards, including the paired bowed spindles.
   function rail(x,z,x2,z2,y,y2=y) {

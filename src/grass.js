@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { pits } from './eastWalkPlan.js';
 import { oval } from './millerGarden.js';
 import { groundShade } from './grounding.js';
 import { terrainHeight, TERRAIN_BOUNDS } from './terrain.js';
@@ -110,6 +111,13 @@ export class Grass {
     for (const b of world.data.buildings) { trace(toPts(b.p)); g.closePath(); g.fill(); g.lineWidth = 0.8; g.stroke(); }
     for (const {pts} of world.brickPlazas()) { trace(pts); g.closePath(); g.fill(); g.lineWidth = 1.35; g.stroke(); }
     for (const [x, z, r] of landmarks.pavedCircles || []) { g.beginPath(); g.arc(x, z, r + 0.4, 0, Math.PI * 2); g.fill(); }
+    for(const [a,b,c,d] of pits)g.fillRect(a-.2,c-.2,b-a+.4,d-c+.4);
+    g.beginPath();g.ellipse(102.27,289.416,8.9,13.35,0,0,Math.PI*2);g.fill();
+    g.beginPath();g.ellipse(145,277,13,5.59,-.764,0,Math.PI*2);g.fill();
+    g.fillRect(108,316,10,70);
+    g.fillRect(130,417.8,52,13);
+    g.beginPath();g.arc(145.25,376.65,4.5,0,Math.PI*2);g.fill();
+    g.fillRect(84,210,6,4.4);
     if(world.cox) g.fillRect(10.6,oval.z-20.74,77.4,41.48);
     const px = g.getImageData(0, 0, w * S, h * S).data, data = new Uint8Array(w * h * S * S);
     for (let i = 0; i < data.length; i++) data[i] = px[i * 4];

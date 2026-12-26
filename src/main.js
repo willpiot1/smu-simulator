@@ -98,7 +98,7 @@ async function boot() {
   ui.bootProgress(0.88, 'Waking up the students…');
   await frame();
   const sky = new Sky(scene, renderer);
-  post = new Post(renderer, scene, camera, world.cox?.commons, world.rotunda);
+  post = new Post(renderer, scene, camera, world.cox?.commons, world);
   const grass = coarse0 ? null : new Grass(scene, world, landmarks);
   if (grass) post.water.hidden.push(grass.mesh);
   // Parked scooters, the sky shader and distant towers cannot contribute
@@ -215,6 +215,20 @@ function start(S) {
     if (resumed) return;
     if (LITE) store.set('look', look);
     const hilltop = {
+      '#fincher-east':['Fincher East Terrace',-.07],
+      '#centennial':['Centennial Pavilion',.025],
+      '#collins':['Collins Terrace',-.06],
+      '#caruth':['Caruth Hall',-.12],
+      '#east-walk':['Hughes-Trigg Bridge',.14],
+      '#student-terrace':['Hughes-Trigg Terrace',.05],
+      '#clements':['Clements Hall',-.12],
+      '#shaddock':['Shaddock Hall',-.07],
+      '#fondren-science':['Fondren Science',-.12],
+      '#science-lobby':['Fondren Science Lobby',-.05],
+      '#science-153':['Fondren Science 153',.13],
+      '#science-152':['Fondren Science 152',.08],
+      '#mccord':['McCord Auditorium',.04],
+      '#dallas-ground':['Dallas Hall Ground Floor',.03],
       '#gallery':['Dallas Hall Upper Gallery',-.25],
       '#rotunda':['Dallas Hall Rotunda',-.255],
       '#dallas-hall':['Dallas Hall',-.156],
@@ -494,10 +508,12 @@ function start(S) {
     const focus = player.flying ? new THREE.Vector3(player.pos.x, world.groundHeight(player.pos.x, player.pos.z), player.pos.z) : player.pos;
     const scenic = mode === 'title' || (mode === 'world' && flowFrom === 'title');
     sky.update(dt, scenic ? (landmarks.dallasHallTop || player.pos) : focus, t, camera);
+    world.updateEntries(player.pos,camera.position,dt,sky);
     world.cox?.commons.update(player.pos,camera.position,dt,sky,frustum);
     world.rotunda?.update(player.pos,camera.position,sky,frustum,camera);
+    world.science?.update(player.pos,camera,sky,frustum);
     S.outside.visible = world.root.visible;
-    ui.touch?.indoors(!!world.rotunda?.inside(player.pos));
+    ui.touch?.indoors(!!world.walkHallAt(player.pos));
     grass?.update(camera.position, t, world.groundHeight(camera.position.x, camera.position.z));
     landmarks.group.visible=world.root.visible;
     if(!world.root.visible && grass) grass.mesh.visible=false;
@@ -522,7 +538,7 @@ function start(S) {
       hudT -= dt;
       if (hudT <= 0) {
         hudT = 0.25;
-        ui.setArea(world.rotunda?.area(player.pos) ?? world.lower?.area(player.pos) ?? places.fincherArea(player.pos) ?? world.areaAt(player.pos.x, player.pos.z), t, world.inCampus(player.pos.x, player.pos.z));
+        ui.setArea(world.science?.area(player.pos) ?? world.rotunda?.area(player.pos) ?? world.lower?.area(player.pos) ?? places.fincherArea(player.pos) ?? world.areaAt(player.pos.x, player.pos.z, player.pos.y), t, world.inCampus(player.pos.x, player.pos.z));
         if (reached(player.pos, waypoint)) { ui.banner('You made it', waypoint.name); setWaypoint(null); }
         ui.setClock(sky.clockText(), sky.weatherText());
         ui.setRideHint(player);

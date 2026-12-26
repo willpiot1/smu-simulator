@@ -1,7 +1,12 @@
+import { belowDeck } from './terraceRoute.js';
 import * as THREE from 'three';
 import { LITE, packRoads } from './lite.js';
 import { buildBuildingMeshes, buildAerialGround, buildEntrances, buildStepWays } from './buildings.js';
 import { terrainHeight, terrainUnder, flattenTerrain } from './terrain.js';
+import { prepareEastWalk,walkLevel } from './eastWalkPlan.js';
+import { prepareCentennial, buildCentennial } from './centennial.js';
+import { buildEastWalk } from './eastWalk.js';
+import { installScience } from './fondren.js';
 import { Homes } from './homes.js';
 import gardenWalks from './data/garden_walks.json';
 import { prepareShops } from './plaza.js';
@@ -172,6 +177,10 @@ export class World {
     return out;
   }
 
+  walkHallAt(pos){
+    if(this.science?.inside(pos))return this.science;
+    if(this.rotunda?.inside(pos))return this.rotunda;
+  }
   /** Push a circle at pos (Vector3, y = feet) out of colliders. Returns true if it hit something. */
   collide(pos, r) {
     let hit = false;
@@ -179,6 +188,7 @@ export class World {
     for (const col of this.nearArea(pos.x, pos.z, r + 1)) {
       if (below !== !!col.lower) continue;
       if (pos.y > col.h - 0.2 || pos.y < col.minY) continue;
+      if (col===this.scienceShell && this.science.open(pos.x,pos.y,pos.z)) continue;
       if (col===this.dallasShell && this.rotunda?.open(pos.x,pos.y,pos.z)) continue;
       if (col.type === 'circle') {
         const dx = pos.x - col.x, dz = pos.z - col.z, d = Math.hypot(dx, dz), m = col.r + r;
@@ -211,16 +221,25 @@ export class World {
     for (const col of this.near(x, z)) {
       if (below !== !!col.lower) continue;
       if (col.cameraPass || y > col.h || y < col.minY) continue;
+      if (col===this.scienceShell && this.science.open(x,y,z)) continue;
       if (col===this.dallasShell && this.rotunda?.open(x,y,z)) continue;
       if (col.type === 'circle') { if (Math.hypot(x - col.x, z - col.z) < col.r) return true; continue; }
       if (x < col.minx || x > col.maxx || z < col.minz || z > col.maxz) continue;
       if (pointInPoly(x, z, col.pts)) return true;
     }
-    return y < this.groundHeight(x, z, below ? y : null) - 0.3;
+    return y < (this.rotunda?.belowHeight(x,z,y) ?? this.groundHeight(x, z, below || this.underBridge(x,y,z) ? y : null)) - 0.3;
+  }
+  underBridge(x,y,z) {
+    return belowDeck(x,y,z);
   }
   groundHeight(x, z, refY = null) {
     const lower = this.lower?.height(x,z,refY);
     if (lower!=null) return lower;
+    // The existing Cox basement passes below Shaddock's exterior stair.
+    const east=walkLevel(x,z,refY);
+    if(east!=null)return east;
+    const hall = this.rotunda?.belowHeight(x,z,refY);
+    if (hall!=null) return hall;
     let h = terrainHeight(x, z);
     for (const f of this.heightFns) h = Math.max(h, f(x, z));
     const a = this.patchGrid.get(this.key(Math.floor(x / this.cell), Math.floor(z / this.cell)));
@@ -254,7 +273,8 @@ export class World {
   terrain(x, z) { return terrainHeight(x, z); }
   inCampus(x, z) { return this.campus ? pointInPoly(x, z, this.campus) : Math.abs(x) < 600 && z > -300 && z < 1000; }
 
-  areaAt(x, z) {
+  areaAt(x, z, y) {
+    if(this.underBridge(x,y,z))return {name:'Hughes-Trigg Terrace',sub:'Student Center',kind:'place'};
     const shop = this.shops?.nearest(x,z);
     if (shop) return shop;
     let best = null, bestD = 14;
@@ -296,6 +316,8 @@ export class World {
   }
 
   async build(onTile, yieldFrame) {
+    prepareEastWalk(this);
+    prepareCentennial(this);
     this.buildAreas();
     this.dedman = prepareDedman(this);
     this.cox = prepareCox(this);
@@ -319,9 +341,12 @@ export class World {
     this.buildStats = buildBuildingMeshes(this, this.root, { displayName, STONE });
     if (yieldFrame) await yieldFrame();
     this.shops.install();
+    if(this.scienceShell)installScience(this);
     buildDedman(this);
     if (yieldFrame) await yieldFrame();
     if (this.cox) buildCox(this);
+    buildEastWalk(this);
+    buildCentennial(this);
     this.buildGraph();
     buildStepWays(this, this.root);
     if (packed) await packed;
@@ -805,6 +830,8 @@ export class World {
       const pts = toPts(a.p);
       let cx = 0, cz = 0, ar = 0;
       for (let i = 0; i < pts.length; i++) { const [x1, z1] = pts[i], [x2, z2] = pts[(i + 1) % pts.length]; cx += x1 / pts.length; cz += z1 / pts.length; ar += (x1 * z2 - x2 * z1) / 2; }
+      // Caruth's main steps have a separate curved stone forecourt.
+      if (a.p[0]===149.8 && a.p[1]===294.7) continue;
       // The pale court below Dallas Hall has its own limestone paving.
       if (Math.abs(cx + 15) < 5 && cz > 38 && cz < 63) continue;
       if (this.inCampus(cx, cz) || Math.hypot(cx - bx, cz - bz) < 160) this._brick.push({ pts, cx, cz, area: Math.abs(ar) });

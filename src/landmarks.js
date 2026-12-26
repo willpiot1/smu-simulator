@@ -1,3 +1,4 @@
+import { X as scienceX,Z as scienceZ } from './fondrenPlan.js';
 import { installRotunda } from './rotunda.js';
 import { flagCourt, hilltopTrees, dallasWings, southSteps, colonnade } from './hilltop.js';
 import { eastHalls } from './eastHalls.js';
@@ -8,6 +9,9 @@ import { mat } from './characters.js';
 import { coxLights } from './coxFinish.js';
 import { Buf, stairFlight, ashlarMaterial } from './buildings.js';
 import { terrainHeight, terrainUnder } from './terrain.js';
+import { inWalk } from './eastWalkPlan.js';
+import { linkTrees, inLinks } from './centennial.js';
+import { groveTrees } from './eastWalk.js';
 import { Forest } from './trees.js';
 import * as K from './classical.js';
 import { fountain } from './water.js';
@@ -306,9 +310,7 @@ export class Landmarks {
   }
 
   coxBusinessSchool() {
-    this.portico('James M. Collins Executive Education Center', [140,410], 4,8.6,
-      { depth:4,spacing:2.8,colR:.42,label:'COLLINS EXECUTIVE CENTER' });
-    this.cupola('James M. Collins Executive Education Center',2.2);
+
     const quad = this.world.cox;
     if (!quad) return;
     this.extraAnchors.push(quad.spire);
@@ -1591,11 +1593,7 @@ export class Landmarks {
   fondrenScienceTower() {
     const b = this.world.findNamed('Fondren Science');
     if (!b) return;
-    const e = this.facadeEdge(b, [60, 0], 12);
-    let x, z, ry = 0;
-    if (e) { x = e.mx - e.nx * 6; z = e.mz - e.nz * 6; ry = Math.atan2(e.nx, e.nz); }
-    else { const bb = bbox(b.pts); x = bb.cx; z = bb.cz; }
-    if (!pointInPoly(x, z, b.pts)) { const bb = bbox(b.pts); x = bb.cx; z = bb.cz; }
+    const x=scienceX, z=scienceZ-5.3, ry=0;
     const g = new THREE.Group(); g.position.set(x, b.h, z); g.rotation.y = ry;
     const BR = '#8f4636';
     const add = (o, y) => { o.position.y = y; g.add(o); return o; };
@@ -1698,7 +1696,7 @@ export class Landmarks {
         const tx = (bx - ax) / L, tz = (bz - az) / L, nx = -tz, nz = tx; // outward for the clockwise footprint
         for (let sA = 1.0; sA < L - 0.9; sA += 1.3) {
           const x = ax + tx * sA + nx * 0.9, z = az + tz * sA + nz * 0.9;
-          if (!W.inCampus(x, z) || onPaving(x, z)) continue;
+          if (!W.inCampus(x, z) || onPaving(x, z) || inWalk(x,z)) continue;
           if (onWalk(x, z) || doors.some(([dx2, dz2, r]) => Math.hypot(x - dx2, z - dz2) < r)) continue;
           const tH = terrainHeight(x, z), gH = W.groundHeight(x, z);
           if (Math.abs(gH - tH) > 0.12 || W.solidAt(x, tH + 0.5, z)) continue;
@@ -1911,6 +1909,8 @@ export class Landmarks {
       }
     }
     hilltopTrees(this,list);
+    groveTrees(list);
+    linkTrees(list);
     this.treeCrowns = []; // [x, crown centre y, z, radius, vertical radius] for holiday lights
     const trees = list.map(([x, z, r, mh]) => {
       const crownR = Math.max(1.8, r, mh * .28);
@@ -1934,7 +1934,7 @@ export class Landmarks {
     const w = this.world, R = rng(8);
     const spots = [];
     for (const r of w.data.roads) {
-      if (r.t !== 'foot' || r.rec || r.cox) continue;
+      if (r.t !== 'foot' || r.rec || r.cox || r.eastWalk) continue;
       const p = toPts(r.p);
       if (!p.some(([x, z]) => w.inCampus(x, z))) continue;
       let acc = R() * 34;
@@ -1972,6 +1972,14 @@ export class Landmarks {
       if (Math.hypot(x-149,z-281)<10 || (x>216 && x<233 && Math.abs(z-91)<7) ||
           (Math.abs(x-244)<5 && z>50 && z<68)) spots.splice(i,1);
     }
+    for(let i=spots.length-1;i>=0;i--){
+      if(inWalk(...spots[i]) || inLinks(...spots[i]))spots.splice(i,1);
+    }
+    for(const [x,z] of [[89.64,208.73],[89.04,226.31],[94.39,194.45],[94.27,220.34],[91.16,300.71],[83.61,293.56]]){
+      spots.push([x,z,Math.PI]);
+    }
+    for(const [x,z] of [[118.8,329],[118.7,340],[118.42,361.8],[118.33,373.2],[127.59,358],[127.4,385.5],[142.9,364.8],[147.8,388.85],[150.87,416.65],[163.7,416.55],[130.7,280.55]])
+      spots.push([x,z,Math.PI/2]);
     this.lampSpots = spots;
     bakeLamps(spots.concat(w.cox?.lamps ?? []), terrainHeight);
     // SMU's standard campus lamp: verdigris-green post, banner arm, hexagonal frosted lantern with a finial
@@ -1981,7 +1989,7 @@ export class Landmarks {
     this.lampMat = new THREE.MeshStandardMaterial({ color: '#f4f2ea', roughness: 0.55, emissive: '#ffcf78', emissiveIntensity: 0 }); // frosted panels
     const heads = new THREE.InstancedMesh(headGeo, this.lampMat, spots.length);
     // SMU crimson & royal blue banners on every 2nd campus lamp post
-    const bannerSpots = spots.filter((_, i) => i % 2 === 0);
+    const bannerSpots = spots.filter(([x,z], i) => i % 2 === 0 || inLinks(x,z));
     const bannerGeo = F.bannerGeometry();
     const bannerMat = new THREE.MeshStandardMaterial({ color: '#ffffff', map: F.bannerArt(), roughness: 0.82, side: THREE.DoubleSide });
     bannerMat.onBeforeCompile = (sh) => { // instance colour carries which half of the artwork to use; both faces read left to right
@@ -2018,7 +2026,7 @@ export class Landmarks {
     const w = this.world, R = rng(42);
     const spots = [];
     for (const r of w.data.roads) {
-      if (r.t !== 'foot' || r.s || r.rec || r.cox) continue;
+      if (r.t !== 'foot' || r.s || r.rec || r.cox || r.eastWalk) continue;
       const p = toPts(r.p);
       if (!p.some(([x, z]) => x > -180 && x < 160 && z > 20 && z < 490)) continue;
       let acc = R() * 28;
@@ -2035,7 +2043,8 @@ export class Landmarks {
         acc = (acc + L) % 38;
       }
     }
-    if (!spots.length) return;
+    for(let i=spots.length-1;i>=0;i--)if(inLinks(...spots[i]))spots.splice(i,1);
+    spots.push([88.4,230.14,0],[99.67,248.144,Math.PI],[99.74,250.85,Math.PI],[84.92,265.46,0]);
     this.benchSpots = spots; // [x, z, direction along the seat]; students sit on some of them
     const [woodGeo, ironGeo] = F.benchGeometry();
     const items = [], [woodFar, ironFar] = F.benchFar();

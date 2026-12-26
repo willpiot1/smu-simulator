@@ -102,7 +102,7 @@ function upload(attribute, count) {
 
 // Objects with fixed transforms (lamps, banners, window trim). Preserve their
 // original colour alongside the matrix as instances slide into visible slots.
-function fixedBatch(mesh, hidden) {
+export function fixedBatch(mesh, hidden) {
   const g = mesh.geometry;
   if (!g.boundingSphere) g.computeBoundingSphere();
   if (!mesh.boundingSphere) mesh.computeBoundingSphere();

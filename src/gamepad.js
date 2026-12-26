@@ -281,6 +281,11 @@ export class GamepadControl {
     if (this.rest > 0.08 && !held(L3)) this.sprint = false; // stopping ends the sprint
     if (this.sprint) pad.keys.add('ShiftLeft');
 
+    if(player.world?.rotunda?.lift.controls){
+      [LEFT,UP,DOWN,RIGHT].forEach((button,i)=>{if(hit(button))tap('Digit'+i);});
+      if(hit(OPT))this.pause(true);
+      return;
+    }
     if (hit(X)) tap('Space');
     if (held(X)) pad.keys.add('Space');
     if (hit(O)) { if (shown('offer')) { $('offerNo').click(); this.blocked.add(O); } else if (!air && !iron) tap('KeyG'); }

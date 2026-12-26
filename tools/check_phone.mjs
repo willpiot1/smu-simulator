@@ -51,10 +51,19 @@ try {
       await page.locator('#btnQuick').tap();
     }
     await page.waitForFunction(() => !document.querySelector('#boot') && document.querySelector('#tJump')?.offsetWidth);
-    if (new URL(url).hash==='#rotunda') {
-      await page.waitForFunction(()=>document.querySelector('#areaName').textContent==='Dallas Hall Rotunda');
+    const walk={
+      '#east-walk':'Hughes-Trigg Bridge','#student-terrace':'Hughes-Trigg Terrace',
+      '#fincher-east':'Fincher East Terrace','#centennial':'Centennial Pavilion','#collins':'Collins Terrace'
+    }[new URL(url).hash];
+    if(walk)await page.waitForFunction(name=>document.querySelector('#areaName').textContent===name,walk);
+    const indoor={
+      '#science-152':'Fondren Science 152','#science-153':'Fondren Science 153',
+      '#science-lobby':'Fondren Science Lobby',
+      '#rotunda':'Dallas Hall Rotunda','#mccord':'McCord Auditorium','#dallas-ground':'Thomson Study Area'}[new URL(url).hash];
+    if (indoor) {
+      await page.waitForFunction(name=>document.querySelector('#areaName').textContent===name,indoor);
       for (const button of ['#tWeb','#travelBar']) assert.equal(await page.locator(button).isVisible(),false);
-      console.log('Free Roam opened inside Dallas Hall with pedestrian controls.');
+      console.log('Free Roam opened inside '+indoor+' with pedestrian controls.');
     }
     if (new URL(url).hash==='#cox') {
       await page.waitForFunction(() => document.querySelector('#areaName').textContent.includes('Cox Family Commons'));

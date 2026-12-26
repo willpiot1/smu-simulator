@@ -1,4 +1,4 @@
-import { X as hallX, Z as hallZ, level as balcony, tables as hallTables } from './rotundaPlan.js';
+import { X as hallX, Z as hallZ, level as balcony, ground as studyLevel, tables as hallTables } from './rotundaPlan.js';
 import { floorY } from './classrooms.js';
 import * as THREE from 'three';
 import { disposePerson } from './people.js';
@@ -98,6 +98,11 @@ export class NPCs {
       const [x,z]=hallTables[i];
       if(x<0) student(x-.861,z-.73,0,'idle','study');
       else student(x-.58,z,Math.PI/2,'idle','study');
+    }
+    for(const [x,z] of lite?[[.96,-2.69],[-.96,-.85]]:[[.96,-2.69],[-.96,-.85],[.96,1.77],[-.96,3.61]]){
+      const n=student(x,z,-Math.sign(x)*Math.PI/2,'idle','study');
+      n.studyHall=true;
+      n.pos.y+=studyLevel;
     }
     // An open path around the seal keeps the ceremonial centre clear.
     const lane=[[-20,-.56],[-7,-.56],[-4.26,-.64],[-2.31,-1.27],[0,-1.79],[2.31,-1.27],
@@ -314,9 +319,10 @@ export class NPCs {
 
   update(dt, playerPos, t, game) {
     const inHall=this.world.rotunda?.active;
+    const downstairs=inHall && this.world.rotunda.hidesUpperFloors(playerPos);
     if(inHall && !this.hallReady) this.populateHall();
     for (const n of this.list) {
-      if(n.dallas && !inHall) { n.model.visible=false; n.bubbleT=0; continue; }
+      if(n.dallas && (!inHall || (!n.studyHall && downstairs) || (n.studyHall && playerPos.y>-.1))) { n.model.visible=false; n.bubbleT=0; continue; }
       const dp = Math.hypot(n.pos.x - playerPos.x, n.pos.z - playerPos.z);
       if(!n.lowerRoom && !this.world.root.visible && (playerPos.y < -11 || !n.commons)) {
         n.model.visible=false;n.bubbleT=0;continue;

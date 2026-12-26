@@ -47,8 +47,8 @@ const GradeShader = {
 
 /** Post-processing chain: render -> ambient occlusion -> bloom -> tone map. quality: 'high' | 'medium' | 'low'. */
 export class Post {
-  constructor(renderer, scene, camera, commons, rotunda) {
-    this.rotunda = rotunda;
+  constructor(renderer, scene, camera, commons, world) {
+    this.world = world;
     this.commons = commons;
     this.renderer = renderer; this.scene = scene; this.camera = camera;
     this.quality = 'low';
@@ -91,7 +91,7 @@ export class Post {
     if (this.quality === 'low') { this.renderer.render(this.scene, this.camera); return; }
     // Outside, boost distant lamps after dark. Keep the close pendant
     // lights legible as the camera crosses into the illuminated hall.
-    const indoor = this.rotunda?.inside(this.camera.position) ? 1 : this.commons?.approach(this.camera.position) ?? 0;
+    const indoor = this.world?.walkHallAt(this.camera.position) ? 1 : this.commons?.approach(this.camera.position) ?? 0;
     const dark = night * (1 - indoor);
     this.bloom.strength = 0.22 + dark * 0.3 - indoor * night * .075;
     this.bloom.threshold = .92 - THREE.MathUtils.smoothstep(dark,.38,.62)*.37;

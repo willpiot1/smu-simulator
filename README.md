@@ -9,6 +9,51 @@ Double-click the generated `SMU Simulator.html` to play offline in a WebGL 2 bro
 
 Start on the Main Quad facing Dallas Hall. Drag to look around, use WASD to explore, or set a destination with M. The gold line follows mapped footpaths and dotted sections connect you to the nearest path. Beyond the pedestrian network, follow the gold marker. Open **Activities** or press J to try Coffee Run.
 
+### Cox, Caruth and the Executive Education Center
+
+Use the map or add one of these fragments to the URL and choose **Free Roam**.
+
+| URL fragment | Starting view |
+| --- | --- |
+| `#caruth` | The steps at Caruth Hall, facing the curved portico |
+| `#fincher-east` | East terrace and the two arched entrances to Cox |
+| `#centennial` | The open pavilion on R. Gerald Turner Centennial Quadrangle |
+| `#collins` | The north patio of the James M. Collins Executive Education Center |
+
+From Caruth, take the walk west toward the north–south brick lane, then head south to Fincher. The two arched entrances on the west side of the lane lead into the Global Study Room and the bistro. Use the steps or the ramps along the wall. Crossing the lane east of the bistro leads to the pavilion. Follow the south walk to the Collins patio and pass through the glass doors to reception.
+
+Three campus videos show the outdoor approaches and a glimpse through the Collins vestibule. Dimensions, the connections into the existing Commons, and the reception layout are estimates. The model ends at reception. The video files are excluded from the game.
+
+### Clements Hall to Cox
+
+Search the map for any of these destinations, or add the fragment to the URL and choose **Free Roam**.
+
+| URL fragment | Starting view |
+| --- | --- |
+| `#clements` | Clements Hall east steps |
+| `#east-walk` | Hughes-Trigg Bridge looking toward the brick arcade |
+| `#student-terrace` | Hughes-Trigg Terrace below the bridge |
+| `#shaddock` | Shaddock Hall from the grove on the north side of Cox |
+
+Facing the bridge from Clements, turn left along the railing and go down both flights to reach the café tables. Walk under the bridge to explore the other side. For Cox, return to the top and head south past the benches, cross the paved plaza and follow the curved path around the grove.
+
+These outdoor spaces follow four campus videos. Distances, elevations and details beyond the camera views are estimates. The new stairs lead to exterior doors. The videos are not part of the download.
+
+### Fondren Science Building
+
+Choose **Free Roam** after adding a fragment to the game URL, or search for **Fondren Science** on the map.
+
+| URL fragment | Starting view |
+| --- | --- |
+| `#fondren-science` | South entrance from the quad |
+| `#science-lobby` | Twin stairs and study tables |
+| `#science-153` | Back tier of the sunlit classroom |
+| `#science-152` | Center aisle facing the teaching console, overhead lights on |
+
+Take either side stair up to the terrace and walk under the arch. Turn right in the lobby for the east corridor. The doors to 153 and then 152 open as you approach. Continue past them and turn left for the stair down to the lower landing. The lobby stairs also lead to a shared upper landing.
+
+The model follows four campus walkthrough videos. Dimensions, the parts of 152 that were dark and the unfilmed ends of corridors are estimates. The landings end at the limits of the reconstruction. The videos are not included in the game.
+
 ### Dallas Hall and the Main Quad
 
 Append one of these fragments to the game URL and choose **Free Roam**. The map uses the same arrivals.
@@ -17,6 +62,8 @@ Append one of these fragments to the game URL and choose **Free Roam**. The map 
 | --- | --- |
 | `#dallas-hall` | Looking up at the portico from the lawn |
 | `#rotunda` | Inside Dallas Hall, facing the north passage |
+| `#mccord` | McCord Auditorium on the third floor |
+| `#dallas-ground` | Thomson Study Area below the rotunda |
 | `#gallery` | Third floor overlooking the rotunda |
 | `#fountain` | South edge of Commons Fountain |
 | `#quad` | Main Quad facing Dallas Hall |
@@ -25,7 +72,7 @@ Append one of these fragments to the game URL and choose **Free Roam**. The map 
 
 Walk through the bronze doors at the top of the south steps. Look up from the bronze seal to see the gilded dome and stained-glass oculus. The first doorway on the left in the west wing leads to the Hyer Seminar Room. Continue west past the reading tables to the switchback stair on the right. Two flights take you to the iron gallery and two more to the upper gallery. The east corridor leads to the classrooms. Search the map for **Dallas Hall Rotunda**, **Dallas Hall Gallery** or **Dallas Hall Upper Gallery**.
 
-The [Dallas Hall reference notes](docs/dallas-hall.md) link the archival plans and photographs to the model and identify which features are estimates. The upper rooms, McCord Auditorium, elevator and lower ground floor are closed.
+The [Dallas Hall reference notes](docs/dallas-hall.md) link the archival plans and photographs to the model and identify which features are estimates. The west stair also descends to the lower ground floor. To use the elevator, go to the end of the east corridor and turn left. Walk in and select **G** for the study area, **1** for the rotunda, **2** for the gallery or **3** for McCord. Tap the buttons, use keys 0–3 or press D-pad left, up, down or right respectively.
 
 In Settings, Game Day brings tents and the band to the median. Celebration of Lights puts the holiday tree on the lawn. Both areas stay open when the events are off.
 
@@ -81,8 +128,8 @@ Install Playwright Core locally or set `PLAYWRIGHT_CORE` to its module path. Set
 - `node tools/check_water.mjs` checks mobile reflection reuse, camera changes, distance cutoffs and restoration after an interrupted render.
 - `node tools/check_visibility.mjs` checks that mobile geometry packing preserves seams and that camera turns and shadow changes retain every visible triangle. This test runs without a browser.
 - `npm run check:gait` measures foot placement for both character rigs through walk, jog and sprint cycles.
-- `npm run check:rotunda` compares the phone and full interior geometry pixel by pixel in 12 views.
-- `npm run check:roam` walks the Dallas Hall rooms and both gallery circuits, enters campus, visits the four stops in order using the movement and collision code, then checks the record, restart and cancellation. It checks the storefront map arrivals, pedestrian circuits and visibility back at Dallas Hall. It also checks the centre path between the Dallas Hall planting beds and walks from the Dedman Center map arrival up the steps, into the covered entrance and around to the pool. It checks both ramp lanes, the bike aisle and three student walking routes. The Cox walk tests map search, the central and side stairs, handrail collisions, the step-free approaches, the arcades, the columned porches and student routes on the terrace, around the oval lawn and up to the Crow entrance. It also checks direct travel to Miller Courtyard and Cox Family Commons, both overlook balconies, the side stairs, the upper rooms and the bistro. It walks both flights to the lower level, checks the aisles and floor heights in all six rooms, returns to the Commons and checks the map arrivals and campus visibility on exit.
+- `npm run check:rotunda` compares the phone and full interior geometry pixel by pixel in 20 views.
+- `npm run check:roam` walks the Dallas Hall rooms and both gallery circuits, visits McCord and the lower floor via elevator and stairs, enters campus, visits the four stops in order using the movement and collision code, then checks the record, restart and cancellation. It checks the storefront map arrivals, pedestrian circuits and visibility back at Dallas Hall. It also checks the centre path between the Dallas Hall planting beds and walks from the Dedman Center map arrival up the steps, into the covered entrance and around to the pool. It checks both ramp lanes, the bike aisle and three student walking routes. The Cox walk tests map search, the central and side stairs, handrail collisions, the step-free approaches, the arcades, the columned porches and student routes on the terrace, around the oval lawn and up to the Crow entrance. It also checks direct travel to Miller Courtyard and Cox Family Commons, both overlook balconies, the side stairs, the upper rooms and the bistro. It walks both flights to the lower level, checks the aisles and floor heights in all six rooms, returns to the Commons and checks the map arrivals and campus visibility on exit.
 - `npm run check:controller` uses a virtual DualShock 4 and checks menus, rides, travel to the Commons and Leadership Hall, climbing and descending the stairs, contextual actions and layouts at desktop and phone sizes.
 
 ## Publish on Netlify

@@ -107,13 +107,18 @@ export function finishes(light) {
       light+=vec3(.66,.75,.90)*(pool+.34*smoothstep(4.,10.,p.y))*(.7+.5*n.y-.32*n.x)*(1.-.84*evening);
       light+=vec3(.55,.56,.52)*smoothstep(10.,18.,-p.z);
       if (wing) light+=vec3(.27,.28,.31);
+      float passage=(1.-smoothstep(1.63,2.48,abs(p.x)))*smoothstep(4.93,8.23,-p.z);
+      if(!wing && p.y<10.1){
+        light*=mix(vec3(.49,.412,.331),vec3(.35,.625,.88),passage);
+        light+=vec3(.23,.42,.65)*passage*exp(-abs(foot-3.91));
+      }
       if(!wing && p.y<4.4){
         // Spill from the strings of lights above the passage heads.
         vec2 arc=abs(p.xz);
         float strip=max(0.,min(arc.x,arc.y)-1.41);
         float wash=abs(max(arc.x,arc.y)-5.5)+strip+abs(p.y-4.09)*.58;
-        light+=vec3(1.46,1.22,.88)*exp(-wash*1.18);
-        light+=vec3(.32,.28,.23)*exp(-.47*abs(r-5.64)-.42*abs(p.y-2.7));
+        light+=vec3(.47,.31,.18)*exp(-wash*1.18);
+        light+=vec3(.135,.09,.053)*exp(-.47*abs(r-5.64)-.42*abs(p.y-2.7));
       }
       if(p.y<4.73 && !wing) light*=.77+.23*smoothstep(.0,.74,abs(p.y-4.36));
       float pane=abs(mod(abs(p.x)-12.+1.95,3.9)-1.95);
@@ -169,13 +174,13 @@ export function finishes(light) {
         vec2 scale=vec2(.38,.25);
         vec2 block=floor(grid);
         float vein=textureGrad(marble,p.xz*scale+block*.137,dxFloor*scale,dyFloor*scale).g;
-        diffuseColor.rgb=vec3(.70,.516,.398)*(.59+.62*vein);
+        diffuseColor.rgb=vec3(.432,.29,.197)*(.59+.62*vein);
         if(centre){
           vec2 a=abs(p.xz);
           float octagon=max(max(a.x,a.y),.7071*(a.x+a.y));
           if(octagon<.88){
             vec2 k=vec2(1.,-1.)/1.674;
-            diffuseColor.rgb=r<.837?textureGrad(mosaic,.5+p.xz*k,dxFloor*k,dyFloor*k).rgb*.67:
+            diffuseColor.rgb=r<.837?textureGrad(mosaic,.5+p.xz*k,dxFloor*k,dyFloor*k).rgb*.41:
               vec3(.25,.13,.04)*(.63+smoothstep(.86,.877,octagon));
             brass=true;
             joint=0.;
@@ -205,6 +210,12 @@ export function finishes(light) {
           vec2 hit=p.xz+reflection.xz*19.5/max(.05,reflection.y);
           light+=vec3(1.52,1.26,.95)*exp(-dot(hit,hit)*.046);
           light+=vec3(1.,.82,.61)*.68*exp(-abs(length(hit)-8.6)*.88);
+          // Blue north glazing reflected across the polished floor.
+          float reach=(-17.96-p.z)/min(-.001,reflection.z);
+          vec2 glassHit=vec2(p.x+reflection.x*reach,reflection.y*reach);
+          float stripe=exp(-glassHit.x*glassHit.x*.68)*smoothstep(.3,1.,glassHit.y)
+            *(1.-smoothstep(2.9,5.8,glassHit.y));
+          light+=vec3(.045,.39,1.45)*stripe;
           // Blurred images of the cornice lights in the polished stone.
           vec2 cornice=p.xz+reflection.xz*4.15/max(.05,reflection.y);
           vec2 spot=abs(cornice);
@@ -257,6 +268,7 @@ export function finishes(light) {
         vec2 imageUV=base+clamp(.5+lookup,.028,.972)*.5;
         vec3 exterior=texture2D(outside,imageUV).rgb;
         vec3 daylight=vec3(.24,.26,.28)+exterior*2.35;
+        if(p.z< -16. && p.y<4.1)daylight=vec3(.009,.034,.118)+exterior*vec3(.053,.235,1.13);
         if(p.y>12.) daylight=vec3(.33,.31,.27)*(.87-.42*smoothstep(12.,13.9,p.y));
         diffuseColor.rgb=mix(daylight,vec3(.019,.032,.057)+exterior*.075,evening);
       } else if(!lit) {

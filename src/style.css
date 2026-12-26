@@ -437,3 +437,16 @@ body.pad #activities { right: 128px; }
   #titleMenu .primary { margin-top: 2vh; }
   #titleMenu .pill { height: 37px; width: 204px; }
 }
+
+#eastLift {
+  position:absolute; z-index:24; top:max(22%,calc(env(safe-area-inset-top) + 68px)); left:50%; transform:translateX(-50%);
+  background:rgba(25,21,20,.92); border:1px solid #ddbe87; border-radius:15px;
+  padding:10px; text-align:center; color:#f6dfb8; font:600 13px/1.5 system-ui,sans-serif;
+  box-shadow:0 5px 20px #170f0b44; white-space:nowrap;
+}
+#eastLift button {
+  border:1px solid #eed1a2a6; background:#fff1; border-radius:50%; width:45px; height:45px;
+  margin:7px 4px 0; font:600 18px Georgia,serif; color:white; cursor:pointer;
+}
+#eastLift button.current { background:#f5d594; color:#291c17; }
+#eastLift button:disabled {cursor:default;}

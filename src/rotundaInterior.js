@@ -6,7 +6,7 @@ import { bar } from './furniture.js';
 import { LITE, slim } from './lite.js';
 import { staticBatch } from './visibility.js';
 import { finishes } from './rotundaFinish.js';
-import { X,Z,level,well,top,stair,stairsEnd,floors,aisle,wingDepth,wingEnd,passages } from './rotundaPlan.js';
+import { X,Z,ground,level,well,top,stair,stairsEnd,floors,aisle,wingDepth,wingEnd,passages } from './rotundaPlan.js';
 
 const pi=Math.PI, tau=2*pi, ivory=0xf6ebd6, stone=0xe0cdb4, plaster=0xebd9bd, dark=0x332621;
 const walnut=0x613723, brass=0xb68b47, charcoal=0x2e3031, border=0x776044;
@@ -84,9 +84,11 @@ export function buildInterior(scene,F) {
       radial(ivory,a,5.69,s*.45,4.25,.79,8.5,.18);
       for(let j=-3;j<=3;j++)radial(0xe6d7c1,a,5.594,s*.45+j*.098,4.23,.048,7.58,.018);
       for(const [y,h,w] of [[.13,.26,.915],[.31,.11,.90],[8.08,.19,.85],[8.25,.13,.96],[8.42,.16,1.03]]){
-        radial(y<1?border:ivory,a,5.74,s*.45,y,w,h,.50);
+        radial(y<1?border:y<8.39?brass:ivory,a,5.74,s*.45,y,w,h,.50);
       }
     }
+    for(const t of sides)for(let j=-3;j<=3;j++)
+      radial(brass,a,5.507,t*.45+j*.109,7.97,.066,.178,.096);
     radial(ivory,a,6.12,0,8.6,2.03,.22,.85);
     radial(new T.Color(6.5,0,0),a,6.15,0,8.90,1.83,.275,.084);
     for(let j=-5;j<=5;j++) radial(ivory,i*pi/4+j*.05,5.443,0,4.48,.12,.12,.048);
@@ -98,7 +100,7 @@ export function buildInterior(scene,F) {
       radial(stone,b,6,0,2.19+s*1.88,2.6,.069,.089);
     }
     radial(border,b,5.97,0,.097,3.4,.19,.11);
-    radial(0xaf8656,b,5.64,0,.437,2.6,.13,.54);
+    radial(0x691d1f,b,5.64,0,.437,2.6,.13,.54);
     for(const u of [-1.15,1.15]) for(const v of [5.44,5.84])
       radial(walnut,b,v,u,.19,.075,.38,.075);
   }
@@ -117,18 +119,28 @@ export function buildInterior(scene,F) {
   for(let i=0;i<128;i++){
     const a=i*tau/128;
     if(i%16===8)continue;
-    add(charcoal,oval.clone().translate(0,level+.514,well+.105).rotateY(a));
-    radial(charcoal,a,well+.105,.134,level+.51,.023,.94,.041);
+    add(0xc3ac88,oval.clone().translate(0,level+.514,well+.105).rotateY(a));
+    radial(0xb49a75,a,well+.105,.134,level+.51,.023,.94,.041);
   }
-  for(const y of [.098,.934,1.025])add(y>1?walnut:charcoal,circle(well+.105,level+y,y>1?.057:.029));
-  // The class clock faces the entrance, suspended on the iron gallery.
-
-  for(const [r,c,z] of [[.48,brass,-5.39],[.438,dark,-5.35],[.388,ivory,-5.31]]){
-    add(c,new T.CylinderGeometry(r,r,.053,40).rotateX(pi/2).translate(0,level+.548,z));
+  for(const y of [.098,.934,1.025])add(y>1?dark:brass,circle(well+.105,level+y,y>1?.057:.029));
+  // The modern view through the north gallery is unobstructed.
+  // An ornamental gilded lunette faces the entry above the balustrade.
+  const crestY=11.52;
+  add(walnut,new T.CircleGeometry(1.17,36).translate(0,crestY,-8.811));
+  for(const r of [.64,1.10])add(brass,new T.TorusGeometry(r,.031,6,36).translate(0,crestY,-8.78));
+  for(const s of sides){
+    for(let i=0;i<9;i++){
+      const a=i*.24;
+      add(brass,new T.SphereGeometry(.074,6,4).scale(1,2,.4).rotateZ(-s*(a-.52))
+        .translate(s*.742*Math.sin(a),crestY-.734*Math.cos(a),-8.741));
+    }
+    beam(brass,[0,10.86,-8.72],[s*.83,10.68,-8.72],.037);
   }
-  for(let j=0;j<12;j++) add(dark,K.box(.027,.067,.015,0,.317,0).rotateZ(j*pi/6).translate(0,level+.548,-5.274));
-  beam(dark,[0,level+.55,-5.256],[-.19,level+.675,-5.256],.022);
-  beam(dark,[0,level+.55,-5.25],[.11,level+.83,-5.25],.016);
+  for(let j=0;j<10;j++){
+    const a=j*pi/5;
+    beam(brass,[.24*Math.sin(a),crestY+.24*Math.cos(a),-8.712],[.51*Math.sin(a),crestY+.51*Math.cos(a),-8.712],.022);
+  }
+  sphere(brass,.184,0,crestY,-8.74);
   const baluster=K.lathe([[.078,0],[.077,.086],[.041,.173],[.06,.42],[.027,.69],[.08,.78]],8);
   for(let i=0;i<160;i++) {
     const a=i*tau/160;
@@ -312,7 +324,19 @@ export function buildInterior(scene,F) {
   box(wood,2.45,.12,.21,0,2.78,-10.2);
   windowBay(0,-10.25,0,2.9,2.24,.54);
   box(0x813a2a,.52,.22,.14,0,3.84,-9.42);
-  windowBay(0,-18.27,0,.29,2.43,2.95);
+  windowBay(0,-18.27,0,.82,2.43,2.35);
+  // Two open leaves on the sightline from the south entrance.
+  for(const s of sides){
+    box(walnut,.112,2.78,1.08,s*1.13,1.39,-10.69);
+    box(brass,.086,.51,.047,s*1.04,1.18,-11.07);
+    box(wood,.057,2.51,.056,s*.93,1.26,-17.43);
+  }
+  box(walnut,1.91,.085,.46,0,.76,-17.43);
+  postBin();
+  function postBin(){
+    cylinder(0x675e50,.271,.77,-2.43,.386,-4.52);
+    cylinder(0x211f1d,.292,.135,-2.43,.81,-4.52);
+  }
   for(const s of sides){
     box(wood,.1,3.07,.15,1.17*s,1.535,-17.96);
     box(wood,.073,3.07,.15,.037*s,1.535,-17.96);
@@ -324,7 +348,8 @@ export function buildInterior(scene,F) {
   for(const y of [0,level]){
     box(stone,3.58,.21,8.86,0,y-.11,-13.89);
     box(ivory,3.58,.28,8.86,0,y+4.45,-13.89);
-    for(const z of [-10.71,-14.31,-16.91])box(bulb,.88,.046,.86,0,y+4.26,z);
+    for(const z of [-8.24,-10.71,-14.31,-16.91])
+      box(new T.Color(3.71,4.65,5.07),1.04,.059,1.19,0,y+(y?3.87:4.26),z);
     for(const u of sides)box(ivory,.29,3.55,.26,1.51*u,y+1.775,-9.68);
     box(ivory,3.42,.64,.26,0,y+3.86,-9.68);
     box(ivory,2.85,.11,.22,0,y+2.88,-9.68);
@@ -344,9 +369,13 @@ export function buildInterior(scene,F) {
   for(const s of sides) {
     const end=wingEnd, mid=(9.5+end)*.5;
     for(const [j,y] of floors.entries()){
+      if(s>0 && j===2)continue; // McCord occupies this whole wing
       const ceiling=(floors[j+1]??13.14)-.36, h=ceiling-y;
       if(j===0){
-        box(stone,end-9.49,.18,wingDepth*2,s*mid,y-.09,0);
+        // Leave both flights open down to the lower ground floor.
+        box(stone,end-9.49,.18,wingDepth+aisle,s*mid,y-.09,(wingDepth-aisle)/2);
+        const edge=s>0?end:-stair.right;
+        box(stone,edge-9.49,.18,wingDepth-aisle,s*(edge+9.5)/2,y-.09,-(wingDepth+aisle)/2);
       } else {
         box(stone,end-9.49,.33,aisle*2,s*mid,y-.165,0);
       }
@@ -357,7 +386,8 @@ export function buildInterior(scene,F) {
         const z=d*aisle, a=d>0?pi:0;
         const split=s<0 && d<0;
         let x=9.5;
-        const edge=split?26.4:end;
+        const lift=s>0 && d<0;
+        const edge=split?26.4:lift?28.22:end;
         for(const u of j===0?passages:[]){
           wall(s*(x+u-.9)/2,z,a,u-.9-x,y,h,false);
           wall(s*u,z,a,1.8,y+3,h-3,false);
@@ -369,12 +399,24 @@ export function buildInterior(scene,F) {
         box(border,edge-x,.14,.09,s*(x+edge)/2,y+.07,z-d*.051);
         if(j>0) for(const u of [12.3,17.2,23.1])door(s*u,z,a,y);
         if(split)wall(-31.6,z,a,.8,y,h,false);
+        if(lift){
+          wall(31.78,z,a,.44,y,h,false);
+          wall(30,z,a,3.56,y+3,h-3,false);
+          for(const v of sides)box(wood,.1,3,.31,29.89+v*1.68,y+1.5,z);
+          box(wood,3.54,.13,.37,29.89,y+3,z);
+          if(j){
+            box(stone,3.8,.24,3.32,30,y-.12,-3.27);
+            box(ivory,3.8,.24,3.32,30,ceiling+.12,-3.27);
+            for(const v of sides)wall(30+v*1.79,-3.32,-v*pi/2,3.42,y,h);
+            box(bulb,.88,.038,.44,30,ceiling-.02,-3.27);
+          }
+        }
         if(j)continue;
         const stop=split?26.4:end;
         box(ivory,stop-9.5,.24,wingDepth-aisle,s*(9.5+stop)*.5,ceiling+.12,d*(aisle+wingDepth)/2);
         wall(s*(9.5+stop)/2,d*wingDepth,a,stop-9.5,0,h);
         for(const u of [12,15.9,19.8,23.7,27.6,30.75]){
-          if(u<stop-1)windowBay(s*u,d*wingDepth,a,.53,1.66,2.14,true);
+          if(u<stop-1 && !(lift && u>28))windowBay(s*u,d*wingDepth,a,.53,1.66,2.14,true);
         }
         // The stair enclosure already supplies the west end wall of the
         // northwest room. A second wall there would bury the handrail.
@@ -391,11 +433,11 @@ export function buildInterior(scene,F) {
   // West switchback. Each pair of flights wraps a narrow centre rail.
   const {left,split,right,steps,run,start}=stair;
   const width=(right-left)/2;
-  for(const x of [left,right])wall(x,-4.46,x===left?pi/2:-pi/2,5.69,0,12.71,false);
-  wall(split,-wingDepth,0,width*2,0,12.73,false);
+  for(const x of [left,right])wall(x,-4.46,x===left?pi/2:-pi/2,5.69,ground,12.71-ground,false);
+  wall(split,-wingDepth,0,width*2,ground,12.73-ground,false);
   box(ivory,2*width,.23,5.7,split,12.9,-4.46);
-  for(const [j,y] of [0,level].entries()){
-    const rise=(floors[j+1]-y)/2;
+  for(const [j,y] of [ground,0,level].entries()){
+    const rise=(floors[j]-y)/2;
     box(stone,2*width,.23,wingDepth+stairsEnd,split,y+rise-.115,(stairsEnd-wingDepth)/2);
     windowBay(split,-wingDepth,0,y+rise+.74,2.73,2.51);
     for(const d of sides){
@@ -422,8 +464,8 @@ export function buildInterior(scene,F) {
     beam(dark,[split-.085,y+rise+1,stairsEnd],[split+.085,y+rise+1,stairsEnd],.054);
   }
   box(stone,width,.16,run,split+width/2,top-.08,start-run/2);
-  box(stone,width,.16,run,split-width/2,-.08,start-run/2);
-  for(const [d,y] of [[-1,0],[1,top]]){
+  box(stone,width,.16,run,split-width/2,ground-.08,start-run/2);
+  for(const [d,y] of [[-1,ground],[1,top]]){
     box(ivory,width,3.53,.18,split+d*width/2,y+1.765,start-.1);
   }
   batch();

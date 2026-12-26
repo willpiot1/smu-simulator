@@ -6,6 +6,8 @@ import roofData from './data/roofs.json';
 import { unpackRoofs } from './elevation.js';
 import frontages from './data/homes.json';
 import { wallMaterial, surfaceMaterial, scan, NOISE } from './pbr.js';
+import { cutGround } from './eastWalkPlan.js';
+import { F as scienceFloor } from './fondrenPlan.js';
 import { terrainHeight, terrainUnder, TERRAIN_BOUNDS } from './terrain.js';
 
 // ---------------------------------------------------------------------------
@@ -797,7 +799,8 @@ export function buildBuildingMeshes(world, root, { displayName, STONE }) {
   world.bInfo = [];
 
   world.data.buildings.forEach((b, bi) => {
-    if (b.k === 'stadium') return;
+    if (b.k === 'stadium' || b.k==='roof' && b.p[0]===142.4 && b.p[1]===375.5) return;
+    const collins=b.n==='James M. Collins Executive Education Center';
     let pts = [];
     for (let i = 0; i < b.p.length; i += 2) pts.push([b.p[i], b.p[i + 1]]);
     const east = eastFootprint(b.n), harold = b.n === 'Harold Clark Simmons Hall';
@@ -814,7 +817,8 @@ export function buildBuildingMeshes(world, root, { displayName, STONE }) {
 
     const campus = b.k === 'campus' || (b.n && world.inCampus(cx, cz) && b.k !== 'house') || (world.inCampus(cx, cz) && b.k === 'other' && area > 600);
     const style = /^(Armstrong|Kathy Crow|Crum|Loyd|Ware) Commons$/.test(b.n || '') ? 'commons' : b.n === 'George W. Bush Presidential Center' ? 'bush' : b.n === 'Meadows Museum' ? 'meadows' : b.n === 'Highland Park United Methodist Church' ? 'gothic' : STONE[b.n] ? 'stone' : campus ? 'campus' : b.k === 'house' ? 'house' : 'other';
-    const dallas = b.n === 'Dallas Hall';
+    const dallas = b.n === 'Dallas Hall', science=b.n==='Fondren Science';
+    const clements=b.n==='Clements Hall', trigg=b.n==='Hughes-Trigg Student Center';
     const bay = dallas ? 3.72 : b.bay ?? STYLE[style].bay, floor = b.storey ?? STYLE[style].floor, plain = b.bay || b.n === 'Dallas Hall' ? 0.25 : 0; // plain: brick corners, no stone quoins
     let tint;
     if (style === 'campus') { const v = 0.92 + R() * 0.12; tint = new THREE.Color(v, v * (0.97 + R() * 0.05), v * (0.97 + R() * 0.05)); }
@@ -826,7 +830,7 @@ export function buildBuildingMeshes(world, root, { displayName, STONE }) {
     if (b === world.dedman?.building || world.cox?.halls.includes(b)) return; // preserve seeded colour sequence for later halls
     const georgian = style === 'campus' || style === 'stone' || style === 'bush' || style === 'meadows' || style === 'gothic' || style === 'commons';
     const raise = georgian ? 0.85 : style === 'house' ? 0.5 : 0.12; // Georgian halls sit up on a raised basement
-    const F = ground.max + raise + (b.n === 'Caruth Hall' ? .71 : 0); // taller entrance stair at Lyle
+    const F = science ? scienceFloor : ground.max + raise + (b.n === 'Caruth Hall' ? .71 : 0); // taller entrance stair at Lyle
     // eave line (absolute): measured by lidar where available, otherwise estimated from floors/type
     const flatRoof = east ? b.n !== 'Annette Caldwell Simmons Hall' : isFlatRoof(b, pts);
     const lidar = b.lt != null;
@@ -868,12 +872,18 @@ export function buildBuildingMeshes(world, root, { displayName, STONE }) {
     // Store the joinery pattern in the fractional part of the floor count.
     // All the walls of a single building share a vocabulary, including the returns.
     const pattern = home ? home.style : harold ? 6 : east ? 5 : style !== 'campus' || b.n === 'Dallas Hall' ? 0 : 1 + ((nh || bi) % 4);
-    const W = T.walls[arcade ? 'campusArch' : style];
+    const W = T.walls[arcade && !science ? 'campusArch' : style];
     let u = 0;
     for (let i = 0; i < pts.length; i++) {
       const [ax, az] = pts[i], [bx, bz] = pts[(i + 1) % pts.length];
       const L = Math.hypot(bx - ax, bz - az);
       if (L < 0.05) continue;
+      // Fondren's south pavilion has a vaulted opening cut through the
+      // basement and first storey. Its facade replaces these three runs.
+      if(science && az>=-74.81 && bz>=-74.81 && Math.min(ax,bx)>=74 && Math.max(ax,bx)<=116.11)continue;
+      if(collins && Math.max(az,bz)<430.4)continue;
+      if(clements && Math.min(ax,bx)>83 && L>20)continue;
+      if(trigg && (ax===117.5 || bx===117.5))continue;
       if (retail) {
         // The display windows sit outside a solid street-level wall. Only
         // carry the office window shader above the retail cornice.
@@ -1062,9 +1072,19 @@ export function buildBuildingMeshes(world, root, { displayName, STONE }) {
       }
     }
     if (east) ridgeH = h + (harold ? 5.84 : 5.1);
-    const col = world.addPolyCollider(pts, ridgeH + 0.4, name);
+    // Keep the Collins roof and aerial footprint intact over the lobby.
+    let shell=pts;
+    if(collins){
+      shell=pts.slice();
+      const i=shell.findIndex(([x])=>x===130.3);
+      const opening=[[146,430],[146,439.8],[166,439.8],[166,430.19]];
+      if(shell[(i+1)%shell.length][0]===166.6)shell.splice(i+1,0,...opening);
+      else shell.splice(i,0,...opening.reverse());
+    }
+    const col = world.addPolyCollider(shell, ridgeH + 0.4, name);
     if (dallas) world.dallasShell = col;
-    col.binfo = { pts, F, top: h, ridge: ridgeH, cx, cz, gmin: ground.min, style, area, name, retail: !!retail, bespoke: !!east || !!retail || !!home, main: !!b.n };
+    if (science) world.scienceShell=col;
+    col.binfo = { pts, F, top: h, ridge: ridgeH, cx, cz, gmin: ground.min, style, area, name, retail: !!retail, bespoke: collins || clements || trigg || science || !!east || !!retail || !!home, main: !!b.n };
     world.bInfo.push(col.binfo);
     if (name) world.named.push({ name, pts, minx: col.minx, maxx: col.maxx, minz: col.minz, maxz: col.maxz, h, floor: F, cx, cz });
   });
@@ -1125,6 +1145,7 @@ export function buildAerialGround(root, manifest, onTile, lawn) {
           c = pow(c, vec3(0.82));
           float l = dot(c, vec3(0.3, 0.59, 0.11));
           vec3 cS = pow(texture2D(map, vMapUv, 3.2).rgb * diffuse, vec3(0.82)); float lS = dot(cS, vec3(0.3, 0.59, 0.11)), lW = dot(pow(texture2D(map, vMapUv, 5.6).rgb * diffuse, vec3(0.82)), vec3(0.3, 0.59, 0.11)); // softened photo: smooth outlines for unmapped paving
+          ${cutGround('vWXZ')}
           // Opening under Fincher's north wing for the descending stairs.
           if(abs(vWXZ.x-94.55)<1.88 && vWXZ.y>316.65 && vWXZ.y<330.4) discard;
           float green = smoothstep(0.018, 0.034, c.g - max(c.r, c.b) * 0.96 + (vnoise(vWXZ * 7.0) - 0.5) * 0.02);
@@ -1260,6 +1281,7 @@ export function buildAerialGround(root, manifest, onTile, lawn) {
     sh.fragmentShader = 'varying vec2 beltXZ;\n' + sh.fragmentShader.replace('#include <common>',
       '#include <common>\n' + NOISE).replace('#include <fog_fragment>', `
       #include <fog_fragment>
+      ${cutGround('beltXZ')}
       if(abs(beltXZ.x-94.55)<1.88 && beltXZ.y>316.65 && beltXZ.y<330.4) discard;
       #ifdef USE_FOG
         float mist = smoothstep(880., 1580., vFogDepth);

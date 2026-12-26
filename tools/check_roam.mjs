@@ -6,6 +6,14 @@ import { createRequire } from 'node:module';
 import { existsSync } from 'node:fs';
 import { createServer } from 'vite';
 
+const terracePin={name:'Hughes-Trigg Terrace',x:105.8,z:212.43};
+const bridgePin={name:'Hughes-Trigg Bridge',x:92,z:202};
+const upperCrossing={x:103,y:-6.06,z:202},lowerCrossing={...upperCrossing,y:-10.26};
+assert(!reached(upperCrossing,terracePin) && !reached(lowerCrossing,bridgePin));
+assert(reached(upperCrossing,bridgePin) && reached({...terracePin,y:-10.26},terracePin));
+assert.deepEqual(guide(null,upperCrossing,terracePin).path.slice(2,5),[[92,186.3],[96.94,186.3],[96.94,193.68]]);
+assert.deepEqual(guide(null,lowerCrossing,bridgePin).path.slice(-2),[[96.94,186.3],[92,186.3]]);
+
 const lecture = {x:74.5,z:309.93,lower:true};
 const lab = {x:57.5,z:317.43,lower:true};
 const hall = {x:94.55,y:-15.216,z:313.7};
@@ -309,9 +317,49 @@ try {
       go(-30,0,hi);
       go(-30,-6.27,(hi+lo)/2);go(-27.6,-6.27,(hi+lo)/2);go(-27.6,0,lo);
     }
-    go(0,0);go(0,14);
+    // Continue down from the portico storey. Visit each lower classroom
+    // through its door and pass the study tables on their north side.
+    const G=-4.2;
+    go(-30,0);go(-30,-6.27,G/2);go(-27.6,-6.27,G/2);go(-27.6,0,G);
+    const rooms=(stops)=>{
+      for(const [a,b] of stops){
+        go(a,0,G);go(a,b,G);go(a,0,G);
+      }
+    };
+    rooms([[-26,4],[-22.2,-4],[-14.75,4],[-13.75,-4]]);
+    go(-7.55,0,G);go(-1.74,0,G);go(-1.74,-5.77,G);
+    go(0,-7.63,G);go(0,-17.1,G);go(0,-7.63,G);
+    go(1.74,-5.77,G);go(1.74,0,G);go(7.55,0,G);
+    rooms([[13.75,-4],[15.75,4],[22.95,-4],[27,4]]);
+    go(30,0,G);
+    const tick=()=>{p.update(1/30,input,camera);input.endFrame();};
+    function ride(from,to,id,click=false){
+      go(30,-5.97,from);tick();
+      if(!hall.lift.controls)throw Error('No elevator controls');
+      if(click)document.querySelectorAll('#eastLift button')[id].click();
+      else input.pressed.add('Digit'+id);
+      let sealed=false,previous=p.pos.y;
+      for(let i=0;i<165;i++){
+        tick();
+        if(hall.lift.sealed)sealed=true;
+        if(Math.abs(previous-p.pos.y)>.25 || !hall.inside(p.pos) || !hall.inside(camera.position))
+          throw Error('Elevator jump or escaped cabin '+[p.pos.toArray(),camera.position.toArray()]);
+        previous=p.pos.y;
+      }
+      if(!sealed || Math.abs(p.pos.y-floor-to)>.02)throw Error('Missed stop '+id);
+      go(30,-4.25,to);
+    }
+    ride(G,4.8,2,true);
+    go(30,0,4.8);
+    ride(4.8,9.1,3);
+    go(27.73,-4.32,9.1);go(27.73,0,9.1);go(29.09,0,9.38);go(27.73,0,9.1);
+    go(22.162,0,9.1);go(22.162,5.98,9.1);go(12.62,5.98,9.1);go(12.62,0,9.1);
+    go(27.73,0,9.1);go(27.73,-4.32,9.1);go(30,-4.25,9.1);
+    ride(9.1,G,0,true);
+    ride(G,0,1);
+    go(30,0);go(0,0);go(0,14);
     if(hall.inside(p.pos)) throw Error('Still in Dallas Hall');
-    for(const [name,height] of [['Dallas Hall Gallery',4.8],['Dallas Hall Upper Gallery',9.1],['Dallas Hall Rotunda',0]]) {
+    for(const [name,height] of [['Dallas Hall Ground Floor',G],['McCord Auditorium',9.1],['Dallas Hall Gallery',4.8],['Dallas Hall Upper Gallery',9.1],['Dallas Hall Rotunda',0]]) {
       const item=places.search(name)[0];
       if(item?.name!==name || bigmap.onTravel(item) || Math.abs(p.pos.y-floor-height)>.04 ||
           !hall.inside(p.pos) || world.solidAt(p.pos.x,p.pos.y+1,p.pos.z)) throw Error('Bad arrival for '+name);
@@ -319,7 +367,86 @@ try {
     if(world.groundHeight(x,z,40)<12 || !world.solidAt(x+5,floor+1,31.65))
       throw Error('Dallas Hall roof or front wall missing');
   });
-  console.log('Dallas Hall entrance, staircase, gallery circuit, both wings, exit and map arrivals passed.');
+  console.log('Dallas Hall entrance, staircase, gallery circuit, both wings, study rooms, McCord, four elevator stops, exit and map arrivals passed.');
+  await page.evaluate(() => {
+    const {world,player:p,camera,input,bigmap,places}=window.__smu;
+    const hall=world.science, x=94.8, z=-74.3, floor=2.55;
+    function go(u,v,y=0) {
+      input.keys.add('KeyW');
+      let arrived=false;
+      for(let i=0;i<480;i++) {
+        const dx=x+u-p.pos.x,dz=z+v-p.pos.z;
+        if(Math.hypot(dx,dz)<.12) {arrived=true;break;}
+        p.camYaw=Math.atan2(dx,dz);
+        p.update(1/30,input,camera);
+        input.endFrame();
+        if(!Number.isFinite(camera.position.y))throw Error('Invalid camera at '+p.pos.toArray());
+      }
+      input.keys.delete('KeyW');
+      if (!arrived || Math.abs(p.pos.y-floor-y)>.22) throw Error('Science route to '+[u,v,y]+' stopped at '+p.pos.toArray());
+      p.vel.set(0,0);
+    }
+    p.teleport(x-9,z+3,Math.PI/2);
+    go(0,3,-1.16);go(0,-4);go(0,-9.54);
+    if(!hall.inside(p.pos)) throw Error('Missed science lobby');
+    go(-3.32,-9.54);go(-3.32,-18,3.06);go(3.32,-18,3.06);go(3.32,-9.54);
+    go(18.83,-9.54);go(18.83,-4.18,.64);go(8.38,-4.18);
+    go(18.83,-4.18,.64);go(18.83,-9.54);
+    go(23.39,-9.54);go(23.39,-4.18);go(35,-4.18);go(23.39,-4.18);go(23.39,-9.54);
+    go(38.74,-9.54);go(38.74,-14.22,-1.26);go(42.68,-14.22,-2.52);
+    go(38.74,-14.22,-1.26);go(38.74,-9.54);go(0,-9.54);go(0,3,-1.16);
+    if(hall.inside(p.pos))throw Error('Still in Science');
+    for(const [name,y] of [['Fondren Science Lobby',0],['Fondren Science 152',0],['Fondren Science 153',.64]]){
+      const item=places.search(name)[0];
+      if(item?.name!==name || bigmap.onTravel(item) || Math.abs(p.pos.y-floor-y)>.04 ||
+        !hall.inside(p.pos) || world.solidAt(p.pos.x,p.pos.y+1,p.pos.z))throw Error('Bad arrival for '+name);
+    }
+  });
+  console.log('Fondren Science entrance, lobby stairs, classrooms, east stair, exit and map arrivals passed.');
+  await page.evaluate(() => {
+    const {world,player:p,camera,input}=window.__smu;
+    function go(u,v,y=world.groundHeight(u,v)) {
+      input.keys.add('KeyW');
+      let arrived=false;
+      for(let i=0;i<480;i++) {
+        const dx=u-p.pos.x,dz=v-p.pos.z;
+        if(Math.hypot(dx,dz)<.12) {arrived=true;break;}
+        p.camYaw=Math.atan2(dx,dz);
+        p.update(1/30,input,camera);
+        input.endFrame();
+        if(!Number.isFinite(camera.position.y))throw Error('Invalid camera at '+p.pos.toArray());
+      }
+      input.keys.delete('KeyW');
+      if (!arrived || Math.abs(p.pos.y-y)>.22) throw Error('East walk to '+[u,v,y]+' stopped at '+p.pos.toArray());
+      p.vel.set(0,0);
+    }
+    const deck=-6.06,patio=deck-4.2;
+    if(!world.solidAt(95.52,patio+1,202) || world.solidAt(95.52,deck+1,202))
+      throw Error('The western bridge abutment must be solid only below the walk');
+    p.teleport(92,212.25,-Math.PI/2);
+    go(85.42,212.25,deck+1.87);go(92,212.25,deck);
+    go(92,217.83);go(85.61,217.83,deck-1.87);go(92,217.83);
+    go(92,202);go(114.84,202,deck);go(92,202);
+    go(92,186.28);go(96.94,186.28);go(96.94,193.64,deck-2.1);
+    go(99.55,193.64,deck-2.1);go(99.55,201.91,patio);
+    go(105.76,201.91,patio);
+    if(camera.position.y>deck-.45)throw Error('Camera jumped above bridge');
+    go(105.76,212.43,patio);
+    go(105.76,201.91,patio);go(99.55,201.91,patio);
+    go(99.55,193.64,deck-2.1);go(96.94,193.64,deck-2.1);
+    go(96.94,186.28);go(92,186.28);go(91.3,237.5);
+    go(96.1,237.6);go(95.7,259.5);go(100.5,259.5);go(100.3,274.7);
+    go(95.4,277.9);go(92.9,283.7);go(92.2,289.3);go(94.5,298.9);
+    go(89.5,302.32);go(89.5,310.13,-10.3);go(89.5,302.32);
+    const {bigmap,places}=window.__smu;
+    for(const [name,y] of [['Clements Hall',deck],['Hughes-Trigg Bridge',deck],['Hughes-Trigg Terrace',patio],['Shaddock Hall',null]]){
+      const place=places.search(name).find(item=>item.name===name);
+      if(!place?.entry.arrival || bigmap.onTravel(place))throw Error('Missing map arrival at '+name);
+      const [x,z]=place.entry.arrival;
+      if(Math.hypot(p.pos.x-x,p.pos.z-z)>.2 || y!=null && Math.abs(p.pos.y-y)>.2)throw Error('Wrong arrival level at '+name);
+    }
+  });
+  console.log('Clements entries, Hughes-Trigg bridge, terrace underpass and Cox north walk passed.');
   // Aim straight through the porticoes. The roof outlines include the
   // porches, but collision should stop at the masonry or the entrance door.
   await page.evaluate(() => {
@@ -343,6 +470,42 @@ try {
     }
   });
   console.log('Caruth, Hillcrest and both Simmons entrances are reachable from the map.');
+  await page.evaluate(() => {
+    const {world,player:p,camera,input,places,bigmap,sky}=window.__smu;
+    for(const name of ['Fincher East Terrace','Centennial Pavilion','Collins Terrace','James M. Collins Executive Education Center']){
+      const place=places.search(name).find(a=>a.name===name);
+      if(!place?.entry.arrival || bigmap.onTravel(place))throw Error('Missing arrival at '+name);
+      if(world.solidAt(p.pos.x,p.pos.y+1,p.pos.z))throw Error('Obstructed arrival at '+name);
+    }
+    const go=(x,z,y)=>{
+      input.keys.add('KeyW');
+      for(let f=0;f<600;f++){
+        if(Math.hypot(x-p.pos.x,z-p.pos.z)<.12)break;
+        p.camYaw=Math.atan2(x-p.pos.x,z-p.pos.z);
+        p.update(1/30,input,camera);
+        world.updateEntries(p.pos,camera.position,1/30,sky);
+        input.endFrame();
+        if(!Number.isFinite(camera.position.y))throw Error('Invalid camera at '+p.pos.toArray());
+      }
+      input.keys.delete('KeyW');
+      if(Math.hypot(x-p.pos.x,z-p.pos.z)>.15 || (y!=null && Math.abs(y-p.pos.y)>.19))
+        throw Error('Centennial walk to '+[x,z,y]+' blocked at '+p.pos.toArray());
+      p.vel.set(0,0);
+    };
+    p.teleport(141.65,272.99,0);
+    go(138.77,269.97);go(132.1,273.1);go(124.91,274.9);go(124.5,290.7);go(123.58,335);
+    go(111.22,335,-8.196);go(107,335,-8.196);go(94.55,335);
+    go(94.55,337.35);go(89.98,337.35);go(89.98,364.65);go(94.55,364.65);
+    go(94.55,367);go(107,367);go(111.22,367,-8.196);go(122.96,367);
+    go(122.8,376.1);go(137.8,376.1);go(145.25,376.65);go(156.5,376.6);
+    go(156.5,416.47);go(156.5,428);go(156.5,431.16,-8.69);go(156.5,436.4,-8.69);
+    go(153.28,436);go(156.5,436);go(156.5,416.47);
+    for(const sign of [-1,1]){
+      p.teleport(111.22,351+sign*35,sign>0?Math.PI:0);
+      go(111.22,351+sign*16,-8.196);go(111.22,351+sign*35);
+    }
+  });
+  console.log('Caruth to Fincher, both Cox entries and ramps, Centennial Pavilion and Collins vestibule passed.');
   // Fast travel should put you on the approach, facing the rec center.
   // Walk the steps and pass between the piers before heading to the pool.
   await page.keyboard.press('KeyM');

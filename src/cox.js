@@ -148,8 +148,12 @@ export function buildCox(world) {
     solid(88,sign*27.5-6.5,21,13,4.3);
     solid(88,sign*27.5-6.5,21,13,12).minY=Y+(sign>0?11.3:8.3);
   }
-  box(brick,108.72,4.8,0,.56,14.4,42);
-  box(stone,108.8,-.9,0,.6,2.86,42);
+  // East entrances through the study room and the bistro.
+  for(const [u,span] of [[0,29.6],[-19.1,3.8],[19.1,3.8]]){
+    box(brick,108.72,4.8,u,.56,14.4,span);
+    box(stone,108.8,-.9,u,.6,2.86,span);
+  }
+  for(const sign of [-1,1])box(brick,108.72,7.51,16*sign,.56,8.98,2.4);
   box(brick,88.24,10.27,0,.48,3.46,42);
   box(brick,98.5,11.79,0,21,.42,42);
   course(98.5,0,21,68,12);
@@ -161,7 +165,7 @@ export function buildCox(world) {
     const u=j*3.85;
     sash(west,u,8.84,1.55,2.36);
     for (const y of [1,4.92,8.84]) {
-      sash(east,u,y,1.74,2.4);
+      if(Math.abs(u)>19.6)sash(east,u,y,1.74,2.4);
       if(Math.abs(u)>19.6) sash(west,u,y,1.64,2.41);
     }
   }
