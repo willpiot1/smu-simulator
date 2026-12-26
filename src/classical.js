@@ -67,8 +67,8 @@ export function dentils(path, y, { w = 0.12, h = 0.17, d = 0.11, gap = 0.1, out 
   return merge(parts);
 }
 
-function shaft(r, h, flutes = 24) {
-  const segs = flutes * 4, rows = 10, pos = [], idx = [];
+function shaft(r, h, flutes = 24, rows = 10) {
+  const segs = flutes * 4, pos = [], idx = [];
   for (let j = 0; j <= rows; j++) {
     const t = j / rows, y = t * h, tap = 1 - 0.16 * Math.pow(Math.max(0, (t - 0.28) / 0.72), 1.7);
     const depth = Math.min(1, Math.min(t, 1 - t) * 26);
@@ -106,6 +106,18 @@ function volute(r, d) { // spiral scroll as a tapering tube
   const pts = [], N = 34;
   for (let i = 0; i <= N; i++) { const t = i / N, a = t * Math.PI * 4.6, R = r * (1 - 0.86 * t); pts.push(new THREE.Vector3(Math.cos(a) * R, Math.sin(a) * R, d * 0.35 * t)); }
   return merge([new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 56, r * 0.15, 5), new THREE.CylinderGeometry(r * 0.98, r * 0.98, r * 0.2, 20).rotateX(Math.PI / 2)]);
+}
+
+// When a scroll projects to less than a pixel, use its envelope. Keep
+// every flute and the same taper on the silhouette of the long shaft.
+export function distantColumn(order,r,H) {
+  const base=r*.62, corinthian=order==='corinthian', head=r*(corinthian?2.15:order==='ionic'?.85:.7);
+  const sh=H-base-head;
+  return merge([box(r*2.8,r*.3,r*2.8,0,r*.15,0),
+    lathe([[r*1.37,r*.3],[r*1.35,r*.43],[r,base]],16),
+    (order==='tuscan' ? lathe([[r,0],[r,sh*.28],[.96*r,sh*.6],[.84*r,sh]],14) : shaft(r,sh,24,5)).translate(0,base,0),
+    lathe([[.81*r,H-head],[.95*r,H-head*.66],[1.3*r,H-head*.21]],16),
+    box(r*2.69,head*.23,r*2.69,0,H-head*.115,0)]);
 }
 
 /** A complete column, base at y = 0, total height H, shaft radius r. order: 'corinthian' | 'ionic' | 'tuscan'. */
@@ -170,12 +182,11 @@ export function balustrade(path, y, h = 1.0, closed = false, spacing = 0.34) {
 
 /**
  * Temple front in local space: +z outward, x along the wall, y = 0 at the porch floor.
- * Returns { stone, roof } geometries; n columns of height colH and radius colR at z = depth - colR*1.5.
+ * Returns { stone, roof, col } geometries with one shared column; n columns of height colH and radius colR at z = depth - colR*1.5.
  */
 export function templeFront({ n, spacing, colH, colR, depth, order = 'corinthian', pitch = 0.40, entH = 1.35 }) {
   const parts = [], W = (n - 1) * spacing, zc = depth - colR * 1.5, hw = W / 2 + colR * 1.02, f = zc + colR * 0.95;
   const col = column(order, colR, colH);
-  for (let i = 0; i < n; i++) parts.push(col.clone().translate(-W / 2 + i * spacing, 0, zc));
   for (const s of [-1, 1]) parts.push(box(colR * 1.7, colH, 0.34, (s * W) / 2, colH / 2, 0.17), box(colR * 2.0, colR * 1.1, 0.42, (s * W) / 2, colH - colR * 0.55, 0.21), box(colR * 2.1, colR * 0.5, 0.42, (s * W) / 2, colR * 0.25, 0.21)); // antae
   const y0 = colH, y1 = colH + entH, path = [[-hw, 0], [-hw, f], [hw, f], [hw, 0]].reverse();
   parts.push(moulding(architraveProfile(y0, entH), path), moulding(corniceProfile(y1), path), dentils(path, y1 + 0.15));
@@ -184,7 +195,7 @@ export function templeFront({ n, spacing, colH, colR, depth, order = 'corinthian
   for (let i = 0; i < n; i++) parts.push(box(0.36, 0.22, f, -W / 2 + i * spacing, y0 + entH * 0.45 - 0.14, f / 2));
   const cap = pediment(hw, f, y1+.94, pitch);
   parts.push(cap.stone);
-  return {stone: merge(parts), roof: cap.roof, hw, f, top: cap.top, frieze: y0 + entH*.72, entH};
+  return {stone: merge(parts), col, roof: cap.roof, hw, f, top: cap.top, frieze: y0 + entH*.72, entH};
 }
 
 export function pediment(hw, f, top, pitch) {

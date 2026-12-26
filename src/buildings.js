@@ -814,13 +814,15 @@ export function buildBuildingMeshes(world, root, { displayName, STONE }) {
 
     const campus = b.k === 'campus' || (b.n && world.inCampus(cx, cz) && b.k !== 'house') || (world.inCampus(cx, cz) && b.k === 'other' && area > 600);
     const style = /^(Armstrong|Kathy Crow|Crum|Loyd|Ware) Commons$/.test(b.n || '') ? 'commons' : b.n === 'George W. Bush Presidential Center' ? 'bush' : b.n === 'Meadows Museum' ? 'meadows' : b.n === 'Highland Park United Methodist Church' ? 'gothic' : STONE[b.n] ? 'stone' : campus ? 'campus' : b.k === 'house' ? 'house' : 'other';
-    const bay = b.bay ?? STYLE[style].bay, floor = b.storey ?? STYLE[style].floor, plain = b.bay || b.n === 'Dallas Hall' ? 0.25 : 0; // plain: brick corners, no stone quoins
+    const dallas = b.n === 'Dallas Hall';
+    const bay = dallas ? 3.72 : b.bay ?? STYLE[style].bay, floor = b.storey ?? STYLE[style].floor, plain = b.bay || b.n === 'Dallas Hall' ? 0.25 : 0; // plain: brick corners, no stone quoins
     let tint;
     if (style === 'campus') { const v = 0.92 + R() * 0.12; tint = new THREE.Color(v, v * (0.97 + R() * 0.05), v * (0.97 + R() * 0.05)); }
     else if (style === 'stone' || style === 'bush' || style === 'meadows' || style === 'gothic' || style === 'commons') tint = C('#ffffff');
     else if (style === 'house') tint = C(pick(houseWalls));
     else tint = C(pick(otherWalls));
 
+    if (dallas) tint.setRGB(1.24,1.09,.98);
     if (b === world.dedman?.building || world.cox?.halls.includes(b)) return; // preserve seeded colour sequence for later halls
     const georgian = style === 'campus' || style === 'stone' || style === 'bush' || style === 'meadows' || style === 'gothic' || style === 'commons';
     const raise = georgian ? 0.85 : style === 'house' ? 0.5 : 0.12; // Georgian halls sit up on a raised basement
@@ -887,11 +889,13 @@ export function buildBuildingMeshes(world, root, { displayName, STONE }) {
         const H = wallTop - F, clear = L < 3 ? 0 : 1;
         const yt = georgian ? h - 0.3 : wallTop; // the frieze and dentils are part of the panel
         const entry = home && residence[0] === i;
-        const bays = entry ? residence[1] : L < 1.7 ? 0 : Math.max(clear, Math.round((L - (georgian ? 0.8 : 0)) / bay));
-        const floors = home ? home.floors : east ? 3 : Math.max(1, Math.round(H / floor));
+        const northGable = dallas && az<3 && bz<3;
+        const southPorch = dallas && az===31.6 && bz===31.6;
+        const bays = southPorch ? 7 : northGable ? 3 : dallas && L<2.1 ? 0 : entry ? residence[1] : L < 1.7 ? 0 : Math.max(clear, Math.round((L - (georgian ? 0.8 : 0)) / bay));
+        const floors = dallas ? 3 : home ? home.floors : east ? 3 : Math.max(1, Math.round(H / floor));
         // Fractional bay count identifies the opening occupied by the entry.
         const slot = entry ? (residence[2]+1)/32 : plain;
-        if (!LITE && style === 'campus' && L > 2.5 && H / floors > 2.8 && bays && L / bays > 2.15) {
+        if ((!LITE || dallas) && style === 'campus' && L > 2.5 && H / floors > 2.8 && bays && L / bays > 2.15) {
           const key = Math.floor(cx / 140) + ':' + Math.floor(cz / 140);
           if (!trim.has(key)) trim.set(key, []);
           const parts = trim.get(key), dx = (bx-ax)/L, dz = (bz-az)/L;
@@ -909,7 +913,9 @@ export function buildBuildingMeshes(world, root, { displayName, STONE }) {
             const rise = Math.min(fh - sill - .55, fh > 6.5 ? Math.min(6.4,fh-3.2) : floors > 2 && floorIndex === floors-1 ? 1.55 : 2.15);
             const y = F + floorIndex * fh + sill;
             for (let j = 0; j < bays; j++) {
-              const u = (j + .5) * L / bays;
+              const u = southPorch ? L*.5 + [-10.025,-6.2,-3.1,0,3.1,6.2,10.025][j]
+                : northGable ? L*.5 + (j-1)*3.4 : (j + .5) * L / bays;
+              if (southPorch && j===3 && floorIndex<2) continue;
               piece(u, y-.079, span, .145, .135);
               if (arch) {
                 piece(u, y + Math.min(2.95, fh - sill - .55) + .115, .2, .285, .105);
@@ -952,7 +958,18 @@ export function buildBuildingMeshes(world, root, { displayName, STONE }) {
           piece(L/2, wallTop + .086, L, .095, .145);
           if (floors > 1 && L > 5) piece(L/2, F+fh-.1, L, .105, .10);
         }
-        W.wallQuad([ax, base, az], [bx, base, bz], [bx, yt, bz], [ax, yt, az], tint, L, 0, yt - F,
+        if (northGable || southPorch) {
+          // The three central window stacks span only part of the north
+          // pavilion. Leave full-height brick shoulders on either side.
+          // On the south, align the central five stacks with the gaps
+          // between the columns so no half-arches meet the doorframe.
+          const cut = (L-(northGable ? 10.2 : 15.5))/2;
+          const edge = northGable ? 0 : 1;
+          const pt = (u,y) => [ax+(bx-ax)*u/L,y,az+(bz-az)*u/L];
+          for(const [a,b,n] of [[0,cut,edge],[cut,L-cut,bays-2*edge],[L-cut,L,edge]]) {
+            W.wallQuad(pt(a,base),pt(b,base),pt(b,yt),pt(a,yt),tint,b-a,0,yt-F,[b-a,H,n+slot,floors+(southPorch && n===5 ? 7/16 : 0)]);
+          }
+        } else W.wallQuad([ax, base, az], [bx, base, bz], [bx, yt, bz], [ax, yt, az], tint, L, 0, yt - F,
           [L, H, (east ? Math.round(L / (harold ? 4.24 : 3.64)) + .25 : bays + slot), floors + pattern/16]);
       }
       const pa = u / 2.4, pb = (u + L) / 2.4;
@@ -988,13 +1005,14 @@ export function buildBuildingMeshes(world, root, { displayName, STONE }) {
         maxRise = rise;
         pitch = Math.min(1.12, Math.max(.42, rise / (Math.sqrt(area)*.26)));
       }
-      if (b.n === 'Dallas Hall') { pitch = 0.32; maxRise = 3; } // the dome (modelled separately) skews its lidar ridge
+      if (dallas) { pitch = .097; maxRise = .92; } // the dome (modelled separately) skews its lidar ridge
       let slate = roofC.clone();
       // aerial photo roof colours are hazy: deepen them a touch
       slate.multiplyScalar(0.88);
       // 2014 Residential Commons: Evergreen "royal purple" slate with copper dormer roofs
       const resCommons = /^(Armstrong|Kathy Crow|Crum|Loyd|Ware) Commons$/.test(b.n || '');
       if (resCommons) slate = C('#4a4846');
+      if (dallas) slate = C('#748187');
       done = roofs[bi] && skeletonRoof(T.slate, T.roof, roofs[bi], h, pitch, maxRise, slate, ((georgian && h >= 9) || resCommons) && b.n !== 'Dallas Hall', resCommons ? C('#7fae98') : slate);
       if (done) {
         stats.skeleton++;
@@ -1151,7 +1169,16 @@ export function buildAerialGround(root, manifest, onTile, lawn) {
             vec2 band = abs(fract(vWXZ / 6.0 + 0.5) - 0.5) * 6.0;
             float bandM = 1.0 - smoothstep(0.17, 0.17 + fwidth(vWXZ.x) * 1.5, min(band.x, band.y));
             vec3 stone = vec3(0.52, 0.46, 0.365) * (0.92 + 0.12 * fine) * mix(1.0, cl, 0.6);
-            pav = mix(pav, stone, bandM);
+            // The flagpole court is a much lighter paver field with two
+            // grass islands cut out of it. Share the terrain material so
+            // there is no competing surface at the curb or extra draw.
+            if (abs(vWXZ.x+20.) < 29. && vWXZ.y>200. && vWXZ.y<295.) {
+              vec2 q = abs(vWXZ - vec2(-20.2,248.7));
+              float island = max(3.25-q.x, length(vec2(max(q.x-6.1,0.),q.y))-4.1);
+              float aa = max(.01, fwidth(island));
+              pav = mix(pav,stone,vWXZ.y<224.6 ? .38 : .76);
+              pav = mix(turf,pav,smoothstep(-aa,aa,island));
+            } else pav = mix(pav,stone,bandM);
             float kerb = 1.0 - smoothstep(0.52, 0.62, plaza);
             pav = mix(pav, stone * 1.08, kerb);
             // keep the photo's light (tree / building shade) but softened; real shadows fall on top
@@ -1267,7 +1294,7 @@ function closestEdge(info, x, z) {
  * A flight of steps leaving a wall/podium edge at P (unit vectors t along the edge, n outward),
  * from level F down to the terrain, with an optional landing. Adds geometry to buf and a walkable patch.
  */
-export function stairFlight(world, buf, P, t, n, half, F, landing, style, finish) {
+export function stairFlight(world, buf, P, t, n, half, F, landing, style, finish, raked = false) {
   const georgian = style === 'georgian';
   const tread = 0.32;
   const gAt = (x, z) => world.groundHeight(x, z); // terrain plus porticoes / other steps
@@ -1305,6 +1332,13 @@ export function stairFlight(world, buf, P, t, n, half, F, landing, style, finish
   }
   if (georgian && k > 2) { // low stone cheek walls
     for (const side of [-1, 1]) {
+      if (raked) {
+        // The south stair has its own continuous rake, wider than the
+        // generic stepped coping. Keep its collision boundary in sync.
+        for (let d=0; d<=dEnd+.22; d+=.56) world.addCircleCollider(
+          P[0]+t[0]*side*(half+.56)+n[0]*d, P[1]+t[1]*side*(half+.56)+n[1]*d, .48, F+.4);
+        continue;
+      }
       const u0 = side < 0 ? -half - 0.4 : half, u1 = side < 0 ? -half : half + 0.4;
       if (landing > 0) orientedBox(buf, P, t, n, u0, u1, 0, landing, yb, F + 0.45, stone, riserC);
       for (let i = 1; i < k; i++) orientedBox(buf, P, t, n, u0, u1, landing + (i - 1) * tread, landing + i * tread, yb, F + 0.45 - i * r, stone, riserC);
@@ -1371,6 +1405,8 @@ export function buildEntrances(world, root) {
       if (half < 0.6) continue;
       const sAlong = Math.max(half + 0.3, Math.min(e.L - half - 0.3, e.s));
       const P = [e.ax + t[0] * sAlong, e.az + t[1] * sAlong];
+      // The six-column porch has a full-height portal and its own stair.
+      if (info.name==='Dallas Hall' && Math.abs(P[1]-31.6)<.1 && Math.abs(P[0]+14.9)<5) continue;
       (world.doorPts ||= []).push([P[0], P[1], half + 1.8, n[0], n[1], t[0], t[1], half, georgian && (main || info.area > 1500), info.style]); // keep foundation planting clear of entries
       const F = info.F;
       // door + surround
@@ -1405,10 +1441,15 @@ export function buildEntrances(world, root) {
       if (stairFlight(world, buf, P, t, n, half, info.F, georgian ? 1.5 : 1.0, georgian ? 'georgian' : info.style)) steps++;
     }
   }
-  if (buf.pos.length) root.add(buf.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide })));
+  if (buf.pos.length) {
+    const steps = buf.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .9, side: THREE.DoubleSide }));
+    steps.userData.staticTile = true;
+    root.add(steps);
+  }
   if (doors.pos.length) {
     const m = doors.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
     m.castShadow = false;
+    m.userData.staticTile = true;
     root.add(m);
   }
   return { doors: doorsN, stairs: steps };
@@ -1437,5 +1478,9 @@ export function buildStepWays(world, root) {
       for (let s = 0; s < k; s++) orientedBox(buf, P, n, dir, -half, half, s * run, (s + 1) * run, yb, ha - s * rr, stone, riser);
     }
   }
-  if (buf.pos.length) root.add(buf.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide })));
+  if (buf.pos.length) {
+    const steps = buf.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .9, side: THREE.DoubleSide }));
+    steps.userData.staticTile = true;
+    root.add(steps);
+  }
 }

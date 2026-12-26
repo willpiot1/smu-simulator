@@ -116,6 +116,18 @@ export function fountain({ x, z, y, r, plume = 3.6 }) {
   const w = new THREE.Mesh(new THREE.CircleGeometry(r + 0.02, 64).rotateX(-Math.PI / 2), waterMaterial({ x, z, r, land, deep: 0.42 }));
   w.name = 'Fountain water'; w.position.y = 0.36; w.receiveShadow = true;
   g.add(st, w);
+  // Radial mortar joints on the limestone coping. Reuse the pool stone
+  // and keep the cast rim and inset shadow line in one draw each.
+  const cuts = [];
+  for(let i=0; i<32; i++) {
+    const angle=i*Math.PI/16;
+    cuts.push(K.box(.013,.012,.55,0,.57,r+.30).rotateY(angle),
+      K.box(.013,.083,.012,0,.487,r+.64).rotateY(angle));
+  }
+  cuts.push(K.lathe([[r+.492,.346],[r+.49,.366]],96));
+  const joints = new THREE.Mesh(K.merge(cuts),K.stone('#786d5d'));
+  joints.receiveShadow=true;
+  g.add(joints);
   let s = 90210; const R = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
   const A = [], B = [], G = 9.81, nJ = Math.max(18, Math.round(launch * 2 * Math.PI / 0.62));
   const vy = Math.sqrt(2 * G * Math.min(1.25, 0.55 + r * 0.14)), T = (vy + Math.sqrt(vy*vy + 2*G*.04)) / G, vr = (launch - land) / T;

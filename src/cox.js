@@ -450,6 +450,7 @@ export function buildCox(world) {
     const geometry=mergeGeometries(geos.map(g=>g.index?g.toNonIndexed():g));
     const mesh=new T.Mesh(geometry,m);
     mesh.receiveShadow=true;
+    mesh.userData.staticTile=true;
     mesh.castShadow=m!==lamp && m!==pane && m!==glazing;
     group.add(mesh);
   }

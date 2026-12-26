@@ -161,6 +161,7 @@ export function buildCourt({world,group,Y,Z,box,cyl,beam,solid,add,text,material
   const plant=new T.InstancedMesh(new T.IcosahedronGeometry(.655,1),
     new T.MeshStandardMaterial({color:0x172211,roughness:1}),shrubs.length);
   shrubs.forEach(({m,c},i)=>{plant.setMatrixAt(i,m);plant.setColorAt(i,c);});
+  plant.userData.fixedBatch=true;
   plant.castShadow=plant.receiveShadow=true;world.root.add(plant);
   trailingPlants(world.root,shrubs);
   for (const z of [-6,-2,2,6]) {

@@ -209,6 +209,21 @@ function start(S) {
     if (coarse) player.yaw = player.camYaw;
     if (resumed) return;
     if (LITE) store.set('look', look);
+    const hilltop = {
+      '#dallas-hall':['Dallas Hall',-.156],
+      '#quad':['Main Quad',.035],
+      '#fountain':['Commons Fountain',-.025],
+      '#flagpole':['The Flagpole',-.193],
+      '#boulevard':['The Boulevard',.034],
+    }[location.hash];
+    if (hilltop) {
+      const arrival = world.findNamed(hilltop[0])?.arrival;
+      if (arrival) {
+        player.teleport(...arrival);
+        player.camPitch = hilltop[1];
+        return;
+      }
+    }
     if (location.hash === '#rankin') {
       player.teleport(-530,-425,-1.91);
       player.camPitch = -.025;

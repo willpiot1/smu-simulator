@@ -114,7 +114,36 @@ export class GameDay {
 
   // ----- tailgaters, grills, flags and cornhole along the Boulevard tents -----
   tailgate(R) {
-    const spots = this.L.tailgateSpots || [];
+    // Only build tents when the event is prepared. Keep the band lane
+    // open, leave room for mature trunks and keep tables off the asphalt.
+    const spots = [], posts = [], tables = [], canopies = [[],[],[]];
+    this.tables = [];
+    for (let z = 292; z < 470; z += 8.5) for (const side of [-1,1]) {
+      if (R() < .15) continue;
+      const x = this.L.boulevardXAt(z) + side * 6.26;
+      if (this.L.treeCrowns.some(([a,,b]) => Math.abs(a-x)<2.35 && Math.abs(b-z)<2.35)) continue;
+      const y = terrainHeight(x,z);
+      spots.push([x,z,side]);
+      canopies[Math.floor(R()*3)].push(new THREE.ConeGeometry(2.54,1,4).rotateY(Math.PI/4).translate(x,y+3,z),
+        new THREE.BoxGeometry(3.59,.14,3.59).translate(x,y+2.44,z));
+      for (const dx of [-1.6,1.6]) for (const dz of [-1.6,1.6]) {
+        const d = terrainHeight(x+dx,z+dz);
+        posts.push(new THREE.CylinderGeometry(.04,.04,y+2.55-d,6).translate(x+dx,(y+2.45+d)/2,z+dz));
+        posts.push(new THREE.CylinderGeometry(.032,.032,.94,6).translate(x+dx*.48,y+.3,z+dz*.19));
+      }
+      tables.push(new THREE.BoxGeometry(1.8,.08,.8).translate(x,y+.8,z));
+      this.tables.push(this.world.addCircleCollider(x,z,.9,y+1));
+    }
+    const add = (parts,color) => {
+      if (!parts.length) return;
+      const o = new THREE.Mesh(merge(parts),new THREE.MeshStandardMaterial({color}));
+      o.castShadow = o.receiveShadow = true;
+      this.group.add(o);
+    };
+    canopies.forEach((parts,i) => add(parts,['#c8102e','#354ca1','#f4f4f0'][i]));
+    add(posts,'#b7b9bb');
+    add(tables,'#f4f4f0');
+    this.setTables(false);
     const grillMat = new THREE.MeshStandardMaterial({ color: '#1b1c1f', roughness: 0.4, metalness: 0.6 });
     const smokeMat = new THREE.SpriteMaterial({ map: smokeTexture(), transparent: true, depthWrite: false, opacity: 0.7 });
     const flagMats = [flagTexture('SMU', '#c8102e'), flagTexture('PONY UP', '#354ca1'), flagTexture('SMU', '#354ca1'), flagTexture('MUSTANGS', '#c8102e')]
@@ -269,9 +298,14 @@ export class GameDay {
     this.run = null;
   }
 
+  setTables(on) {
+    for (const table of this.tables) table.h = on ? terrainHeight(table.x, table.z)+1 : -Infinity;
+  }
+
   setActive(on) {
     if (on === this.active) return;
     if (on) prepareEvent(this);
+    this.setTables(on);
     this.active = on;
     this.group.visible = on;
     this.npcs.setActive(this.extras, on);
@@ -466,7 +500,7 @@ export class CelebrationOfLights {
       for (let k = 0; k < 1500; k++) { // white mini lights tucked through the branches
         const u = 1 - Math.sqrt(R()), hy = 1.1 + u * (H - 1.7), rr = firRadius(hy, H, 3.9) * (0.72 + R() * 0.3), a = R() * 6.283; push(tx + Math.cos(a) * rr, ty + hy - 0.1, tz + Math.sin(a) * rr, warm, 0.9);
       }
-      this.world.addCircleCollider(tx, tz, 3.2, ty + H);
+      this.firCollider = this.world.addCircleCollider(tx, tz, 3.2, -Infinity);
       this.uniforms.uOrigin.value.copy(this.treePos);
       // carolers in a semicircle facing the Quad
       const looks = ['#1f4a2a', '#c8102e', '#2b3a5c', '#7a1022', '#f4f4f0', '#354ca1'];
@@ -547,6 +581,7 @@ export class CelebrationOfLights {
   setActive(on) {
     if (on === this.active) return;
     if (on) prepareEvent(this);
+    if (this.firCollider) this.firCollider.h = on ? this.treePos.y+12 : -Infinity;
     this.active = on;
     this.group.visible = on;
     this.npcs.setActive(this.extras, on);

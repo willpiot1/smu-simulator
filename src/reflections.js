@@ -109,7 +109,7 @@ export class WaterView {
         // pass. Omit road paint and ground below the pool's raised lip.
         scene.traverseVisible(obj => {
           if (!obj.isMesh) return;
-          if (obj.userData.roadBatch || obj.userData.gridCells || obj.isInstancedMesh ||
+          if (obj.userData.roadBatch || obj.userData.gridCells || (obj.isInstancedMesh && !obj.userData.colonnade) ||
               (obj.isSkinnedMesh && this.capturePoint.setFromMatrixPosition(obj.matrixWorld).distanceToSquared(eye.position) > 32*32)) {
             visible.push(obj);
             obj.visible = false;

@@ -114,7 +114,17 @@ function fixedBatch(mesh, hidden) {
     bounds.radius += .5;
     items.push({ m: matrix.clone(), c: mesh.instanceColor && tint.clone(), bounds });
   }
-  return frustum => fillInstances(mesh, items, frustum, hidden);
+  const distant = mesh.userData.distantColumn?.();
+  const bounds = distant && mesh.boundingSphere.clone().applyMatrix4(mesh.matrixWorld);
+  return (frustum,eye) => {
+    if (distant) {
+      // Small hysteresis keeps faces stable as the player stops or turns
+      // on a boundary. Full geometry is always used for live shadows.
+      const far = frustum && eye && bounds.distanceToPoint(eye) > (mesh.geometry===g ? 91 : 81);
+      mesh.geometry = far ? distant : g;
+    }
+    fillInstances(mesh, items, frustum, hidden);
+  };
 }
 
 // LOD selection and frustum tests have different lifetimes. Turning in place
@@ -225,6 +235,6 @@ export function campusBatches(scene, buildings = []) {
     lastVP.copy(vp);
     clipped = !!frustum;
     walls.prepare(frustum,eye);
-    for (const draw of update) draw(frustum);
+    for (const draw of update) draw(frustum,eye);
   };
 }

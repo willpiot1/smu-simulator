@@ -1,3 +1,4 @@
+import { flagCourt, hilltopTrees, dallasWings, southSteps, colonnade } from './hilltop.js';
 import { eastHalls } from './eastHalls.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -96,9 +97,9 @@ export class Landmarks {
     this.moodyFront();
     this.stadium();
     this.washburne();
-    this.flagpole();
     this.boulevard();
     this.mainQuadGardens();
+    this.flagpole();
     this.fountains();
     this.sculptures();
     this.statues();
@@ -123,39 +124,44 @@ export class Landmarks {
     if (this.stairBuf.pos.length) this.group.add(this.stairBuf.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide })));
   }
 
-  // ---------- Dallas Hall: rotunda dome + Ionic portico facing south down Bishop Blvd ----------
+  // ---------- Dallas Hall: rotunda dome + Corinthian portico facing south down Bishop Blvd ----------
   dallasHall() {
     const b = this.world.findNamed('Dallas Hall');
     if (!b) return;
     const bb = bbox(b.pts), h = b.h;
     const g = new THREE.Group();
     // Proportions scaled from photographs: a stepped brick drum wider than the portico, low copper saucer dome, crested crown
-    const cx = bb.cx, cz = bb.cz, R = 11.5, lime = K.stone();
+    const cx = -14.9, cz = 21.97, R = 11.51, lime = K.stone();
     g.position.set(cx, h, cz);
     const add = (geo, m, shadow = true) => { const o = new THREE.Mesh(geo, m); o.castShadow = shadow; o.receiveShadow = true; g.add(o); return o; };
     const brickUV = surfaceMaterial('brick', { color: '#e8dcd8', uv: true });
-    const zf = bb.maxz - cz, bw = 13.6; // front wall, half width of the centre block
+    const zf = 31.6 - cz, bw = 13.6; // front wall, half width of the centre block
     // attic of the centre block with its own entablature and corner balustrades
     const block = [[bw, -12.5], [bw, zf + 0.02], [-bw, zf + 0.02], [-bw, -12.5]];
     add(K.merge([K.moulding(K.architraveProfile(-0.75, 1.25), block, true), K.moulding(K.corniceProfile(0.5), block, true), K.dentils(block, 0.65, { closed: true }),
       K.box(bw * 2, 0.2, zf + 12.5, 0, 1.42, (zf - 12.5) / 2),
       K.balustrade([[bw - 0.3, -2], [bw - 0.3, zf - 0.35], [7.9, zf - 0.35]], 1.5, 1.35), K.balustrade([[-7.9, zf - 0.35], [-bw + 0.3, zf - 0.35], [-bw + 0.3, -2]], 1.5, 1.35)]), lime);
+    const rearRails = [];
+    for (const side of [-1,1]) {
+      rearRails.push(K.balustrade([[side*13.25,-2.15],[side*13.25,-12.1],[side*9.8,-12.1]],1.48,1.04));
+    }
+    add(K.merge(rearRails), lime);
     // The north elevation in the campus aerial has a brick tympanum
     // between the two slate hips. Fit the rake to the surveyed return.
-    const north = K.pediment(9.03, 3.6, 1.46, .315);
-    const backZ = bb.minz - cz + 3.54;
-    for (const [geo, mat] of [[north.stone,lime], [north.roof,stdMat('#687173')]]) {
-      add(geo.rotateY(Math.PI-.028).translate(.68,0,backZ),mat);
+    const north = K.pediment(9.03, 7.11, .13, .315);
+    const backZ = bb.minz - cz + 7.35;
+    for (const [geo, mat] of [[north.stone,lime], [north.roof,surfaceMaterial('stone',{color:'#70828e',scale:.78,side:THREE.DoubleSide})]]) {
+      add(geo.rotateY(Math.PI-.028).translate(.84,0,backZ),mat);
     }
     const brickFace = new THREE.Shape();
     brickFace.moveTo(-8.65,0); brickFace.lineTo(8.65,0); brickFace.lineTo(0,2.73); brickFace.closePath();
     const triangle = new THREE.ShapeGeometry(brickFace);
     const uv = triangle.attributes.uv;
     for (let i=0; i<uv.count; i++) uv.setXY(i,uv.getX(i)*.54,uv.getY(i)*.54);
-    add(triangle.translate(0,1.76,3.619).rotateY(Math.PI-.028).translate(.68,0,backZ),brickUV);
+    add(triangle.translate(0,.32,7.12).rotateY(Math.PI-.028).translate(.84,0,backZ),brickUV);
     // octagonal drum stage with windows
     const oct = (ap) => Array.from({ length: 8 }, (_, k) => { const a = -(k + 0.5) * Math.PI / 4, q = ap / Math.cos(Math.PI / 8); return [Math.cos(a) * q, Math.sin(a) * q]; });
-    const o1 = oct(12.6), wb = new Buf(true), y0 = 1.5, y1 = 5.7;
+    const o1 = oct(12.6), wb = new Buf(true), y0 = 1.5, y1 = 4.97;
     for (let k = 0; k < 8; k++) { const [bx, bz] = o1[k], [ax, az] = o1[(k + 1) % 8], L = Math.hypot(bx - ax, bz - az);
       wb.wallQuad([bx, y0, bz], [ax, y0, az], [ax, y1, az], [bx, y1, bz], new THREE.Color('#ffffff'), L, 0, y1 - y0, [L, y1 - y0, 3, 1]); }
     const wm = wb.mesh(wallMaterial('campus')); g.add(wm);
@@ -163,20 +169,17 @@ export class Landmarks {
     add(K.merge([K.moulding([[0, y0 - 0.05], [0.12, y0 - 0.05], [0.12, y0 + 0.3], [0, y0 + 0.4]], o1r, true), K.moulding(K.corniceProfile(y1 - 0.02, 1.02), o1r, true), K.dentils(o1r, y1 + 0.14, { closed: true }),
       K.lathe([[13.0, y1 + 0.95], [12.05, y1 + 1.06]], 8)]), lime);
     // round brick ring, stone cap
-    const ring = new THREE.CylinderGeometry(12.0, 12.0, 2.0, 96, 1, true).translate(0, y1 + 1.95, 0), ru = ring.attributes.uv;
-    for (let k = 0; k < ru.count; k++) ru.setXY(k, ru.getX(k) * 2 * Math.PI * 12.0, ru.getY(k) * 2.0);
+    const ring = new THREE.CylinderGeometry(12.0, 12.0, 1.04, 96, 1, true).translate(0, y1 + 1.47, 0), ru = ring.attributes.uv;
+    for (let k = 0; k < ru.count; k++) ru.setXY(k, ru.getX(k) * 2 * Math.PI * 12.0, ru.getY(k) * 1.04);
     add(ring, brickUV);
     add(K.lathe([[12.0, y1 + 1.0], [12.14, y1 + 1.0], [12.14, y1 + 1.2], [12.02, y1 + 1.24]], 96), lime);
-    const yb = y1 + 2.95, copper = K.copperMaterial(), copperPlain = K.copperMaterial(false);
+    const yb = y1 + 1.99, copper = K.copperMaterial(), copperPlain = K.copperMaterial(false);
     add(K.domeShell([[12.0, yb - 0.06], [12.34, yb - 0.02], [12.36, yb + 0.12], [12.2, yb + 0.2], [12.0, yb + 0.3], [11.9, yb + 0.72], [11.62, yb + 0.80]], 128, 32), copperPlain);
-    const rise = 5.9, prof = [];
+    const rise = 4.81, prof = [];
     for (let k = 0; k <= 26; k++) { const a = (k / 26) * Math.PI / 2; const x = Math.cos(a) * R * 1.01; if (x < 2.45) break; prof.push([x, yb + 0.80 + Math.sin(a) * rise]); }
     add(K.domeShell(prof, 128, 64), copper);
-    const battens = [];
-    const ridge = new THREE.CatmullRomCurve3(prof.map(([r,y]) => new THREE.Vector3(0,y+.018,r+.018)));
-    const rib = new THREE.TubeGeometry(ridge, 24, .032, 5, false);
-    for (let i=0; i<64; i++) battens.push(rib.clone().rotateY(i*Math.PI/32));
-    add(K.merge(battens),stdMat('#61958a',.58,.34));
+    // Copper seams are filtered in the shell material. A second set
+    // of coincident tubes shimmered against the sky at street level.
     const topY = prof[prof.length - 1][1];
     this.dallasDome = { x: cx, z: cz, y: h + yb + 0.8, r: R, rise, eave: h };
     // crown: curb, cresting of palmettes, skylight and finial
@@ -190,7 +193,9 @@ export class Landmarks {
     this.group.add(g);
     this.extraAnchors.push(new THREE.Vector3(cx, h + 12, cz));
     // Six-column portico on the south face, up on a podium with a broad flight of steps
-    const faceZ = bb.maxz;
+    dallasWings(this,b);
+    b.arrival = [-15.36,73.5,Math.PI];
+    const faceZ = 31.6;
     const colH = h - b.floor - 0.65;
     const front = this.portico('Dallas Hall', [cx, faceZ + 80], 6, colH, { depth: 5.5, spacing: 3.1, colR: 0.68, stairs: 0.46, order: 'corinthian', pitch: 0.35, portal: true, label: 'DALLAS HALL' });
     const depth = 5.5;
@@ -353,7 +358,11 @@ export class Landmarks {
   portico(name, toward, n, colH, opts = {}) {
     const b = this.world.findNamed(name);
     if (!b) return null;
-    const e = this.facadeEdge(b, toward, opts.minL ?? 14);
+    // The three nearly parallel south faces are stepped. Fit the porch
+    // to the middle wall, not the combined extent of both wings.
+    const e = name === 'Dallas Hall'
+      ? { L:24.6, mx:-14.9, mz:31.6, dx:1, dz:0, nx:0, nz:1 }
+      : this.facadeEdge(b, toward, opts.minL ?? 14);
     if (!e) return null;
     const { L, mx, mz, dx, dz, nx, nz } = e;
     const depth = opts.depth ?? 4.6, colR = opts.colR ?? 0.46;
@@ -370,24 +379,35 @@ export class Landmarks {
     g.add(podium);
     const order = opts.order || 'ionic', T = K.templeFront({ n, spacing, colH, colR, depth: depth + 0.35, order, pitch: opts.pitch ?? 0.38 });
     const front3 = new THREE.Mesh(T.stone, K.stone(order === 'corinthian' ? K.LIMESTONE : K.CASTSTONE)), roof = new THREE.Mesh(T.roof, new THREE.MeshStandardMaterial({ color: '#5d6668', roughness: 0.8, side: THREE.DoubleSide }));
+    const columns = colonnade(g,T.col,front3.material,n,order,colR,colH);
     for (const o of [front3, roof]) { o.castShadow = o.receiveShadow = true; g.add(o); }
     for (let i = 0; i < n; i++) {
       const x = -((n - 1) * spacing) / 2 + i * spacing, zc = depth + 0.35 - colR * 1.5;
+      columns.setMatrixAt(i,new THREE.Matrix4().makeTranslation(x,0,zc));
       const sgn = nx * -dz + nz * dx >= 0 ? 1 : -1; // local x maps to +/- the edge direction
       this.world.addCircleCollider(mx + nx * zc + dx * x * sgn, mz + nz * zc + dz * x * sgn, colR + 0.15, F + colH);
     }
     if (opts.label) { // name cut into the frieze
       const plaque = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(T.hw * 1.7, 12.5), 0.95), new THREE.MeshStandardMaterial({ map: friezeLabelTexture(opts.label, true), transparent: true, roughness: 0.9, depthWrite: false }));
       plaque.position.set(0, T.frieze, T.f + 0.05);
+      if (opts.portal) plaque.scale.set(1.28,1.37,1);
       g.add(plaque);
     }
     if (opts.portal) { // tall bronze doors in a stone aedicule
       const dark = new THREE.MeshStandardMaterial({ color: '#1d1a16', roughness: 0.42, metalness: 0.35 }), glass = new THREE.MeshStandardMaterial({ color: '#203038', roughness: 0.115, metalness: .22, emissive: '#cb8042', emissiveIntensity: 0 });
+      // Catch sky and tree light at the top of the glass, with a warm
+      // interior tint below. The kick plate sits clear of the door stiles.
+      glass.color.set('#455961');
+      glass.envMapIntensity = 1.45;
+      glass.vertexColors = true;
       const pw = 1.35, ph = 5.2;
       const st = new THREE.Mesh(K.merge([K.box(0.5, ph + 0.4, 0.4, -pw - 0.27, (ph + 0.4) / 2, 0.15), K.box(0.5, ph + 0.4, 0.4, pw + 0.27, (ph + 0.4) / 2, 0.15), K.box(pw * 2 + 1.06, 0.55, 0.42, 0, ph + 0.28, 0.16), K.moulding(K.corniceProfile(ph + 0.55, 0.62), [[pw + 0.6, 0], [pw + 0.6, 0.36], [-pw - 0.6, 0.36], [-pw - 0.6, 0]]), K.box(0.3, 0.8, 0.5, -pw - 0.27, ph + 0.1, 0.36), K.box(0.3, 0.8, 0.5, pw + 0.27, ph + 0.1, 0.36)]), K.stone());
       const dg = [K.box(pw * 2, 0.16, 0.14, 0, 2.9, 0.06), K.box(0.1, ph, 0.14, 0, ph / 2, 0.06), K.box(pw * 2, 0.12, 0.12, 0, ph - 0.05, 0.06)];
       for (const q of [-1, 1]) { for (const x of [0.12, 0.62, 1.2]) dg.push(K.box(0.12, ph, 0.12, q * x, ph / 2, 0.05)); for (const y of [0.35, 1.2, 2.1, 3.6, 4.35]) dg.push(K.box(pw, y < 0.5 ? 0.7 : 0.09, 0.1, q * pw / 2, y, 0.05)); }
       const gm = new THREE.Mesh(new THREE.PlaneGeometry(pw * 2, ph).translate(0, ph / 2, 0.045), glass);
+      gm.geometry.setAttribute('color',new THREE.Float32BufferAttribute([
+        .92,1,1,.97,1,1,.29,.24,.21,.42,.34,.27
+      ],3));
       gm.position.z = .19; // clear of the wall's raised sill
       this.nightGlows.push({mat:glass,max:.68});
       const trim = [], panes = [];
@@ -397,7 +417,7 @@ export class Landmarks {
         const pull = sign*.243;
         for (const y of [.85,1.48]) trim.push(metalBar([pull,y,.28],[pull,y,.408],.026));
         trim.push(metalBar([pull,.81,.408],[pull,1.52,.408],.032,12));
-        trim.push(K.box(1.04,.26,.04,sign*.7,.2,.32));
+        trim.push(K.box(1.04,.26,.04,sign*.7,.2,.351));
         // Suspended hexagonal porch lanterns, including ribs, finial and hanger.
         const x = sign*spacing, y = 4.82, z = depth*.45;
         dg.push(metalBar([x,y+.52,z],[x,colH+.16,z],.028),
@@ -429,6 +449,7 @@ export class Landmarks {
     });
     const rails = (half, run, rise, count) => {
       if (count < 4) return;
+      southSteps(g,half,run,rise,front,colH);
       const pieces = [], posts = Math.ceil(run/1.12);
       for (const side of [-1,1]) {
         const x = side*(half+.18);
@@ -443,7 +464,7 @@ export class Landmarks {
       const rail = new THREE.Mesh(K.merge(pieces),stdMat('#39342c',.39,.56));
       rail.castShadow = rail.receiveShadow = true; g.add(rail);
     };
-    stairFlight(this.world, this.stairBuf, [mx + nx * front, mz + nz * front], t, nn, width * (opts.stairs ?? 0.38), F, 0, 'georgian', opts.portal ? rails : null);
+    stairFlight(this.world, this.stairBuf, [mx + nx * front, mz + nz * front], t, nn, width * (opts.stairs ?? 0.38), F, 0, 'georgian', opts.portal ? rails : null, opts.portal);
     return { x: mx + nx * front, z: mz + nz * front };
   }
 
@@ -1118,21 +1139,14 @@ export class Landmarks {
     const p = this.world.data.pois.find((q) => q.t === 'flagpole');
     if (!p) return;
     const gy = terrainUnder(circlePts(p.x, p.z, 3.2)).max;
-    const pole = mesh(new THREE.CylinderGeometry(0.11, 0.2, 22, 10), '#e8eaed', true, 0.3, 0.7);
+    const pole = mesh(new THREE.CylinderGeometry(.084, .17, 22, 16), '#e8eaed', true, 0.3, 0.7);
     pole.position.set(p.x, gy + 11, p.z);
     const ball = mesh(new THREE.SphereGeometry(0.32, 10, 8), '#e0b84c', true, 0.25, 0.82);
     ball.position.set(p.x, gy + 22.25, p.z);
-    // Tiered octagonal limestone & brick Flagpole Plaza plinth
-    const tier1 = mesh(new THREE.CylinderGeometry(3.4, 3.6, 0.45, 8), '#a64d3b', true, 0.88);
-    tier1.position.set(p.x, gy - 0.1, p.z);
-    const tier2 = mesh(new THREE.CylinderGeometry(2.3, 2.5, 0.55, 8), '#e3dccb', true, 0.78);
-    tier2.position.set(p.x, gy + 0.35, p.z);
-    const tier3 = mesh(new THREE.CylinderGeometry(0.7, 1.0, 0.65, 8), '#ece6d8', true, 0.74);
-    tier3.position.set(p.x, gy + 0.9, p.z);
-    this.group.add(pole, ball, tier1, tier2, tier3);
-    this.world.addCircleCollider(p.x, p.z, 0.35);
+    this.group.add(pole, ball);
+    flagCourt(this,p,gy,this.plants);
     const mkFlag = (y, tex) => {
-      const geo = new THREE.PlaneGeometry(4.2, 2.6, 16, 6); geo.userData.live = true;
+      const geo = new THREE.PlaneGeometry(4.2, 2.6, 24, 8); geo.userData.live = true;
       geo.translate(2.1, 0, 0);
       const flag = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: tex, side: THREE.DoubleSide }));
       flag.position.set(p.x + 0.15, gy + y, p.z);
@@ -1143,8 +1157,11 @@ export class Landmarks {
         const a = geo.attributes.position.array;
         for (let i = 0; i < a.length; i += 3) {
           const x = base0[i];
-          a[i + 2] = Math.sin(x * 1.4 - t * 5 + y) * 0.22 * (x / 4.2);
-          a[i + 1] = base0[i + 1] - (x / 4.2) * 0.15;
+          const u=x/4.2, v=base0[i+1], phase=x*2.58-t*4.9+.4*v+.22*y;
+          const gust=.69+.24*Math.sin(t*1.73);
+          a[i] = x*(.87+.08*gust)+.053*u*Math.sin(phase*2);
+          a[i+2] = u*gust*(.41*Math.sin(phase)+.12*Math.sin(phase*1.9+v));
+          a[i+1] = v-u*(.32-.21*gust)+u*.064*Math.sin(phase-.7*v);
         }
         geo.attributes.position.needsUpdate = true;
         geo.computeVertexNormals();
@@ -1158,112 +1175,32 @@ export class Landmarks {
     (this.clearings ||= []).push([p.x, p.z, 6.5]);
   }
 
-  // ---------- The Boulevard: tailgate tents along Bishop Blvd ----------
+  // Follow the median, including the small bend south of the Quad.
   boulevard() {
-    const segs = this.world.data.roads.filter((r) => r.n === 'Bishop Boulevard').map((r) => toPts(r.p));
-    // centerline x as a function of z for 280 < z < 480
-    const xAt = (z) => {
-      let best = null, bd = Infinity;
-      for (const p of segs) for (let i = 1; i < p.length; i++) {
-        const [ax, az] = p[i - 1], [bx, bz] = p[i];
-        if ((z - az) * (z - bz) > 0) continue;
-        const t = (z - az) / (bz - az || 1), x = ax + (bx - ax) * t;
-        const d = Math.abs(t - 0.5);
-        if (d < bd) { bd = d; best = x; }
+    const lanes = this.world.data.roads.filter(r => r.n === 'Bishop Boulevard').map(r => toPts(r.p));
+    const xAt = z => {
+      let left = Infinity, right = -Infinity;
+      for (const p of lanes) for (let i=1; i<p.length; i++) {
+        const [x0,z0] = p[i-1], [x1,z1] = p[i];
+        if (z < Math.min(z0,z1) || z >= Math.max(z0,z1)) continue;
+        const x = x0 + (x1-x0)*(z-z0)/(z1-z0);
+        left = Math.min(left,x);
+        right = Math.max(right,x);
       }
-      return best ?? -35;
+      return (left+right)/2;
     };
-    const R = rng(2024);
-    const colors = ['#c8102e', '#354ca1', '#f4f4f0', '#c8102e', '#354ca1'];
-    const canopyParts = {}, legParts = [], tableParts = [];
-    const zone = [];
-    for (let z = 292; z < 470; z += 8.5) {
-      const xc = xAt(z);
-      for (const side of [-1, 1]) {
-        if (R() < 0.15) continue;
-        const x = xc + side * (14 + R() * 6), zz = z + (R() - 0.5) * 2;
-        const c = colors[Math.floor(R() * colors.length)];
-        if (this.world.cox && x>0 && Math.abs(zz-351)<20) continue;
-        const cg = new THREE.ConeGeometry(2.4, 1.0, 4, 1);
-        cg.rotateY(Math.PI / 4);
-        const ty = terrainHeight(x, zz);
-        cg.translate(x, ty + 3.0, zz);
-        (canopyParts[c] ||= []).push(cg);
-        for (const [dx, dz] of [[-1.6, -1.6], [1.6, -1.6], [-1.6, 1.6], [1.6, 1.6]]) {
-          const lg = new THREE.CylinderGeometry(0.04, 0.04, 2.5, 4);
-          lg.translate(x + dx, terrainHeight(x + dx, zz + dz) + 1.25, zz + dz);
-          legParts.push(lg);
-        }
-        const tg = new THREE.BoxGeometry(1.8, 0.08, 0.8);
-        tg.translate(x, ty + 0.8, zz);
-        tableParts.push(tg);
-        this.world.addCircleCollider(x, zz, 0.9, ty + 1.0);
-        (this.tailgateSpots ||= []).push([x, zz, side]);
-      }
-      zone.push([xc, z]);
-    }
-    for (const [c, parts] of Object.entries(canopyParts)) this.group.add(mesh(mergeGeometries(parts), c));
-    this.group.add(mesh(mergeGeometries(legParts), '#cfcfcf'));
-    this.group.add(mesh(mergeGeometries(tableParts), '#f4f4f0'));
-    const L = zone.map(([x, z]) => [x - 26, z]), Rr = zone.map(([x, z]) => [x + 26, z]).reverse();
-    this.boulevardZone = L.concat(Rr);
+    const row = Array.from({length:21}, (_,i) => 292+i*8.5);
+    const edge = side => row.map(z => [xAt(z)+side*26,z]);
+    this.boulevardZone = edge(-1).concat(edge(1).reverse());
     this.boulevardMid = new THREE.Vector3(xAt(380), 0, 380);
     this.boulevardXAt = xAt;
-
-    // Classic SMU Brick & Limestone Gateway Piers framing Bishop Boulevard (north & south)
-    const pierLanternMat = new THREE.MeshStandardMaterial({ color: '#f7f1e3', roughness: 0.25, emissive: '#ffd280', emissiveIntensity: 0 });
-    this.nightGlows.push({ mat: pierLanternMat, max: 2.0 });
-    for (const pz of [282, 478]) {
-      const xc = xAt(pz);
-      for (const side of [-1, 1]) {
-        const px = xc + side * 11.5;
-        const py = terrainHeight(px, pz);
-        const pier = new THREE.Group();
-        pier.position.set(px, py, pz);
-        const plinth = mesh(new THREE.BoxGeometry(1.55, 0.7, 1.55), '#e4dccb', true, 0.8); plinth.position.y = 0.35;
-        const shaft = mesh(new THREE.BoxGeometry(1.22, 3.1, 1.22), '#a54a39', true, 0.88); shaft.position.y = 2.2;
-        const cap = mesh(new THREE.BoxGeometry(1.5, 0.34, 1.5), '#ede6d6', true, 0.76); cap.position.y = 3.9;
-        const lantern = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.6, 0.45), pierLanternMat); lantern.position.y = 4.35;
-        const roof = mesh(new THREE.ConeGeometry(0.42, 0.3, 4).rotateY(Math.PI / 4), '#1c2026', false, 0.45, 0.65); roof.position.y = 4.8;
-        pier.add(plinth, shaft, cap, lantern, roof);
-        this.group.add(pier);
-        this.world.addCircleCollider(px, pz, 0.85, py + 4.8);
-      }
-    }
   }
 
-  /** Manicured boxwood hedges, crimson/white SMU flowerbeds, and bronze Mustang monument on the Main Quad. */
   mainQuadGardens() {
-    const stoneMat = surfaceMaterial('stone', { color: '#cfc4ab', scale: 0.5 }), soilMat = mulchMaterial(), R = rng(1213), plants = [];
-    // flowerbeds flanking the walk to Dallas Hall: clipped boxwood behind drifts of red and white vinca
-    for (const [bx, bz] of [[-28, 108], [-4, 108], [-28, 152], [-4, 152], [-28, 198], [-4, 198]]) {
-      const gy = terrainHeight(bx, bz);
-      if (this.world.solidAt(bx, gy + 0.5, bz)) continue;
-      const g = new THREE.Group(); g.position.set(bx, gy, bz);
-      const L = 4.4, D = 2.4, t = 0.16;
-      for (const [w, d, x, z] of [[L, t, 0, D / 2 - t / 2], [L, t, 0, -D / 2 + t / 2], [t, D - 2 * t, L / 2 - t / 2, 0], [t, D - 2 * t, -L / 2 + t / 2, 0]]) { const c = new THREE.Mesh(new THREE.BoxGeometry(w, 0.62, d), stoneMat); c.position.set(x, -0.10, z); c.castShadow = c.receiveShadow = true; g.add(c); }
-      const soil = new THREE.Mesh(new THREE.BoxGeometry(L - 0.2, 0.5, D - 0.2), soilMat); soil.position.y = -0.09; soil.receiveShadow = true;
-      const h = hedge(0.62, 0.66, L - 0.6); h.position.set(0, 0.14, -0.62);
-      g.add(soil, h); this.group.add(g);
-      for (let x = -L / 2 + 0.36; x < L / 2 - 0.28; x += 0.205) for (let z = -0.10; z < D / 2 - 0.26; z += 0.19) {
-        const px = x + (R() - 0.5) * 0.09, pz = z + (R() - 0.5) * 0.09, white = pz > 0.52 + 0.10 * Math.sin(px * 2.6);
-        plants.push([bx + px, gy + 0.13, bz + pz, white ? '#f3efe9' : R() < 0.12 ? '#d2486a' : '#b0142c']);
-      }
-    }
+    // The lawns between the radial paths are continuous in the aerial.
+    const plants = [];
     this.dallasCourt(plants);
     this.plants = plants;
-
-    // bronze mustang on a limestone pedestal, south of Dallas Hall
-    const mx = -16, mz = 114, my = terrainHeight(mx, mz);
-    if (!this.world.solidAt(mx, my + 1, mz)) {
-      const mg = new THREE.Group(); mg.position.set(mx, my, mz);
-      const st = K.stone('#c9bfa8'), tier = (w, d, y0, y1, e = 0.05) => { const s2 = new THREE.Shape(); s2.moveTo(-w / 2, -d / 2); s2.lineTo(w / 2, -d / 2); s2.lineTo(w / 2, d / 2); s2.lineTo(-w / 2, d / 2); s2.closePath(); const q = new THREE.Mesh(new THREE.ExtrudeGeometry(s2, { depth: y1 - y0 - 2 * e, bevelEnabled: true, bevelThickness: e, bevelSize: e, bevelSegments: 3, bevelOffset: -e }).rotateX(-Math.PI / 2), st); q.position.y = y0 + e; q.castShadow = q.receiveShadow = true; mg.add(q); };
-      tier(2.7, 3.3, -0.4, 0.22, 0.03); tier(2.2, 2.8, 0.22, 0.40, 0.07); tier(1.75, 2.35, 0.40, 1.52, 0.02); tier(2.0, 2.6, 1.52, 1.70, 0.06);
-      const horse = F.rearingHorse(F.bronze()); horse.scale.setScalar(2.75); horse.position.y = 1.66; mg.add(horse);
-      const plate = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.34, 0.03), F.bronze()); plate.position.set(0, 0.98, 1.185); mg.add(plate);
-      this.group.add(mg);
-      this.world.addCircleCollider(mx, mz, 1.5, my + 4.2);
-    }
   }
 
   // The four small lawn polygons in the campus survey sit inside the larger
@@ -1333,21 +1270,32 @@ export class Landmarks {
         r = Math.max(2.5, Math.min(bb.w, bb.d) / 2);
         wy = terrainUnder(ap).max + 0.12;
       } else wy = terrainUnder(circlePts(p.x, p.z, r)).max + 0.12;
-      // octagonal paved apron (the aerial photo's plaza is often a few metres off the OSM point)
-      const apron = new THREE.RingGeometry(0.2, r + 4.2, 96, 8);
+      // Stop beneath the coping. Extending paving through the water
+      // lets its slope bias cover the pool from a distant camera.
+      const outer = r + (p.n==='Commons Fountain' ? 5.52 : 4.2);
+      const apron = new THREE.RingGeometry(r+.16, outer, 96, 7);
       apron.rotateX(-Math.PI / 2);
       const ap = apron.attributes.position;
-      for (let k = 0; k < ap.count; k++) ap.setY(k, terrainHeight(p.x + ap.getX(k), p.z + ap.getZ(k)) + 0.17);
+      const grade = (x,z) => {
+        const dist = Math.hypot(x-p.x,z-p.z);
+        const blend = THREE.MathUtils.smoothstep(dist,r+.65,outer);
+        return THREE.MathUtils.lerp(wy+.04,terrainHeight(x,z)+.221,blend);
+      };
+      for (let k=0; k<ap.count; k++) ap.setY(k,grade(p.x+ap.getX(k),p.z+ap.getZ(k)));
       apron.computeVertexNormals();
-      const apronMesh = new THREE.Mesh(apron, Object.assign(surfaceMaterial('stone', { color: '#beae92', scale: 0.34, joints: [p.x, p.z, r + 0.62] }), { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+      const apronMesh = new THREE.Mesh(apron, surfaceMaterial('stone', { color: '#d1c2a8', scale: .34, joints: [p.x,p.z,r+.62] }));
       apronMesh.position.set(p.x, 0, p.z);
       apronMesh.receiveShadow = true;
       this.group.add(apronMesh);
-      const outer = r + 4.2;
+      // The path ribbons also have a small depth bias. Give the apron
+      // priority at the junctions but never underneath the water.
+      apronMesh.material.polygonOffset = true;
+      apronMesh.material.polygonOffsetFactor = -2.1;
+      apronMesh.material.polygonOffsetUnits = -2;
       this.world.addHeightPatch(p.x - outer, p.x + outer, p.z - outer, p.z + outer,
-        (x, z) => Math.hypot(x - p.x, z - p.z) < outer ? terrainHeight(x, z) + 0.17 : null);
+        (x, z) => Math.hypot(x - p.x, z - p.z) < outer ? grade(x,z) : null);
       this.group.add(fountain({ x: p.x, y: wy - 0.26, z: p.z, r, plume: Math.min(4.4, 1.6 + r * 0.62) }));
-      (this.pavedCircles ||= []).push([p.x, p.z, r + 4.2]);
+      (this.pavedCircles ||= []).push([p.x,p.z,outer]);
       this.world.addCircleCollider(p.x, p.z, r + 0.3, wy + 0.45);
       if (p.n && p.n !== 'Fountain') {
         this.world.named.unshift({ name: p.n, pts: circlePts(p.x, p.z, r + 4), zone: true, minx: p.x - r - 4, maxx: p.x + r + 4, minz: p.z - r - 4, maxz: p.z + r + 4 });
@@ -1777,7 +1725,7 @@ export class Landmarks {
     const flowerCols = ['#c23a68', '#f0ece4', '#8a4a9c', '#c4482c'];
     const placed = [];
     for (const pz of W.brickPlazas()) {
-      if (pz.area < 250) continue;
+      if (pz.area < 250 || (Math.abs(pz.cx+20)<25 && pz.cz>202 && pz.cz<290)) continue;
       const P = pz.pts;
       let best = 0, tx = 1, tz = 0;
       for (let i = 0; i < P.length; i++) {
@@ -1964,6 +1912,7 @@ export class Landmarks {
             !list.some(([a,b])=>Math.hypot(a-x,b-z)<4)) list.push(tree);
       }
     }
+    hilltopTrees(this,list);
     this.treeCrowns = []; // [x, crown centre y, z, radius, vertical radius] for holiday lights
     const trees = list.map(([x, z, r, mh]) => {
       const crownR = Math.max(1.8, r, mh * .28);
@@ -2009,6 +1958,15 @@ export class Landmarks {
         const [x,z]=spots[i];
         if (x>-3 && x<92 && Math.abs(z-351)<20) spots.splice(i,1);
       }
+    }
+    // Paired lanterns along the walk to the flag and the median.
+    for (let i=spots.length-1; i>=0; i--) {
+      const [x,z]=spots[i];
+      if (z>198 && z<270 && Math.abs(x+20)<14) spots.splice(i,1);
+    }
+    for (const side of [-1,1]) {
+      for (const z of [202.2,223.4,238.8,257]) spots.push([-19.7+side*9.25,z,Math.PI]);
+      for (const z of [286,314,344,372,399]) spots.push([this.boulevardXAt(z)+side*9.12,z,side*Math.PI/2]);
     }
     // Keep lamp posts out of the new stairs and their centre walks.
     for(let i=spots.length-1;i>=0;i--) {
@@ -2099,7 +2057,18 @@ export class Landmarks {
   zones() {
     const w = this.world;
     w.addZone('Main Quad', [[-75, 70], [35, 70], [35, 272], [-75, 272]]);
-    if (this.boulevardZone) w.addZone('The Boulevard', this.boulevardZone);
+    w.named[0].arrival = [-16,168,Math.PI];
+    if (this.boulevardZone) {
+      w.addZone('The Boulevard', this.boulevardZone);
+      Object.assign(w.named[0],{sub:'North median · Bishop Boulevard',arrival:[this.boulevardXAt(353),353,Math.PI]});
+    }
+    if (this.flagPos) {
+      const {x,z} = this.flagPos;
+      w.addZone('The Flagpole',circlePts(x,z,12));
+      Object.assign(w.named[0],{sub:'South end of the Main Quad',arrival:[x-1.6,z+21.4,Math.PI]});
+    }
+    const fountain = w.findNamed('Commons Fountain');
+    if (fountain) fountain.arrival = [-21.5,149,Math.PI-.28];
     if (w.cox) {
       w.addZone('David B. Miller Business Quadrangle', w.cox.zone);
       Object.assign(w.named[0], {arrival:[5,351,Math.PI/2],sub:'Edwin L. Cox School of Business · 2024'});

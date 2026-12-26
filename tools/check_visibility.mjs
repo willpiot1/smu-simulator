@@ -96,3 +96,28 @@ assert.equal(clumps.count,4);
 beds(null,eye.position);
 assert.equal(clumps.count,5,'Live shadows need all plants');
 console.log('Only entirely hidden grass beds are culled. Edges, overhead views and shadows passed.');
+
+// A turn or zoom near the transition must not toggle the carved details
+// every frame. The light pass always needs the full original geometry.
+{
+  const porch = new THREE.Scene();
+  const carved = new THREE.CylinderGeometry(.5,.65,12,64);
+  const distant = new THREE.CylinderGeometry(.5,.65,12,16);
+  const row = new THREE.InstancedMesh(carved,new THREE.MeshStandardMaterial(),2);
+  row.userData.fixedBatch = true;
+  row.userData.distantColumn = () => distant;
+  row.setMatrixAt(0,new THREE.Matrix4().makeTranslation(-2,0,0));
+  row.setMatrixAt(1,new THREE.Matrix4().makeTranslation(2,0,0));
+  row.position.z = -25;
+  porch.add(row);
+  const update = campusBatches(porch);
+  for(const [d,g,live] of [[45,carved],[120,distant],[95,distant],[60,carved],[95,carved],[120,distant],[120,carved,true]]) {
+    camera.position.set(0,0,d-25);
+    camera.lookAt(0,0,-25);
+    renderer.shadowMap.enabled=!!live;
+    update(mobileView(camera,renderer,'low'),camera.position);
+    assert.equal(row.count,2);
+    assert.equal(row.geometry.uuid,g.uuid);
+  }
+  console.log('Portico detail remains stable across distance changes and shadow passes.');
+}

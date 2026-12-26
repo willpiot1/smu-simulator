@@ -214,6 +214,52 @@ try {
     if (player.pos.z>46) throw Error('Blocked at Dallas Hall '+player.pos.toArray());
   });
   console.log('Dallas Hall Lawn is searchable and its centre walk is clear.');
+  await page.evaluate(() => {
+    const {landmarks,world,player,input,camera,gameDay,lights,places,bigmap} = window.__smu;
+    for (const name of ['Dallas Hall','Main Quad','Commons Fountain','The Flagpole','The Boulevard']) {
+      const place = places.search(name).find(p => p.name === name);
+      const arrival = world.findNamed(name)?.arrival;
+      if (!arrival || !place || bigmap.onTravel(place)) throw Error('Cannot travel to '+name);
+      player.update(1/30,input,camera);
+      input.endFrame();
+      const {x,y,z} = player.pos;
+      if (!Number.isFinite(y) || Math.hypot(x-arrival[0],z-arrival[1])>.1 || world.solidAt(x,y+1,z))
+        throw Error('Blocked or mismatched arrival at '+name+' '+[x,y,z]);
+    }
+    const walk = (x,z,end) => {
+      player.teleport(x,z,Math.PI);
+      input.keys.add('KeyW');
+      for (let i=0; i<1400 && player.pos.z>end; i++) {
+        player.update(1/30,input,camera);
+        input.endFrame();
+      }
+      input.keys.delete('KeyW');
+      if (player.pos.z>end || Math.abs(player.pos.x-x)>.45)
+        throw Error('Obstruction on the Hilltop at '+player.pos.toArray());
+    };
+    walk(-15,60.5,33.4);
+    if (Math.abs(world.findNamed('Dallas Hall').floor-player.pos.y)>.1) throw Error('Not on the portico');
+    walk(-16,124,68);
+    walk(-25,379,282);
+    for (let z=290;z<=470;z++) {
+      const x = landmarks.boulevardXAt(z);
+      if (!Number.isFinite(x) || x< -28 || x> -21 || Math.abs(landmarks.boulevardXAt(z-1)-x)>.1)
+        throw Error('Bishop Boulevard median jumps at '+z);
+    }
+    for (const active of [true,false,true,false]) {
+      lights.setActive(active);
+      const fir = lights.treePos;
+      if (!fir || world.solidAt(fir.x,fir.y+1,fir.z)!==active) throw Error('Seasonal tree collider');
+      gameDay.setActive(active);
+      if (!gameDay.tables.length || gameDay.group.visible!==active) throw Error('Tailgate state');
+      for (const t of gameDay.tables) {
+        const y = world.terrain(t.x,t.z);
+        if (world.onPavement(t.x,t.z,1.7) || world.solidAt(t.x,y+.55,t.z)!==active)
+          throw Error('Misplaced or lingering table at '+[t.x,t.z]);
+      }
+    }
+  });
+  console.log('Dallas Hall steps, open lawns, Bishop median and Game Day teardown passed.');
   // Aim straight through the porticoes. The roof outlines include the
   // porches, but collision should stop at the masonry or the entrance door.
   await page.evaluate(() => {

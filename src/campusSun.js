@@ -62,6 +62,16 @@ export function campusSun(world, landmarks) {
   for (const root of [world.root, landmarks.group]) {
     root.updateMatrixWorld(true);
     root.traverseVisible(o => {
+      // Portico columns share one carved mesh. Keep all their transforms
+      // in the depth pass even when the camera sees just one column.
+      if (o.userData.colonnade) {
+        const row = new T.InstancedMesh(o.geometry,solid,o.count);
+        row.instanceMatrix.array.set(o.instanceMatrix.array);
+        row.matrixAutoUpdate = false;
+        row.matrix.copy(o.matrixWorld);
+        scene.add(row);
+        return;
+      }
       if (!o.isMesh || !o.castShadow || o.isInstancedMesh || o.isSkinnedMesh ||
           o.geometry.isInstancedBufferGeometry || o.userData.buildingTile ||
           o.material.transparent || o.material.isShaderMaterial || o.material.alphaTest ||

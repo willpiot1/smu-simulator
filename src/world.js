@@ -153,7 +153,9 @@ export class World {
     return col;
   }
   addCircleCollider(x, z, r, h = 999) {
-    this.insertCollider({ type: 'circle', x, z, r, h, minx: x - r, maxx: x + r, minz: z - r, maxz: z + r });
+    const col = { type: 'circle', x, z, r, h, minx: x - r, maxx: x + r, minz: z - r, maxz: z + r };
+    this.insertCollider(col);
+    return col;
   }
   near(x, z) {
     const c = this.cell;
@@ -536,8 +538,11 @@ export class World {
           width = Math.max(width,strips+1);
           vertices += 6*n*strips;
         }
-        vertices += Math.max(p.length-2,0)*bends*3;
-        plans.push({p,hw,segments});
+        // OSM splits the north bend at a vertex on the curve. Cap
+        // this shared endpoint once, just like an internal bend.
+        const first = r.n==='Bishop Boulevard' && p[0][1]===275.1 ? 0 : 1;
+        vertices += Math.max(p.length-1-first,0)*bends*3;
+        plans.push({p,hw,segments,first});
       }
       const pos = new Float64Array(vertices*3), uvs = new Float32Array(vertices*2);
       let i3=0, i2=0;
@@ -553,7 +558,7 @@ export class World {
         pos[i3++]=rows[i]; pos[i3++]=rows[i+1]; pos[i3++]=rows[i+2];
         uvs[i2++]=rows[i+3]; uvs[i2++]=rows[i+4];
       }
-      for (const {p,hw,segments} of plans) {
+      for (const {p,hw,segments,first} of plans) {
         let dist=0;
         for (const {ax,az,dx,dz,l,n,strips} of segments) {
           const nx=(-dz/l)*hw, nz=(dx/l)*hw;
@@ -572,7 +577,7 @@ export class World {
           }
           dist+=l;
         }
-        for (let i=1;i<p.length-1;i++) {
+        for (let i=first;i<p.length-1;i++) {
           const [x,z]=p[i];
           sample(0,x,z,.5,.05);
           for(let j=0;j<=bends;j++){

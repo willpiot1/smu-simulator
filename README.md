@@ -9,6 +9,22 @@ Double-click the generated `SMU Simulator.html` to play offline in a WebGL 2 bro
 
 Start on the Main Quad facing Dallas Hall. Drag to look around, use WASD to explore, or set a destination with M. The gold line follows mapped footpaths and dotted sections connect you to the nearest path. Beyond the pedestrian network, follow the gold marker. Open **Activities** or press J to try Coffee Run.
 
+### Dallas Hall and the Main Quad
+
+Append one of these fragments to the game URL and choose **Free Roam**. The map uses the same arrivals.
+
+| URL fragment | Starting view |
+| --- | --- |
+| `#dallas-hall` | Looking up at the portico from the lawn |
+| `#fountain` | South edge of Commons Fountain |
+| `#quad` | Main Quad facing Dallas Hall |
+| `#flagpole` | Looking north across the flagpole plaza |
+| `#boulevard` | Between the two oak rows on Bishop Boulevard |
+
+Walk up the stairs between the four beds to the Dallas Hall doors. The hall is an exterior model. In Settings, Game Day brings tents and the band to the median. Celebration of Lights puts the holiday tree on the lawn. Both areas stay open when the events are off.
+
+The campus photograph in `src/assets/campus-aerial.webp` shows the north gable, the roof and the wing colonnades. NAIP imagery, survey footprints and elevation data informed the lawns, walkways, flagpole and canopy. The entrance details, fixtures and individual trees are estimates. The aerial surveys can predate changes on campus.
+
 ### Neighborhood walks
 
 Append `#rankin` to the game URL and choose **Free Roam** to start on Rankin Avenue west of Snider Plaza. Head west along the north side of the street or turn east toward the plaza. The houses are exterior models with walkable paths and porches.
@@ -120,7 +136,7 @@ The share preview image is `public/og.jpg`. On Netlify builds its URL is made ab
   - A walkable Gerald J. Ford Stadium bowl with a lined field
   - Washburne Soccer and Track Stadium: the 8-lane Morrison-Bell track and soccer pitch, traced from aerial imagery, with the brick-podium grandstand you can climb, press box, scoreboard, windscreen and floodlights that come on at night
   - The Main Quad flagpole flying the US and Texas flags
-  - Tailgate tents on the Boulevard
+  - Tailgate tents on the Boulevard during Game Day
   - The downtown Dallas skyline on the horizon, with Reunion Tower and the green-outlined Bank of America Plaza at night
 - **Light and weather** follow a Dallas sun path. New players start on a summer morning with live weather when available. Choose Live in the time and season menus to follow Dallas time and date. At night windows light up and lamps glow. The optional Celebration of Lights starts off. You can enable it in Settings.
 - **Students** walk the real footpath network, stop to talk and sit on benches and lawns. There are 145 regulars on desktop and a smaller crowd on phones. Turn on name labels in Settings.
@@ -180,6 +196,7 @@ npm run world
 - `src/visibility.js` narrows mobile draw lists to visible patches of terrain, buildings and road geometry. The cached sun pass keeps the full landmark index. Live shadows and higher quality modes restore the complete batches.
 - `src/campusSun.js` caches directional shade on mobile using nearby architecture, street furniture and the tree atlas. The map refreshes as the view moves across campus or the sun or season changes. Moving people and vehicles use separate contact shade.
 - `src/storefronts.js` records the position, tenant and details of each retail bay in local meters. The front position uses the outward direction and a fixed facade coordinate. The remaining coordinates are the start and successive ends of the bays along that row. `src/plaza.js` joins these to surveyed roofs and handles collision, pavement, furniture and visibility. `src/shopWindows.js` draws two shared atlases at runtime and projects the rooms behind the windows.
+- `src/hilltop.js` builds the Dallas Hall wing colonnades, south stair details, Quad tree rows and flagpole islands.
 - `src/buildings.js`: facade textures, walls, cornices, hip roofs and dormers, the aerial-photo ground.
 - `src/post.js`: ambient occlusion, bloom, tone mapping, final colour grade.
 - `src/grass.js`: instanced blades of turf that follow the camera.

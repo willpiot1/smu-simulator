@@ -166,10 +166,13 @@ vec3 room(vec2 q, vec3 rd, vec2 lo, vec2 hi, float seed, float glow){
   if (pattern == 1.) { grid = vec2(2., 3.); D = .19; casing = .074; }
   if (pattern == 2.) { grid = vec2(3., 6.); trim = vec3(.52,.50,.41); }
   if (pattern == 3.) { grid = vec2(2., 2.); trim = vec3(.13,.16,.14); lintel = 0.; }
-  if (pattern >= 5.) { hw=.69; wh=2.25; sill=1.; casing=.073; grid=vec2(3.,6.); D=.22; }
+  if (pattern == 5. || pattern == 6.) { hw=.69; wh=2.25; sill=1.; casing=.073; grid=vec2(3.,6.); D=.22; }
   if (pattern == 4.) { grid = vec2(3., 5.); D = .215; }
   if (fh > 6.5) { hw = .95; wh = min(6.4, fh - 3.2); sill = 1.6; grid = vec2(4., 10.); casing = .34; D = .30; } // assembly halls: one tall stone-framed window per bay
   #if KIND == 1
+    // The height of the south doorway at Dallas Hall occupies the
+    // lower two centre bays. The third-storey sash remains above it.
+    if (pattern == 7. && bi == 2. && fl < 2.) has = 0.;
     if (ground > .5) { arch = 1.; hw = .72; wh = min(2.95, fh - .75); sill = .42; ringW = .24; lintel = 0.; grid = vec2(3., 5.); D = .24; }
   #endif
 #elif KIND == 2
@@ -363,7 +366,7 @@ vec3 room(vec2 q, vec3 rd, vec2 lo, vec2 hi, float seed, float glow){
         vec3 outdoor = mix(vec3(.009,.021,.019), vec3(.13,.225,.33), viewSky);
         rm = mix(rm * .74, outdoor, (.26 + .54 * pow(1. - Vt.z, 2.)) * (1. - uWN));
         if (fan) rm = mix(rm,vec3(.011,.026,.043)+outdoor*.19,.8*(1.-glow));
-        iem = rm * (1. - wood); ic = mix(vec3(.004,.006,.006), trim, wood); ir = mix(.045, .48, wood); ig = 1. - wood; isun = gsun;
+        iem = rm * (1. - wood); ic = mix(vec3(.004,.006,.006), trim, wood); ir = mix(.045 + .34*smoothstep(.05,.41,px), .48, wood); ig = 1. - wood; isun = gsun;
         in_ = normalize(vec3(tilt * (1. - wood), 1.));
         // moulded edges of the frame catch light
         in_.xy -= sdGrad(q, hw, wh, arch) * fr * smoothstep(casing-.02, casing, -sq) * .58;
