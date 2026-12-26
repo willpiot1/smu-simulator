@@ -1,3 +1,4 @@
+import { X as hallX, Z as hallZ, level as balcony, tables as hallTables } from './rotundaPlan.js';
 import { floorY } from './classrooms.js';
 import * as THREE from 'three';
 import { disposePerson } from './people.js';
@@ -80,6 +81,38 @@ export class NPCs {
         circuit(-240.33,105,121)];
       this.assignWalkers(routes,lite?[2,1,1,1,1,0,0]:[5,3,3,1,2,4,2],
         [1.27,1.36,1.42,1.21,1.39,1.49,1.28],'shops');
+    }
+  }
+
+  populateHall() {
+    this.hallReady=true;
+    const R=rng(1915), lite=this.list.filter(n=>!n.extra).length<40;
+    const student=(x,z,yaw,mode,pose)=>{
+      const look={...randomLook(R),hat:'none',backpack:mode==='cox',studying:pose==='study'};
+      const n=this.add({x:x+hallX,z:z+hallZ,yaw,mode,look});
+      n.commons=n.dallas=true;
+      n.pose=pose;
+      return n;
+    };
+    for(const i of lite ? [2,5,7,12] : [0,2,3,5,7,8,9,11,12,14]) {
+      const [x,z]=hallTables[i];
+      if(x<0) student(x-.861,z-.73,0,'idle','study');
+      else student(x-.58,z,Math.PI/2,'idle','study');
+    }
+    // An open path around the seal keeps the ceremonial centre clear.
+    const lane=[[-20,-.56],[-7,-.56],[-4.26,-1],[-2.31,-2.72],[0,-3.48],[2.31,-2.72],
+      [4.26,-1],[7,-.56],[22,-.56],[22.54,0],[22,.56],[7,.56],[4.26,1],[2.31,2.72],
+      [0,3.48],[-2.31,2.72],[-4.26,1],[-7,.56],[-20,.56],[-20.56,0]];
+    const route=lane.map(([x,z])=>[x+hallX,z+hallZ]);
+    for(const k of lite?[2,11]:[0,3,7,10,15,18]){
+      const [x,z]=lane[k], [a,b]=lane[k+1];
+      const n=student(x,z,Math.atan2(a-x,b-z),'cox');
+      n.route=route; n.corner=k+1; n.speed=1.09;
+    }
+    for(const s of [-1,1]){
+      const n=student(s*4.13,-6.54,-s*.7,'idle','talk');
+      n.pos.y+=balcony;
+      if(!lite) student(s*4.94,-6.28,s*1.27,'idle','talk').pos.y+=balcony;
     }
   }
 
@@ -280,7 +313,10 @@ export class NPCs {
   }
 
   update(dt, playerPos, t, game) {
+    const inHall=this.world.rotunda?.active;
+    if(inHall && !this.hallReady) this.populateHall();
     for (const n of this.list) {
+      if(n.dallas && !inHall) { n.model.visible=false; n.bubbleT=0; continue; }
       const dp = Math.hypot(n.pos.x - playerPos.x, n.pos.z - playerPos.z);
       if(!n.lowerRoom && !this.world.root.visible && (playerPos.y < -11 || !n.commons)) {
         n.model.visible=false;n.bubbleT=0;continue;

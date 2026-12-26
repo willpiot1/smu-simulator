@@ -51,6 +51,11 @@ try {
       await page.locator('#btnQuick').tap();
     }
     await page.waitForFunction(() => !document.querySelector('#boot') && document.querySelector('#tJump')?.offsetWidth);
+    if (new URL(url).hash==='#rotunda') {
+      await page.waitForFunction(()=>document.querySelector('#areaName').textContent==='Dallas Hall Rotunda');
+      for (const button of ['#tWeb','#travelBar']) assert.equal(await page.locator(button).isVisible(),false);
+      console.log('Free Roam opened inside Dallas Hall with pedestrian controls.');
+    }
     if (new URL(url).hash==='#cox') {
       await page.waitForFunction(() => document.querySelector('#areaName').textContent.includes('Cox Family Commons'));
       console.log('Free Roam opened in the Commons.');

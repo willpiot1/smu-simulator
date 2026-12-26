@@ -210,6 +210,7 @@ function start(S) {
     if (resumed) return;
     if (LITE) store.set('look', look);
     const hilltop = {
+      '#rotunda':['Dallas Hall Rotunda',-.255],
       '#dallas-hall':['Dallas Hall',-.156],
       '#quad':['Main Quad',.035],
       '#fountain':['Commons Fountain',-.025],
@@ -488,6 +489,8 @@ function start(S) {
     const scenic = mode === 'title' || (mode === 'world' && flowFrom === 'title');
     sky.update(dt, scenic ? (landmarks.dallasHallTop || player.pos) : focus, t, camera);
     world.cox?.commons.update(player.pos,camera.position,dt,sky,frustum);
+    world.rotunda?.update(player.pos,camera.position,sky,frustum);
+    ui.touch?.indoors(!!world.rotunda?.inside(player.pos));
     grass?.update(camera.position, t, world.groundHeight(camera.position.x, camera.position.z));
     landmarks.group.visible=world.root.visible;
     if(!world.root.visible && grass) grass.mesh.visible=false;
@@ -512,7 +515,7 @@ function start(S) {
       hudT -= dt;
       if (hudT <= 0) {
         hudT = 0.25;
-        ui.setArea(world.lower?.area(player.pos) ?? places.fincherArea(player.pos) ?? world.areaAt(player.pos.x, player.pos.z), t, world.inCampus(player.pos.x, player.pos.z));
+        ui.setArea(world.rotunda?.area(player.pos) ?? world.lower?.area(player.pos) ?? places.fincherArea(player.pos) ?? world.areaAt(player.pos.x, player.pos.z), t, world.inCampus(player.pos.x, player.pos.z));
         if (reached(player.pos, waypoint)) { ui.banner('You made it', waypoint.name); setWaypoint(null); }
         ui.setClock(sky.clockText(), sky.weatherText());
         ui.setRideHint(player);

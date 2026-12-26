@@ -76,7 +76,7 @@ export function animatePerson(p, speed, dt, airborne = false, world = null, dist
   }
   const A = Math.min(1, dt * 14), clamp = THREE.MathUtils.clamp;
   const surface = pose === 'walk' && !airborne && world?.cox?.commons
-    ? world.cox.commons.bodyHeight(p.position) : p.position.y;
+    ? world.rotunda?.bodyHeight(p.position) ?? world.cox.commons.bodyHeight(p.position) : p.position.y;
   u.body.position.y = surface - p.position.y;
   const set = (T, yb = 0, zb = 0) => { for (const n in T) { const v = T[n], r = u[n].rotation; ease(r, 'x', v[0], A); ease(r, 'y', v[1] || 0, A); ease(r, 'z', v[2] || 0, A); } ease(u.hips.position, 'y', u.J.hips[1] + yb, A); ease(u.hips.position, 'z', u.J.hips[2] + zb, A); };
   if (pose !== 'walk' || airborne) {
@@ -182,7 +182,8 @@ export function animatePerson(p, speed, dt, airborne = false, world = null, dist
     thighRest: Math.atan2(u.shinL.position.z, -u.shinL.position.y),
     shinRest: Math.atan2(u.footL.position.z, -u.footL.position.y)
   });
-  const stairs = world?.cox?.commons?.stairWeight(p.position) ?? 0;
+  const north = world?.rotunda?.stairView(p.position);
+  const stairs = north || world?.cox?.commons?.stairWeight(p.position) || 0;
   const feet = u.feet ||= [makeFoot(), makeFoot()];
   for (let i = 0; i < 2; i++) {
     const foot = feet[i], sg = i*2-1;
@@ -194,9 +195,9 @@ export function animatePerson(p, speed, dt, airborne = false, world = null, dist
       // At a riser the heel and toe can be on different steps. Target
       // the higher one and add clearance while the shoe swings through.
       const fx = x + k*(across*co + forward*si), fz = z + k*(forward*co - across*si);
-      const stairZ=world.lower?.stair(x,z);
+      const stairZ=north || world.lower?.stair(x,z);
       const toe = stairs * k * (.057 + Math.abs(si)*.069);
-      const ground = world.groundHeight(fx + (stairZ?0:toe), fz + (stairZ?toe:0), surface);
+      const ground = world.groundHeight(fx + (stairZ?0:toe), fz + (north?-toe:stairZ?toe:0), surface);
       height = clamp((ground-surface)/k,-.14,.17+.16*stairs);
       if (stairs) {
         const swing = Math.max(0, ((q/tau + .5*i) % 1 - duty)/(1-duty));

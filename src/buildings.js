@@ -607,8 +607,8 @@ export class Buf {
     }
   }
   /** Wall panel: uv in metres (0..L, y0..y1 above the first floor); wall = [length, height, bays, storeys]. */
-  wallQuad(a, b, c, d, col, L, y0, y1, wall) {
-    this.quad(a, b, c, d, col, [0, y0, L, y0, L, y1, 0, y1]);
+  wallQuad(a, b, c, d, col, L, y0, y1, wall, x = 0) {
+    this.quad(a, b, c, d, col, [x, y0, x+L, y0, x+L, y1, x, y1]);
     this.wall ||= [];
     for (let i = 0; i < 6; i++) this.wall.push(...wall);
   }
@@ -967,7 +967,16 @@ export function buildBuildingMeshes(world, root, { displayName, STONE }) {
           const edge = northGable ? 0 : 1;
           const pt = (u,y) => [ax+(bx-ax)*u/L,y,az+(bz-az)*u/L];
           for(const [a,b,n] of [[0,cut,edge],[cut,L-cut,bays-2*edge],[L-cut,L,edge]]) {
-            W.wallQuad(pt(a,base),pt(b,base),pt(b,yt),pt(a,yt),tint,b-a,0,yt-F,[b-a,H,n+slot,floors+(southPorch && n===5 ? 7/16 : 0)]);
+            const doorway = southPorch && n===5;
+            const panel = [b-a,H,n+slot,floors+(doorway ? 7/16 : 0)];
+            if (doorway) {
+              // Preserve the original facade UVs across the real opening.
+              const lintel=F+2.9, mid=(a+b)/2;
+              for (const [l,r] of [[a,mid-1.34],[mid+1.34,b]]) {
+                W.wallQuad(pt(l,F),pt(r,F),pt(r,lintel),pt(l,lintel),tint,r-l,0,2.9,panel,l-a);
+              }
+              W.wallQuad(pt(a,lintel),pt(b,lintel),pt(b,yt),pt(a,yt),tint,b-a,2.9,yt-F,panel);
+            } else W.wallQuad(pt(a,base),pt(b,base),pt(b,yt),pt(a,yt),tint,b-a,0,yt-F,panel);
           }
         } else W.wallQuad([ax, base, az], [bx, base, bz], [bx, yt, bz], [ax, yt, az], tint, L, 0, yt - F,
           [L, H, (east ? Math.round(L / (harold ? 4.24 : 3.64)) + .25 : bays + slot), floors + pattern/16]);
@@ -1054,6 +1063,7 @@ export function buildBuildingMeshes(world, root, { displayName, STONE }) {
     }
     if (east) ridgeH = h + (harold ? 5.84 : 5.1);
     const col = world.addPolyCollider(pts, ridgeH + 0.4, name);
+    if (dallas) world.dallasShell = col;
     col.binfo = { pts, F, top: h, ridge: ridgeH, cx, cz, gmin: ground.min, style, area, name, retail: !!retail, bespoke: !!east || !!retail || !!home, main: !!b.n };
     world.bInfo.push(col.binfo);
     if (name) world.named.push({ name, pts, minx: col.minx, maxx: col.maxx, minz: col.minz, maxz: col.maxz, h, floor: F, cx, cz });

@@ -403,6 +403,18 @@ ${SUIT}`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 #if NUM_DIR_LIGHTS > 0
         vec3 site=cameraPosition-(vec4(vViewPosition,0.)*viewMatrix).xyz;
+        // Warm light in Dallas Hall comes from the gallery and high windows.
+        vec2 hall=abs(site.xz-vec2(-14.9,21.6));
+        if(site.y>.6 && site.y<11. && ((hall.x<9.6 && site.z>13.5 && site.z<31.8) ||
+          (hall.x<6.27 && site.z>3.23 && site.z<13.6) || (hall.x<30. && hall.y<5.62))) {
+          float fade=smoothstep(0.,1.6,31.8-site.z);
+          vec3 n=(vec4(normal,0.)*viewMatrix).xyz;
+          vec3 bounce=vec3(1.,.88,.73)*(.49+.22*n.y)+vec3(.72,.82,1.)*.54*max(0.,dot(n,vec3(-.5,.59,.63)));
+          reflectedLight.directDiffuse*=1.-.94*fade;
+          reflectedLight.directSpecular*=1.-.9*fade;
+          reflectedLight.indirectDiffuse=mix(reflectedLight.indirectDiffuse,bounce*diffuseColor.rgb,fade);
+          reflectedLight.indirectSpecular*=1.-.69*fade;
+        }
         if(site.x>83. && site.x<108.5 && abs(site.z-351.)<20.9 && site.y<3.2) {
           vec3 n=(vec4(normal,0.)*viewMatrix).xyz;
           reflectedLight.directDiffuse*=.18;

@@ -1,3 +1,4 @@
+import { installRotunda } from './rotunda.js';
 import { flagCourt, hilltopTrees, dallasWings, southSteps, colonnade } from './hilltop.js';
 import { eastHalls } from './eastHalls.js';
 import * as THREE from 'three';
@@ -402,22 +403,19 @@ export class Landmarks {
       glass.vertexColors = true;
       const pw = 1.35, ph = 5.2;
       const st = new THREE.Mesh(K.merge([K.box(0.5, ph + 0.4, 0.4, -pw - 0.27, (ph + 0.4) / 2, 0.15), K.box(0.5, ph + 0.4, 0.4, pw + 0.27, (ph + 0.4) / 2, 0.15), K.box(pw * 2 + 1.06, 0.55, 0.42, 0, ph + 0.28, 0.16), K.moulding(K.corniceProfile(ph + 0.55, 0.62), [[pw + 0.6, 0], [pw + 0.6, 0.36], [-pw - 0.6, 0.36], [-pw - 0.6, 0]]), K.box(0.3, 0.8, 0.5, -pw - 0.27, ph + 0.1, 0.36), K.box(0.3, 0.8, 0.5, pw + 0.27, ph + 0.1, 0.36)]), K.stone());
-      const dg = [K.box(pw * 2, 0.16, 0.14, 0, 2.9, 0.06), K.box(0.1, ph, 0.14, 0, ph / 2, 0.06), K.box(pw * 2, 0.12, 0.12, 0, ph - 0.05, 0.06)];
-      for (const q of [-1, 1]) { for (const x of [0.12, 0.62, 1.2]) dg.push(K.box(0.12, ph, 0.12, q * x, ph / 2, 0.05)); for (const y of [0.35, 1.2, 2.1, 3.6, 4.35]) dg.push(K.box(pw, y < 0.5 ? 0.7 : 0.09, 0.1, q * pw / 2, y, 0.05)); }
-      const gm = new THREE.Mesh(new THREE.PlaneGeometry(pw * 2, ph).translate(0, ph / 2, 0.045), glass);
+      const dg = [K.box(pw*2,.16,.14,0,2.9,.06),K.box(pw*2,.12,.12,0,ph-.05,.06)];
+      for (const x of [-1.25,-.62,0,.62,1.25]) dg.push(K.box(.12,ph-2.9,.14,x,4.05,.05));
+      for (const y of [3.6,4.35]) dg.push(K.box(2*pw,.09,.1,0,y,.05));
+      const gm = new THREE.Mesh(new THREE.PlaneGeometry(pw*2,ph-2.9).translate(0,4.05,.045),glass);
       gm.geometry.setAttribute('color',new THREE.Float32BufferAttribute([
         .92,1,1,.97,1,1,.29,.24,.21,.42,.34,.27
       ],3));
       gm.position.z = .19; // clear of the wall's raised sill
       this.nightGlows.push({mat:glass,max:.68});
-      const trim = [], panes = [];
+      const panes = [];
       const dm = new THREE.Mesh(K.merge(dg).translate(0,0,.19), dark);
       dg.length = 0;
       for (const sign of [-1,1]) {
-        const pull = sign*.243;
-        for (const y of [.85,1.48]) trim.push(metalBar([pull,y,.28],[pull,y,.408],.026));
-        trim.push(metalBar([pull,.81,.408],[pull,1.52,.408],.032,12));
-        trim.push(K.box(1.04,.26,.04,sign*.7,.2,.351));
         // Suspended hexagonal porch lanterns, including ribs, finial and hanger.
         const x = sign*spacing, y = 4.82, z = depth*.45;
         dg.push(metalBar([x,y+.52,z],[x,colH+.16,z],.028),
@@ -432,10 +430,10 @@ export class Landmarks {
       }
       const light = new THREE.MeshStandardMaterial({color:'#f9eacf',emissive:'#ffd99a',emissiveIntensity:0});
       this.nightGlows.push({mat:light,max:2.6});
-      const brass = new THREE.Mesh(K.merge(trim), stdMat('#b69057',.32,.72));
+      installRotunda(this.world,F);
       const glow = new THREE.Mesh(K.merge(panes),light);
       const cages = new THREE.Mesh(K.merge(dg),dark);
-      for (const o of [st, dm, gm, brass, cages, glow]) { o.castShadow = o.receiveShadow = true; g.add(o); }
+      for (const o of [st, dm, gm, cages, glow]) { o.castShadow = o.receiveShadow = true; g.add(o); }
     }
     this.group.add(g);
     // walkable podium + steps down to the lawn

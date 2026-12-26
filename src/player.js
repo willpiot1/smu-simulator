@@ -208,8 +208,9 @@ export class Player {
       if (this.heli.tryExit(this, ui)) { this.leftHeli(camera); this.applyGroundTravel(mode); }
       return true;
     }
-    if (mode !== 'walk' && this.world.cox?.commons.inside(this.pos)) {
-      ui?.banner('Inside Cox', 'Walk outside to change vehicles');
+    const inDallas = this.world.rotunda?.inside(this.pos);
+    if (mode !== 'walk' && (inDallas || this.world.cox?.commons.inside(this.pos))) {
+      ui?.banner(inDallas ? 'Inside Dallas Hall' : 'Inside Cox', 'Walk outside to change vehicles');
       return false;
     }
     if (mode !== 'walk' && (this.noBike || (mode === 'heli' && this.noHeli))) {
@@ -326,9 +327,11 @@ export class Player {
       if (!this.iron.active) this.leftIron(camera);
       return;
     }
-    const indoors=this.world.cox?.commons.inside(this.pos);
+    const hall=this.world.rotunda;
+    const inDallas=hall?.inside(this.pos);
+    const indoors=inDallas || this.world.cox?.commons.inside(this.pos);
     if (indoors && (input.hit('KeyC')||input.hit('KeyI')||input.hit('KeyE')||input.hit('KeyR'))) {
-      this.ui?.banner('Inside Cox','Walk outside to change vehicles');
+      this.ui?.banner(inDallas ? 'Inside Dallas Hall' : 'Inside Cox','Walk outside to change vehicles');
     }
     if (!indoors && input.hit('KeyI') && this.frozen <= 0) {
       if (this.noBike || this.noHeli) this.ui?.banner('Suit locked', 'Finish or give up the current challenge first');
@@ -341,7 +344,7 @@ export class Player {
     }
     // camera orbit
     this.camYaw -= input.dx * 0.0042 * this.sens;
-    this.camPitch = THREE.MathUtils.clamp(this.camPitch + input.dy * 0.003 * this.sens, -0.4, 1.35);
+    this.camPitch = THREE.MathUtils.clamp(this.camPitch + input.dy * 0.003 * this.sens, inDallas ? -1.42 : -0.4, 1.35);
     this.camDist = THREE.MathUtils.clamp(this.camDist * (1 + input.wheel * 0.0012), 2.5, 28);
 
     const fwd = new THREE.Vector2(Math.sin(this.camYaw), Math.cos(this.camYaw));
@@ -567,8 +570,9 @@ export class Player {
   placeCamera(camera, dt, swinging = false) {
     // Dynamic FOV boost when web-swinging or boosting on e-scooter
     const speedExtra = Math.max(0, this.speed - 11);
+    const hall=this.world.rotunda, inDallas=hall?.inside(this.pos);
     const foot = !this.riding && !swinging && !this.web.airAcro;
-    const wantFov = Math.min(76, (foot ? 54 + Math.min(this.speed * 0.65, 5) : 60) + speedExtra * (swinging || this.web.airAcro ? 0.65 : 0.4));
+    const wantFov = Math.min(76, (foot ? (inDallas ? 66 : 54) + Math.min(this.speed * 0.65, 5) : 60) + speedExtra * (swinging || this.web.airAcro ? 0.65 : 0.4));
     if (Math.abs(wantFov - this.fovSmooth) > 0.05) {
       this.fovSmooth = THREE.MathUtils.lerp(this.fovSmooth, wantFov, 1 - Math.exp(-5 * dt));
       camera.fov = this.fovSmooth;
@@ -577,36 +581,44 @@ export class Player {
 
     const room=this.world.cox?.commons;
     const inside=room?.inside(this.pos);
+    const close=inside || inDallas;
     const lower=this.world.lower;
     const below=lower?.contains(this.pos.x,this.pos.y,this.pos.z);
     const descent=inside && foot ? lower.view(this.pos) : 0;
     const slope=inside && foot ? Math.max(room.stairView(this.pos),descent) : 0;
-    const baseY = slope && this.grounded ? room.bodyHeight(this.pos) : this.pos.y;
+    const baseY = inDallas && this.grounded ? hall.bodyHeight(this.pos) ?? this.pos.y :
+      slope && this.grounded ? room.bodyHeight(this.pos) : this.pos.y;
     const target = new THREE.Vector3(this.pos.x, baseY + (this.vehicle === 'scooter' ? 2.0 : this.vehicle === 'bike' ? 1.9 : 1.6-.32*slope), this.pos.z);
     // Frame the walker just off centre and damp the vertical steps at curbs and stairs.
-    const shoulder = foot ? Math.min(0.54, this.camDist * 0.12) : 0;
+    const stair = inDallas ? hall.stairView(this.pos) : 0;
+    const maxShoulder = inDallas ? (camera.aspect<.85 ? .31 : .46) * (1-.72*stair) : .54;
+    const shoulder = foot ? Math.min(maxShoulder, this.camDist * 0.12) : 0;
     this.shoulder = THREE.MathUtils.lerp(this.shoulder ?? shoulder, shoulder, 1 - Math.exp(-7 * dt));
     const side = new THREE.Vector3(-Math.cos(this.camYaw), 0, Math.sin(this.camYaw));
     const offset = target.clone().addScaledVector(side, this.shoulder);
     if (!this.world.solidAt(offset.x, offset.y, offset.z)) target.copy(offset);
     if (this.grounded && Math.abs(target.y - this.eyeY) < 0.65) target.y = THREE.MathUtils.lerp(this.eyeY, target.y, 1 - Math.exp(-11 * dt));
     this.eyeY = target.y;
-    const pitch=THREE.MathUtils.lerp(this.camPitch,-.47*(descent?Math.cos(this.camYaw):Math.sin(this.camYaw)),slope*.91);
+    let pitch=THREE.MathUtils.lerp(this.camPitch,-.47*(descent?Math.cos(this.camYaw):Math.sin(this.camYaw)),slope*.91);
+    if (inDallas && this.grounded) {
+      pitch=THREE.MathUtils.lerp(pitch,.32*Math.cos(this.camYaw),stair);
+    }
     const dir = new THREE.Vector3(-Math.sin(this.camYaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(this.camYaw) * Math.cos(pitch));
     const extraPull = swinging || this.web.airAcro ? Math.min(3.5, speedExtra * 0.14) : 0;
     let dist = this.camDist + extraPull + (foot ? 0 : 1.8);
     if (room) dist = THREE.MathUtils.lerp(dist, Math.min(dist, this.camDist*.78,5.5-2.68*slope),room.approach(this.pos));
     const approach=below ? 1 : descent ? 1-THREE.MathUtils.smoothstep(this.pos.z,330.5,332.9) : 0;
     dist=THREE.MathUtils.lerp(dist,Math.min(dist,3.08),approach);
-    for (let d = inside ? .28 : .8; d < dist; d += inside ? .14 : .4) {
+    if (inDallas) dist=Math.min(dist,3.65-.81*stair);
+    for (let d = close ? .22 : .8; d < dist; d += close ? .13 : .4) {
       const p = target.clone().addScaledVector(dir, d);
-      if ((below && (p.y>lower.height(this.pos.x,this.pos.z,this.pos.y)+3.3 || !lower.contains(p.x,p.y,p.z)&&p.z<330.44)) || this.world.solidAt(p.x,p.y,p.z) || (inside && room.blocksCamera(p))) {
-        dist = Math.max(inside ? .22 : 1.2, d - (inside ? .32 : .5)); break;
+      if ((below && (p.y>lower.height(this.pos.x,this.pos.z,this.pos.y)+3.3 || !lower.contains(p.x,p.y,p.z)&&p.z<330.44)) || this.world.solidAt(p.x,p.y,p.z) || (inside && room.blocksCamera(p)) || (inDallas && hall.blocksCamera(p))) {
+        dist = Math.max(close ? .18 : 1.2, d - (close ? .34 : .5)); break;
       }
     }
     this.camDistSmooth = dist < this.camDistSmooth ? dist : THREE.MathUtils.lerp(this.camDistSmooth, dist, 1 - Math.exp(-3.5 * dt));
     camera.position.copy(target).addScaledVector(dir, this.camDistSmooth);
-    const gh = this.world.groundHeight(camera.position.x, camera.position.z,inside?this.pos.y:null) + 0.3;
+    const gh = this.world.groundHeight(camera.position.x, camera.position.z,close?this.pos.y:null) + 0.3;
     if (camera.position.y < gh) camera.position.y = gh;
     camera.lookAt(target);
   }

@@ -16,12 +16,17 @@ Append one of these fragments to the game URL and choose **Free Roam**. The map 
 | URL fragment | Starting view |
 | --- | --- |
 | `#dallas-hall` | Looking up at the portico from the lawn |
+| `#rotunda` | Inside Dallas Hall, facing the north stair |
 | `#fountain` | South edge of Commons Fountain |
 | `#quad` | Main Quad facing Dallas Hall |
 | `#flagpole` | Looking north across the flagpole plaza |
 | `#boulevard` | Between the two oak rows on Bishop Boulevard |
 
-Walk up the stairs between the four beds to the Dallas Hall doors. The hall is an exterior model. In Settings, Game Day brings tents and the band to the median. Celebration of Lights puts the holiday tree on the lawn. Both areas stay open when the events are off.
+Walk through the bronze doors at the top of the south steps. They swing open as you approach from either side. Inside, look up from the floor seal to see the chandelier and the lantern. The west wing has reading tables and stacks. The east wing is a classroom. Take the north staircase, turn either way at the window and follow the gallery around the rotunda. Search the map for **Dallas Hall Rotunda** or **Dallas Hall Gallery** to arrive on either level.
+
+The interior is an interpretation fitted within the exterior footprint. The rooms, stairs, university seal and finishes are artistic approximations. The window views use four daytime renders of the campus from outside the hall, shaded for time of day. They do not show live traffic.
+
+In Settings, Game Day brings tents and the band to the median. Celebration of Lights puts the holiday tree on the lawn. Both areas stay open when the events are off.
 
 The campus photograph in `src/assets/campus-aerial.webp` shows the north gable, the roof and the wing colonnades. NAIP imagery, survey footprints and elevation data informed the lawns, walkways, flagpole and canopy. The entrance details, fixtures and individual trees are estimates. The aerial surveys can predate changes on campus.
 
@@ -196,6 +201,7 @@ npm run world
 - `src/visibility.js` narrows mobile draw lists to visible patches of terrain, buildings and road geometry. The cached sun pass keeps the full landmark index. Live shadows and higher quality modes restore the complete batches.
 - `src/campusSun.js` caches directional shade on mobile using nearby architecture, street furniture and the tree atlas. The map refreshes as the view moves across campus or the sun or season changes. Moving people and vehicles use separate contact shade.
 - `src/storefronts.js` records the position, tenant and details of each retail bay in local meters. The front position uses the outward direction and a fixed facade coordinate. The remaining coordinates are the start and successive ends of the bays along that row. `src/plaza.js` joins these to surveyed roofs and handles collision, pavement, furniture and visibility. `src/shopWindows.js` draws two shared atlases at runtime and projects the rooms behind the windows.
+- `src/rotunda.js` handles the doors, walking surfaces and camera inside Dallas Hall. The interior meshes, furniture and lighting in `rotundaInterior.js`, `rotundaRooms.js` and `rotundaFinish.js` are built on approach.
 - `src/hilltop.js` builds the Dallas Hall wing colonnades, south stair details, Quad tree rows and flagpole islands.
 - `src/buildings.js`: facade textures, walls, cornices, hip roofs and dormers, the aerial-photo ground.
 - `src/post.js`: ambient occlusion, bloom, tone mapping, final colour grade.

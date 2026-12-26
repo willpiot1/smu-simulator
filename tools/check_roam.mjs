@@ -260,6 +260,45 @@ try {
     }
   });
   console.log('Dallas Hall steps, open lawns, Bishop median and Game Day teardown passed.');
+  // Continuous route from the portico through the door, up the north
+  // stair, around the gallery and back through both ground-floor wings.
+  await page.evaluate(() => {
+    const {world,player:p,camera,input,bigmap,places}=window.__smu;
+    const hall=world.rotunda, floor=world.findNamed('Dallas Hall').floor;
+    const x=-14.9, z=21.6;
+    function go(u,v,y=0) {
+      input.keys.add('KeyW');
+      let arrived=false;
+      for(let i=0;i<480;i++) {
+        const dx=x+u-p.pos.x,dz=z+v-p.pos.z;
+        if(Math.hypot(dx,dz)<.12) {arrived=true;break;}
+        p.camYaw=Math.atan2(dx,dz);
+        p.update(1/30,input,camera);
+        input.endFrame();
+        if(!Number.isFinite(camera.position.y))throw Error('Invalid camera at '+p.pos.toArray());
+      }
+      input.keys.delete('KeyW');
+      if (!arrived || Math.abs(p.pos.y-floor-y)>.22) throw Error('Dallas Hall route to '+[u,v,y]+' stopped at '+p.pos.toArray());
+      p.vel.set(0,0);
+    }
+    p.teleport(x,39,Math.PI);
+    go(0,0);
+    if(!hall.inside(p.pos)) throw Error('Outside rotunda');
+    go(0,-17,4.8);
+    go(4,-17,4.8);go(4,-6.9,4.8);go(7,-6.9,4.8);
+    go(7,6.9,4.8);go(-7,6.9,4.8);go(-7,-6.9,4.8);
+    go(-4,-6.9,4.8);go(-4,-17,4.8);go(0,-17,4.8);
+    go(0,0);go(-27,0);go(27,0);go(0,0);go(0,14);
+    if(hall.inside(p.pos)) throw Error('Still in Dallas Hall');
+    for(const [name,height] of [['Dallas Hall Gallery',4.8],['Dallas Hall Rotunda',0]]) {
+      const item=places.search(name)[0];
+      if(item?.name!==name || bigmap.onTravel(item) || Math.abs(p.pos.y-floor-height)>.04 ||
+          !hall.inside(p.pos) || world.solidAt(p.pos.x,p.pos.y+1,p.pos.z)) throw Error('Bad arrival for '+name);
+    }
+    if(world.groundHeight(x,z,40)<12 || !world.solidAt(x+5,floor+1,31.65))
+      throw Error('Dallas Hall roof or front wall missing');
+  });
+  console.log('Dallas Hall entrance, staircase, gallery circuit, both wings, exit and map arrivals passed.');
   // Aim straight through the porticoes. The roof outlines include the
   // porches, but collision should stop at the masonry or the entrance door.
   await page.evaluate(() => {

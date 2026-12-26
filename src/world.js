@@ -179,6 +179,7 @@ export class World {
     for (const col of this.nearArea(pos.x, pos.z, r + 1)) {
       if (below !== !!col.lower) continue;
       if (pos.y > col.h - 0.2 || pos.y < col.minY) continue;
+      if (col===this.dallasShell && this.rotunda?.open(pos.x,pos.y,pos.z)) continue;
       if (col.type === 'circle') {
         const dx = pos.x - col.x, dz = pos.z - col.z, d = Math.hypot(dx, dz), m = col.r + r;
         if (d < m && d > 1e-6) { pos.x = col.x + (dx / d) * m; pos.z = col.z + (dz / d) * m; hit = true; }
@@ -209,7 +210,8 @@ export class World {
     const below = this.lower?.contains(x,y,z) ?? false;
     for (const col of this.near(x, z)) {
       if (below !== !!col.lower) continue;
-      if (y > col.h || y < col.minY) continue;
+      if (col.cameraPass || y > col.h || y < col.minY) continue;
+      if (col===this.dallasShell && this.rotunda?.open(x,y,z)) continue;
       if (col.type === 'circle') { if (Math.hypot(x - col.x, z - col.z) < col.r) return true; continue; }
       if (x < col.minx || x > col.maxx || z < col.minz || z > col.maxz) continue;
       if (pointInPoly(x, z, col.pts)) return true;
