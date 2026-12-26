@@ -344,7 +344,7 @@ export class Player {
     }
     // camera orbit
     this.camYaw -= input.dx * 0.0042 * this.sens;
-    this.camPitch = THREE.MathUtils.clamp(this.camPitch + input.dy * 0.003 * this.sens, inDallas ? -1.42 : -0.4, 1.35);
+    this.camPitch = THREE.MathUtils.clamp(this.camPitch + input.dy * 0.003 * this.sens, inDallas ? -1.565 : -0.4, 1.35);
     this.camDist = THREE.MathUtils.clamp(this.camDist * (1 + input.wheel * 0.0012), 2.5, 28);
 
     const fwd = new THREE.Vector2(Math.sin(this.camYaw), Math.cos(this.camYaw));
@@ -601,7 +601,7 @@ export class Player {
     this.eyeY = target.y;
     let pitch=THREE.MathUtils.lerp(this.camPitch,-.47*(descent?Math.cos(this.camYaw):Math.sin(this.camYaw)),slope*.91);
     if (inDallas && this.grounded) {
-      pitch=THREE.MathUtils.lerp(pitch,.32*Math.cos(this.camYaw),stair);
+      pitch=THREE.MathUtils.lerp(pitch,-.32*hall.stairDirection(this.pos)*Math.cos(this.camYaw),stair);
     }
     const dir = new THREE.Vector3(-Math.sin(this.camYaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(this.camYaw) * Math.cos(pitch));
     const extraPull = swinging || this.web.airAcro ? Math.min(3.5, speedExtra * 0.14) : 0;
@@ -620,6 +620,14 @@ export class Player {
     camera.position.copy(target).addScaledVector(dir, this.camDistSmooth);
     const gh = this.world.groundHeight(camera.position.x, camera.position.z,close?this.pos.y:null) + 0.3;
     if (camera.position.y < gh) camera.position.y = gh;
+    // Ease above the player's head as the view approaches the zenith.
+    // The usual orbit hits the floor before the glass can come into view.
+    if(inDallas && foot && pitch<-.44) {
+      const blend=THREE.MathUtils.smoothstep(-pitch,.44,1.18);
+      const aim=target.clone().sub(camera.position).normalize().lerp(dir.negate(),blend);
+      camera.position.lerp(this.pos.clone().setY(baseY+1.97),blend);
+      target.copy(camera.position).add(aim);
+    }
     camera.lookAt(target);
   }
 }

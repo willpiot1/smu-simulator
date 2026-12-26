@@ -1,7 +1,9 @@
+import { seal, oculus, plasterPanel } from './rotundaArt.js';
 import views from './assets/dallas-views.webp?url';
 import * as T from 'three';
+import { release } from './lite.js';
 
-// Mosaic drawn once at the resolution of the floor in a close view.
+// Procedural, repeating marble tile shared by plaster and floor surfaces.
 function canvas(size) {
   const c=document.createElement('canvas');
   c.width=c.height=size;
@@ -13,76 +15,23 @@ function texture(ctx) {
   t.anisotropy=4;
   return t;
 }
-export function seal() {
-  const c=canvas(1024), pi=Math.PI;
-  c.translate(512,512);
-  const cream='#ece1c3', blue='#193657', red='#9f3130', gilt='#bf9552';
-  function disk(r,col) {
-    c.fillStyle=col;c.beginPath();c.arc(0,0,r,0,pi*2);c.fill();
-  }
-  for (const [r,col] of [[512,blue],[492,gilt],[484,cream],[470,blue],[458,cream],
-    [449,blue],[344,gilt],[336,cream],[324,red],[314,cream],[291,blue],[283,cream]]) disk(r,col);
-  function arc(text,r,a,span,size,color,direction=1) {
-    for(let i=0;i<text.length;i++){
-      c.save();c.rotate(a+direction*span*(i/(text.length-1)-.5));
-      c.translate(0,-r);
-      if(direction<0)c.rotate(pi);
-      c.font='bold '+size+'px Georgia,serif';
-      c.fillStyle=color;c.textAlign='center';c.textBaseline='middle';
-      c.fillText(text[i],0,0);
-      c.restore();
-    }
-  }
-  arc('SOUTHERN METHODIST UNIVERSITY',395,0,4.23,60,cream);
-  arc('1911',395,pi,.67,75,cream,-1);
-  arc('VERITAS LIBERABIT VOS',236,pi,2.58,29,blue,-1);
-  for(const s of [-1,1]){
-    c.save();c.scale(s,1);
-    c.fillStyle=gilt;
-    c.beginPath();
-    for(let i=0;i<10;i++){
-      const a=pi*.2*i,r=i%2?12:31;
-      c.lineTo(262+Math.sin(a)*r,296-Math.cos(a)*r);
-    }
-    c.fill();
-    c.strokeStyle=blue;c.lineWidth=6;
-    c.beginPath();c.moveTo(20,177);c.bezierCurveTo(161,145,285,7,193,-123);c.stroke();
-    for (let i=0;i<12;i++) {
-      c.save();c.rotate(1.04-i*.144);c.translate(0,-238);
-      c.rotate(-.9);c.fillStyle=blue;
-      c.beginPath();c.ellipse(0,0,27,9,0,0,pi*2);c.fill();c.restore();
-    }
-    // Two pages of an open book, with gilt page edges.
-    for (const [dy,col] of [[13,blue],[5,gilt],[0,cream]]) {
-      c.save();c.translate(0,dy);c.beginPath();
-      c.moveTo(0,-10);c.quadraticCurveTo(51,-41,151,-25);c.lineTo(151,92);
-      c.quadraticCurveTo(51,78,0,111);c.closePath();c.fillStyle=col;c.fill();c.lineWidth=4;c.stroke();c.restore();
-    }
-    c.lineWidth=3;
-    for (let j=0;j<6;j++){
-      c.beginPath();c.moveTo(19,8+j*14);c.quadraticCurveTo(67,-13+j*14,131,-6+j*14);c.stroke();
-    }
-    c.restore();
-  }
-  c.fillStyle=red;
-  c.fillRect(-10,-235,20,188);c.fillRect(-70,-184,140,20);
-  for(let j=-512;j<=512;j+=6) {
-    c.fillStyle='rgba(94,78,64,.19)';c.fillRect(-512,j,1024,.8);c.fillRect(j,-512,.8,1024);
-  }
-  return texture(c);
-}
-
 function stone() {
   const c=canvas(512), data=c.createImageData(512,512);
   let seed=703;
   const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
   // Seamless mineral clouds and finer aggregates in the stone.
+  // Integer frequencies share a 512-sample period.
+  const wave=Float32Array.from({length:512},(_,i)=>Math.sin(i*Math.PI/256));
   for(let y=0;y<512;y++) for(let x=0;x<512;x++){
-    const a=x*Math.PI/256,b=y*Math.PI/256;
-    const v=Math.sin(5*a-3*b+2*Math.sin(2*b+a)+.48*Math.sin(9*a+4*b))+.38*Math.sin(14*a+10*b);
-    const n=225+v*5-11*Math.pow(Math.max(0,v*.72),8)+random()*20;
+    const v=Math.sin((5*x-3*y)*Math.PI/256+2*wave[(2*y+x)&511]+.48*wave[(9*x+4*y)&511])+.38*wave[(14*x+10*y)&511];
+    const t=Math.max(0,v*.72), t4=t*t*t*t;
+    const n=225+v*5-11*t4*t4+random()*20;
     const i=(y*512+x)*4;
-    data.data[i]=data.data[i+1]=data.data[i+2]=n;data.data[i+3]=255;
+    const seam=Math.abs(Math.sin((x*2+y*3)*Math.PI/256+v*.44+wave[(4*x-3*y)&511]+.17*wave[(17*y+5*x+128)&511]));
+    data.data[i]=n;
+    data.data[i+1]=209+v*11+random()*19-33/(1+seam*seam*260);
+    data.data[i+2]=255;
+    data.data[i+3]=255;
   }
   c.putImageData(data,0,0);
   const map=texture(c);
@@ -90,15 +39,18 @@ function stone() {
   return map;
 }
 
-// Broad daylight, falloff under the balcony, wall washers, tile seams
-// and a view-dependent highlight. No shadow map per sconce or downlight.
+// Four captures from the simulator at Dallas Hall. Project each onto
+// the sash along the view ray, rather than rendering four extra cameras.
+let outside;
+export function preloadView() {
+  if(outside)return;
+  outside=release(new T.TextureLoader().load(views));
+  outside.colorSpace=T.SRGBColorSpace;
+}
 export function finishes(light) {
   const mat=new T.MeshBasicMaterial({side:T.DoubleSide,vertexColors:true});
-  const rock=stone();
-  // Four captures from the simulator at Dallas Hall. Project each onto
-  // the sash along the view ray, rather than rendering four extra cameras.
-  const outside=new T.TextureLoader().load(views);
-  outside.colorSpace=T.SRGBColorSpace;
+  const rock=release(stone()), mosaic=release(seal()), glass=release(oculus()), panel=release(plasterPanel());
+  preloadView();
   // Coarse solids, filtered over several scales for the soft contact
   // shadows in the recesses. One byte per 20 cm voxel, uploaded once.
   const w=308,h=68,d=148, bytes=new Uint8Array(w*h*d);
@@ -122,87 +74,181 @@ export function finishes(light) {
     sh.uniforms.outside={value:outside};
     sh.uniforms.density={value:density};
     sh.uniforms.marble={value:rock};
-    sh.uniforms.evening=light;
+    sh.uniforms.evening=light.night;
+    sh.uniforms.solar=light.sun;
+    sh.uniforms.overcast=light.clouds;
+    sh.uniforms.mosaic={value:mosaic};
+    sh.uniforms.oculus={value:glass};
+    sh.uniforms.panel={value:panel};
     sh.vertexShader='varying vec3 localP, localN;\n'+sh.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
       localP=position; localN=normal;`);
-    sh.fragmentShader='uniform sampler2D outside; uniform highp sampler3D density; uniform sampler2D marble; uniform float evening; varying vec3 localP, localN;\n'+sh.fragmentShader.replace('#include <color_fragment>',`
+    sh.fragmentShader='uniform sampler2D panel; uniform sampler2D oculus; uniform sampler2D mosaic; uniform vec3 solar; uniform float overcast; uniform sampler2D outside; uniform highp sampler3D density; uniform sampler2D marble; uniform float evening; varying vec3 localP, localN;\n'+sh.fragmentShader.replace('#include <color_fragment>',`
       #include <color_fragment>
       vec3 p=localP,n=normalize(localN)*(gl_FrontFacing ? 1. : -1.);
       vec3 eye=cameraPosition-hallOrigin;
       vec3 gridPos=p+vec3(30.8,.6,19.);
       vec3 cell=vec3(1./61.6,1./13.6,1./29.6);
-      float cover=textureLod(density,(gridPos+n*.16)*cell,1.26).r*.78+
+      float cover=p.y>12.9?0.:textureLod(density,(gridPos+n*.16)*cell,1.26).r*.78+
         textureLod(density,(gridPos+n*.37)*cell,2.38).r*.9+
         textureLod(density,(gridPos+n*.76)*cell,3.52).r*.67;
       float r=length(p.xz);
-      vec2 uv=abs(n.y)>.64?p.xz:vec2(p.x+p.z,p.y);
+      vec2 uv=abs(n.y)>.64?p.xz:vec2(p.x*n.z-p.z*n.x,p.y);
       float grain=texture2D(marble,uv*.28).r;
+      vec2 dxFloor=dFdx(p.xz),dyFloor=dFdy(p.xz);
       bool lit=diffuseColor.r>1.5;
       bool windowPane=diffuseColor.b>1.7 && !lit;
-      float foot=p.y>4.65?p.y-4.8:p.y;
-      bool wing=abs(p.x)>9.46;
+      float foot=p.y>9.?p.y-9.1:(p.y>4.65?p.y-4.8:p.y);
+      bool wing=abs(p.x)>9.46 && p.y<13.;
       float ao=.68+.32*smoothstep(0.,.48,abs(foot));
-      float edge=wing?min(5.64-abs(p.z),30.-abs(p.x)):min(9.5-abs(p.x),min(9.64-p.z,p.z+8.));
-      float ambient=.57+.38*n.y+.14*n.x+.1*n.z;
+      float edge=wing?min(7.28-abs(p.z),30.-abs(p.x)):min(9.5-abs(p.x),min(9.64-p.z,p.z+8.));
+      float ambient=.52+.30*n.y+.135*n.x+.105*n.z;
       float pool=1.-smoothstep(3.5,8.,r);
       vec3 light=vec3(1.14,1.04,.9)*ambient+vec3(.26,.235,.214);
       light+=vec3(.66,.75,.90)*(pool+.34*smoothstep(4.,10.,p.y))*(.7+.5*n.y-.32*n.x)*(1.-.84*evening);
       light+=vec3(.55,.56,.52)*smoothstep(10.,18.,-p.z);
       if (wing) light+=vec3(.27,.28,.31);
+      if(!wing && p.y<4.4){
+        // Spill from the strings of lights above the passage heads.
+        vec2 arc=abs(p.xz);
+        float strip=max(0.,min(arc.x,arc.y)-1.41);
+        float wash=abs(max(arc.x,arc.y)-5.5)+strip+abs(p.y-4.09)*.58;
+        light+=vec3(1.46,1.22,.88)*exp(-wash*1.18);
+        light+=vec3(.32,.28,.23)*exp(-.47*abs(r-5.64)-.42*abs(p.y-2.7));
+      }
       if(p.y<4.73 && !wing) light*=.77+.23*smoothstep(.0,.74,abs(p.y-4.36));
-      float pane=abs(mod(abs(p.x)-11.9+1.985,3.97)-1.985);
+      float pane=abs(mod(abs(p.x)-12.+1.95,3.9)-1.95);
       if(wing){
-        float reach=5.64-abs(p.z);
+        float reach=7.28-abs(p.z);
         light+=vec3(.63,.82,1.14)*exp(-reach*.48-pane*pane*.5)*(1.-evening);
         light+=vec3(1.,.72,.38)*exp(-abs(p.y-4.25)*1.5-.45*pane*pane-.67*abs(p.z));
       }
-      // Broad penumbra from the sash and alternating shafts of daylight.
-      float beyond=(wing?5.42:9.43)-p.z;
-      vec2 sun=vec2(p.x+.62*beyond,p.y+.69*beyond);
-      float u=wing?abs(mod(abs(sun.x)-11.9+1.985,3.97)-1.985):abs(abs(abs(sun.x)-4.65)-1.55);
-      float v=abs(mod(sun.y,4.8)-2.5);
-      float beam=(1.-smoothstep(.55,.98,u))*(1.-smoothstep(.96,1.44,v))*(1.-smoothstep(9.,10.,sun.y));
-      beam*=.58+.42*smoothstep(.0,.14,abs(mod(u+.2,.4)-.2));
-      beam*=.61+.39*smoothstep(.0,.11,abs(mod(v+.24,.48)-.24));
-      if (beyond>0.) light+=vec3(2.7,2.44,1.88)*(1.-evening)*beam*max(0.,dot(n,vec3(.48,.55,.69)));
+      // Daylight enters the occupied rooms from the sides of each
+      // corridor. Keep the hallways in the shade of the rooms above.
+      if(wing && abs(p.z)>1.62 && p.y<4.4 && solar.z*p.z>0.){
+        float travel=(7.06-abs(p.z))/max(.05,abs(solar.z));
+        vec2 sun=p.xy+solar.xy*travel;
+        float u=abs(mod(abs(sun.x)-12.+1.95,3.9)-1.95);
+        float v=sun.y-.53;
+        float pen=.027+.02*abs(travel);
+        float radial=length(vec2(u,max(0.,v-2.14)));
+        float beam=(1.-smoothstep(.83-pen,.83+pen,radial))*smoothstep(-pen,pen,v);
+        float bars=min(abs(mod(u+.2075,.415)-.2075),abs(mod(v+.178,.356)-.178));
+        beam*=1.-.69*(1.-smoothstep(.0,pen+.02,bars))*(1.-smoothstep(.04,.35,pen));
+        light+=vec3(4.2,3.56,2.53)*beam*(1.-evening)*(1.-overcast)*max(0.,dot(n,solar))*smoothstep(.03,.16,abs(solar.z));
+      }
+      // Cool bounce from the seminar windows and the north passage.
+      if(p.x< -2. && p.x> -9.5 && p.z-p.x>8.8 && p.y<4.4) {
+        light+=vec3(.88,1.01,1.21)*exp((p.z-9.5)*.41)*(1.-evening)+.31;
+      }
+      if(p.z< -10.){
+        float glow=exp(-.43*(18.3+p.z)-.48*p.x*p.x);
+        light+=vec3(.98,1.22,1.6)*glow*(1.-evening);
+      }
+      if(p.y>9.5) {
+        light+=vec3(.29,.33,.39)*smoothstep(5.4,8.8,r)*(1.-evening);
+      }
       if(wing || edge<.68) {
         float d=wing?pane:p.z< -7.65 ? min(abs(abs(p.x)-3.88),abs(abs(p.x)-7.29)) :
           min(abs(abs(p.z)-6.8),abs(abs(p.z)-2.69));
         light+=vec3(1.95,1.05,.41)*exp(-d*d*1.3-abs(foot-2.48)*1.33);
       }
-      if (n.y>.82 && (abs(p.y)<.02 || abs(p.y-4.8)<.02)) {
-        vec2 grid=p.xz/.78;
+      bool brass=diffuseColor.r>.34 && diffuseColor.g<.39 && diffuseColor.b<.13 && !lit;
+      if (n.y>.82 && abs(foot)<.02) {
+        // Short, staggered arcs of marble around the octagonal bronze.
+        // Use continuous derivatives across cuts in the slab texture.
+        vec2 grid=p.xz/.61;
+        bool centre=p.y<.02 && r<4.9;
+        if(centre){
+          float row=r/.49;
+          float count=8.+4.*floor(row);
+          grid=vec2(atan(p.z,p.x)*count*.159155+.5*floor(row),row);
+        }
         vec2 dist=abs(fract(grid+.5)-.5);
-        vec2 seams=1.-smoothstep(vec2(.001),vec2(.003)+fwidth(grid)*.64,dist);
+        vec2 seams=1.-smoothstep(vec2(.001),vec2(.008)+(abs(dxFloor)+abs(dyFloor)),dist);
         float joint=max(seams.x,seams.y);
-        light*=1.-joint*.3;
+        vec2 scale=vec2(.38,.25);
+        vec2 block=floor(grid);
+        float vein=textureGrad(marble,p.xz*scale+block*.137,dxFloor*scale,dyFloor*scale).g;
+        diffuseColor.rgb=vec3(.70,.516,.398)*(.59+.62*vein);
+        if(centre){
+          vec2 a=abs(p.xz);
+          float octagon=max(max(a.x,a.y),.7071*(a.x+a.y));
+          if(octagon<.88){
+            vec2 k=vec2(1.,-1.)/1.674;
+            diffuseColor.rgb=r<.837?textureGrad(mosaic,.5+p.xz*k,dxFloor*k,dyFloor*k).rgb*.67:
+              vec3(.25,.13,.04)*(.63+smoothstep(.86,.877,octagon));
+            brass=true;
+            joint=0.;
+          }
+        }
+        light*=1.-joint*.15;
         ao=.74+.26*smoothstep(.0,.65,abs(edge));
-        if (wing) {
-          float q=p.x<0.?5.5:2.94;
-          float t=clamp(floor((abs(p.x)-(p.x<0.?13.8:13.4))/q+.5),0.,p.x<0.?2.:4.);
-          float dx=abs(p.x)-(p.x<0.?13.8:13.4)-q*t;
-          vec2 seat=p.x<0.?vec2(abs(dx)-.861,abs(abs(p.z)-3.26)-.79):
-             vec2(dx+.62,abs(abs(abs(p.z)-3.16)-.46)-.46);
+        if (wing && p.y<.1) {
+          float x=abs(p.x);
+          float dx=p.x<0.?x-(x<16.275?14.3:x<21.325?18.25:24.4)
+                    :x-(x<14.76?13.46:x<17.36?16.06:x<21.355?18.66:x<25.35?24.05:26.65);
+          vec2 seat=p.x<0.?vec2(abs(dx)-.861,abs(abs(p.z)-4.59)-.79):
+             vec2(dx+.62,abs(abs(abs(p.z)-4.59)-.46)-.46);
           vec2 legs=abs(abs(seat)-.21);
           ao*=1.-.26*exp(-dot(seat,seat)*6.)-.31*exp(-dot(legs,legs)*67.);
-          vec2 desk=max(vec2(0.),abs(vec2(dx,abs(p.z)-(p.x<0.?3.26:3.16)))-(p.x<0.?vec2(1.55,.53):vec2(.45,1.53)));
-          ao*=1.-.32*exp(-dot(desk,desk)*4.);
+          vec2 desk=max(vec2(0.),abs(vec2(dx,abs(p.z)-4.59))-(p.x<0.?vec2(1.29,.53):vec2(.45,1.53)));
+          ao*=1.-.49*exp(-dot(desk,desk)*4.);
         }
-        vec3 view=normalize(cameraPosition-(p+hallOrigin));
+        if(!wing && p.y<.1 && p.x< -2. && p.z>2.) {
+          vec2 oval=(p.xz-vec2(-6.37,6.74))/vec2(2.14,1.21);
+          float under=dot(oval,oval);
+          ao*=.44+.56*smoothstep(.31,2.17,under);
+        }
+        vec3 view=normalize(eye-p);
         vec3 reflection=reflect(-view,vec3(0.,1.,0.));
-        vec2 hit=p.xz+reflection.xz*(8.8-p.y)/max(.08,reflection.y);
-        light+=vec3(1.,.86,.61)*.64*exp(-abs(length(hit)-1.68)*1.75);
-        light+=vec3(.22,.25,.27)*pow(1.-view.y,2.);
+        if(!wing && p.y<.1){
+          vec2 hit=p.xz+reflection.xz*19.5/max(.05,reflection.y);
+          light+=vec3(1.52,1.26,.95)*exp(-dot(hit,hit)*.046);
+          light+=vec3(1.,.82,.61)*.68*exp(-abs(length(hit)-8.6)*.88);
+          // Blurred images of the cornice lights in the polished stone.
+          vec2 cornice=p.xz+reflection.xz*4.15/max(.05,reflection.y);
+          vec2 spot=abs(cornice);
+          light+=vec3(.92,.69,.39)*exp(-6.*abs(max(spot.x,spot.y)-5.5)-min(spot.x,spot.y));
+        }
+        light+=vec3(.32,.31,.28)*pow(max(0.,1.-view.y),2.);
+      }
+      if(brass) {
+        vec3 ray=reflect(normalize(p-eye),n);
+        float sheen=pow(max(0.,dot(ray,normalize(vec3(.23,.91,-.35)))),18.);
+        light+=vec3(2.5,1.98,1.1)*(.13+sheen);
+        if(r<1. && p.y<.1) {
+          float shine=pow(max(0.,cos(atan(ray.z,ray.x)*8.+grain*.59)),12.);
+          light+=vec3(2.1,1.54,.95)*(shine+.13);
+        }
       }
       // Dark red oak, deeper moulding lines and narrow, satin highlights.
-      bool wood=diffuseColor.r>2.6*diffuseColor.g && diffuseColor.r<.4;
+      bool wood=!brass && diffuseColor.r>2.6*diffuseColor.g && diffuseColor.r<.4;
       if(wood) {
         float w=abs(n.y)>.65?p.z:p.y;
         diffuseColor.rgb*=.86+.059*sin(w*51.+grain*8.)+.03*cos(w*71.+grain*13.);
       }
       ao*=max(.24,1.03-cover*1.17);
       light*=vec3(.46,.47,.50);
-      if(windowPane) {
+      if(diffuseColor.r>6.) {
+        // Reuse the medallion in the plaster drawing for the friezes.
+        bool rim=p.y>15.;
+        float phase=atan(p.x,p.z)*(rim?15.278875:10.185916);
+        float v=rim ? (p.y-15.82)*.31 : (p.y-8.90)*.66;
+        vec2 st=vec2(phase,.684+v);
+        vec2 dx=dFdx(st),dy=dFdy(st);
+        dx.x-=round(dx.x);dy.x-=round(dy.x);
+        st.x=.5+(fract(st.x)-.5)*.425;
+        diffuseColor.rgb=textureGrad(panel,st,dx,dy).rgb*vec3(.89,.73,.49);
+      } else if(diffuseColor.r>5.) {
+        diffuseColor.rgb=texture2D(oculus,.5+p.xz/2.87).rgb*vec3(.79,1.26,1.63);
+      } else if(diffuseColor.r>4.) {
+        float phase=atan(p.x,p.z)*3.183099;
+        vec2 reliefUV=vec2(phase,(8.4-r)/5.03);
+        vec2 dx=dFdx(reliefUV),dy=dFdy(reliefUV);
+        dx.x-=round(dx.x);dy.x-=round(dy.x);
+        vec3 relief=textureGrad(panel,reliefUV,dx,dy).rgb;
+        diffuseColor.rgb=relief*(.71+.52*pow(abs((r-5.87)*.395),3.));
+      } else if(windowPane) {
         vec3 ray=normalize(p-eye);
         bool north=p.z<0.;
         vec2 base=vec2(north?0.:.5,wing?0.:.5);
@@ -211,10 +257,10 @@ export function finishes(light) {
         vec2 imageUV=base+clamp(.5+lookup,.028,.972)*.5;
         vec3 exterior=texture2D(outside,imageUV).rgb;
         vec3 daylight=vec3(.24,.26,.28)+exterior*2.35;
-        if(p.y>9.6 || abs(n.x)>.78) daylight=vec3(1.21,1.48,1.9);
-        diffuseColor.rgb=mix(daylight,vec3(.024,.045,.095)+exterior*.27,evening);
+        if(p.y>12.) daylight=vec3(.33,.31,.27)*(.87-.42*smoothstep(12.,13.9,p.y));
+        diffuseColor.rgb=mix(daylight,vec3(.019,.032,.057)+exterior*.075,evening);
       } else if(!lit) {
-        diffuseColor.rgb*=light*ao*(.32+.77*grain)*mix(vec3(1.),vec3(.84,.77,.71),evening);
+        diffuseColor.rgb*=light*ao*(.32+.77*grain)*mix(vec3(1.),vec3(.71,.62,.54),evening);
       }
     `);
     sh.uniforms.hallOrigin={value:mat.userData.origin};

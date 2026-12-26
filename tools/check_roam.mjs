@@ -260,8 +260,8 @@ try {
     }
   });
   console.log('Dallas Hall steps, open lawns, Bishop median and Game Day teardown passed.');
-  // Continuous route from the portico through the door, up the north
-  // stair, around the gallery and back through both ground-floor wings.
+  // Continuous route from the portico through the door, up the west
+  // switchback, around the gallery and back through both ground-floor wings.
   await page.evaluate(() => {
     const {world,player:p,camera,input,bigmap,places}=window.__smu;
     const hall=world.rotunda, floor=world.findNamed('Dallas Hall').floor;
@@ -284,13 +284,34 @@ try {
     p.teleport(x,39,Math.PI);
     go(0,0);
     if(!hall.inside(p.pos)) throw Error('Outside rotunda');
-    go(0,-17,4.8);
-    go(4,-17,4.8);go(4,-6.9,4.8);go(7,-6.9,4.8);
-    go(7,6.9,4.8);go(-7,6.9,4.8);go(-7,-6.9,4.8);
-    go(-4,-6.9,4.8);go(-4,-17,4.8);go(0,-17,4.8);
-    go(0,0);go(-27,0);go(27,0);go(0,0);go(0,14);
+    // The centre of the first floor is a level ceremonial passage.
+    go(0,-16.5); go(0,0);
+    go(-7.9,0);go(-7.9,3.8);
+    if(hall.area(p.pos)?.name!=='Hyer Seminar Room') throw Error('Missing seminar room');
+    go(-7.9,0);
+    for(const x of [-11.3,11.3,-21.95,21.95]) {
+      go(x,0); go(x,4.15); go(x,-4.15); go(x,0);
+    }
+    const ascend=(lower,higher)=>{
+      const middle=(lower+higher)/2;
+      go(-27.6,0,lower);
+      go(-27.6,-6.27,middle);go(-30,-6.27,middle);go(-30,0,higher);
+      go(-7.8,0,higher);
+      go(-7.8,-4,higher);go(-4,-7.8,higher);
+      go(4,-7.8,higher);go(7.8,-4,higher);
+      go(7.8,0,higher);go(24,0,higher);go(7.8,0,higher);
+      go(7.8,4,higher);go(4,7.8,higher);go(-4,7.8,higher);
+      go(-7.8,4,higher);go(-7.8,0,higher);
+    };
+    ascend(0,4.8);
+    ascend(4.8,9.1);
+    for(const [hi,lo] of [[9.1,4.8],[4.8,0]]){
+      go(-30,0,hi);
+      go(-30,-6.27,(hi+lo)/2);go(-27.6,-6.27,(hi+lo)/2);go(-27.6,0,lo);
+    }
+    go(0,0);go(0,14);
     if(hall.inside(p.pos)) throw Error('Still in Dallas Hall');
-    for(const [name,height] of [['Dallas Hall Gallery',4.8],['Dallas Hall Rotunda',0]]) {
+    for(const [name,height] of [['Dallas Hall Gallery',4.8],['Dallas Hall Upper Gallery',9.1],['Dallas Hall Rotunda',0]]) {
       const item=places.search(name)[0];
       if(item?.name!==name || bigmap.onTravel(item) || Math.abs(p.pos.y-floor-height)>.04 ||
           !hall.inside(p.pos) || world.solidAt(p.pos.x,p.pos.y+1,p.pos.z)) throw Error('Bad arrival for '+name);

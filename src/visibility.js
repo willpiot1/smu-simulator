@@ -12,7 +12,7 @@ export function mobileView(camera, renderer, quality) {
 // A single campus-wide mesh has a bounding sphere large enough to be visible
 // everywhere. Test short runs of consecutive triangles, retaining draw order,
 // full vertex data and the separate collision surface. No new draw calls.
-function staticBatch(mesh, walls) {
+export function staticBatch(mesh, walls) {
   if (mesh.userData.staticTile) {
     // The sun already holds the complete geometry. Keep its index intact
     // while sharing vertex buffers with the camera's compact draw list.

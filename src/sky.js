@@ -219,7 +219,8 @@ export class Sky {
     const dir = new THREE.Vector2(-1400, 7200).normalize();
     group.position.set(dir.x * 2600, -8, dir.y * 2600);
     group.lookAt(0, -8, 0);
-    this.scene.add(group, eastSkyline());
+    this.skyline = [group, eastSkyline()];
+    this.scene.add(...this.skyline);
   }
 
   buildRain() {

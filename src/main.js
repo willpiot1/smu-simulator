@@ -98,10 +98,15 @@ async function boot() {
   ui.bootProgress(0.88, 'Waking up the students…');
   await frame();
   const sky = new Sky(scene, renderer);
-  post = new Post(renderer, scene, camera, world.cox?.commons);
+  post = new Post(renderer, scene, camera, world.cox?.commons, world.rotunda);
   const grass = coarse0 ? null : new Grass(scene, world, landmarks);
   if (grass) post.water.hidden.push(grass.mesh);
-  const scooters = new Scooters(scene, world, landmarks);
+  // Parked scooters, the sky shader and distant towers cannot contribute
+  // to an enclosed view. Keep lights and the ridden model independent.
+  const outside = new THREE.Group();
+  scene.add(outside);
+  outside.add(sky.dome, ...sky.skyline);
+  const scooters = new Scooters(outside, world, landmarks);
   const npcs = new NPCs(scene, world, matchMedia('(pointer: coarse)').matches ? (RECOVERING ? 14 : 34) : 145, landmarks.benchSpots);
   const traffic = new Traffic(scene, world, { coarse: matchMedia('(pointer: coarse)').matches });
   ui.traffic = traffic;
@@ -125,7 +130,7 @@ async function boot() {
   slim(scene);
   ui.bootProgress(1, 'Pony up!');
   if (LITE) await frame();
-  start({ world, landmarks, grass, scooters, sky, npcs, player, input, games, gameDay, lights, passport, traffic, places, bigmap });
+  start({ world, landmarks, grass, scooters, outside, sky, npcs, player, input, games, gameDay, lights, passport, traffic, places, bigmap });
 }
 const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
 const cap = (w) => w[0].toUpperCase() + w.slice(1);
@@ -210,6 +215,7 @@ function start(S) {
     if (resumed) return;
     if (LITE) store.set('look', look);
     const hilltop = {
+      '#gallery':['Dallas Hall Upper Gallery',-.25],
       '#rotunda':['Dallas Hall Rotunda',-.255],
       '#dallas-hall':['Dallas Hall',-.156],
       '#quad':['Main Quad',.035],
@@ -489,7 +495,8 @@ function start(S) {
     const scenic = mode === 'title' || (mode === 'world' && flowFrom === 'title');
     sky.update(dt, scenic ? (landmarks.dallasHallTop || player.pos) : focus, t, camera);
     world.cox?.commons.update(player.pos,camera.position,dt,sky,frustum);
-    world.rotunda?.update(player.pos,camera.position,sky,frustum);
+    world.rotunda?.update(player.pos,camera.position,sky,frustum,camera);
+    S.outside.visible = world.root.visible;
     ui.touch?.indoors(!!world.rotunda?.inside(player.pos));
     grass?.update(camera.position, t, world.groundHeight(camera.position.x, camera.position.z));
     landmarks.group.visible=world.root.visible;

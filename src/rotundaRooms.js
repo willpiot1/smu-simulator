@@ -8,19 +8,7 @@ const leather=0x66332a, green=0x19504a, ink=0x1d2c3d, pi=Math.PI, both=[-1,1];
 const palette=[0x973e2a,0x3d414d,0x8e6847,0x293846,0x5e3c30,0x294542,0xa58b60,0x824f4a];
 
 
-function label(text,main=false){
-  const c=document.createElement('canvas');
-  c.width=768;c.height=96;
-  const g=c.getContext('2d');
-  g.fillStyle=main?'#432b1e':'#1b2a3f';g.fillRect(0,0,768,96);
-  g.strokeStyle='#c49656';g.lineWidth=3;g.strokeRect(6,6,756,84);
-  g.fillStyle='#f9dc9e';g.textAlign='center';g.textBaseline='middle';g.font='49px Georgia,serif';
-  g.fillText(text,384,51,704);
-  const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
-  return new T.MeshBasicMaterial({map});
-}
-
-export function appointments({room,box,add,cylinder,beam,sphere,bulb}) {
+export function appointments({room,box,add,cylinder,beam,sphere,bulb,batch}) {
   const poster=(m,x,y,z,w,h,a=0)=>{
     const o=new T.Mesh(new T.PlaneGeometry(w,h),m);
     o.position.set(x,y,z);o.rotation.y=a;
@@ -41,74 +29,16 @@ export function appointments({room,box,add,cylinder,beam,sphere,bulb}) {
     box(cream,w-.024,.045,.235,x,y+.036,z);
     box(col,w,.067,.018,x,y+.033,z-.116);
   }
-  function bench(x,z,a) {
-    const lay=(c,...args)=>add(c,block(...args).rotateY(a).translate(x,0,z));
-    for(const d of both){
-      lay(wood,.12,.95,.13,d*1.33,.485,-.24);
-      lay(wood,.12,.64,.13,d*1.33,.32,.21);
-      lay(oak,.16,.084,.7,d*1.33,.683,0);
-      lay(gold,.11,.076,.12,d*1.33,.044,.21);
-    }
-    lay(wood,2.79,.13,.59,0,.376,0);
-    lay(leather,2.61,.091,.51,0,.47,0);
-    lay(wood,2.75,.085,.116,0,.935,-.25);
-    for(let i=-7;i<=7;i++)lay(oak,.076,.51,.068,i*.164,.665,-.24);
-  }
-  for(const s of both) {
-    // Walnut entrance casings and recessed door panels at the foot of the stair.
-    const x=s*5.56;
-    box(trim,2.32,3.35,.25,x,1.68,-7.878);
-    box(wood,2.17,3.17,.12,x,1.61,-7.704);
-    for(const j of both){
-      box(oak,.105,3.25,.065,x+j*1.026,1.62,-7.608);
-      for(const [h,t] of [[.54,.74],[1.84,1.44],[2.86,.31]]){
-        box(trim,.913,t,.067,x+j*.493,h,-7.627);
-        box(t===1.44?ink:oak,.82,t-.086,.065,x+j*.493,h,-7.596);
-        if(t===1.44) for(const i of [-1,0,1]) box(wood,.82,.039,.042,x+j*.493,h+i*.36,-7.54);
-      }
-      box(gold,.058,.389,.088,x+j*.122,1.1,-7.516);
-    }
-    for (const [w,y,c] of [[2.38,3.23,wood],[2.56,3.45,wood],[2.72,3.56,oak],[2.73,3.62,gold]])
-      box(c,w,.09,.48,x,y,-7.814);
-    for(const z of [-4.78,4.78]){
-      bench(8.86*s,z,-s*pi/2);
-      box(wood,.74,.31,.36,s*9.24,4.11,z);
-    }
-    const a=-s*pi/2;
-    const put=(c,w,h,d,x,y,z)=>add(c,block(w,h,d,x,y,z).rotateY(a).translate(s*9.5,0,0));
-    for(const j of both) {
-      put(wood,.25,3.24,.43,2.05*j,1.62,0);
-      put(oak,.34,.19,.53,2.05*j,3.12,0);
-      put(trim,.38,.33,.53,2.05*j,.17,0);
-    }
-    // A segmental arch over the opening to each wing.
-    const shape=new T.Shape();
-    shape.moveTo(-2.12,3.21); shape.quadraticCurveTo(0,4.86,2.12,3.21);
-    shape.lineTo(2.12,4.5);shape.lineTo(-2.12,4.5);shape.closePath();
-    add(wood,new T.ExtrudeGeometry(shape,{depth:.37,bevelEnabled:false}).translate(0,0,-.16).rotateY(a).translate(s*9.5,0,0));
-    put(oak,4.76,.11,.61,0,4.29,0);
-    put(gold,4.68,.05,.62,0,4.19,0);
-    poster(label(s===1?'E A S T   W I N G':'W E S T   W I N G'),s*9.24,4.17,0,1.82,.227,a);
-    // Pilasters support the gallery where the curved ironwork meets the north stair.
-    box(cream,.46,4.38,.54,2.46*s,2.19,-7.83);
-    for (const h of [.15,.39,3.81,4.11]) box(0xc1aa87,.63,.16,.73,2.46*s,h,-7.78);
-    box(wood,.17,4.35,.31,2.13*s,2.175,-7.86);
-    box(wood,.19,.17,7.69,2.127*s,4.64,-11.84);
-    box(oak,.086,.079,7.69,2.023*s,4.76,-11.84);
-    for(let k=0;k<5;k++){
-      const z=-8.78-k*1.49,h=4.24-(k+.5)*.73;
-      box(0xc6ad8d,.08,h,1.33,2.04*s,4.39-h/2,z);
-    }
-  }
-  for(const s of both) beam(gold,[s*.89,7.46,-17.93],[s*.89,9.66,-17.93],.013);
-  box(wood,2.22,.32,.116,0,7.44,-17.93);
-  poster(label('←    G A L L E R Y    →'),0,7.44,-17.865,2.17,.271);
-  box(wood,4.39,.41,.31,0,4.15,-7.86);
-  poster(label('D A L L A S   H A L L    ·    1 9 1 5',true),0,4.15,-7.693,3.18,.39);
-  // A pair of framed aerial studies on the upper return landings.
-  paintings(-6.25,7.14,-12.54,pi/2,3.65);
-  paintings(6.25,7.14,-12.54,-pi/2,3.65);
-
+  paintings(-9.5,2.24,6.7,pi/2,3.31);
+  const sign=document.createElement('canvas');
+  sign.width=128;sign.height=48;
+  const ctx=sign.getContext('2d');
+  ctx.fillStyle='#b12418';ctx.fillRect(0,0,128,48);
+  ctx.fillStyle='white';ctx.font='bold 42px sans-serif';ctx.textAlign='center';
+  ctx.fillText('EXIT',64,39);
+  const exit=new T.CanvasTexture(sign);exit.colorSpace=T.SRGBColorSpace;
+  poster(new T.MeshBasicMaterial({map:exit}),0,3.84,-9.34,.5,.19);
+  batch();
   function chair(x,z,a) {
     const piece=(c,...args)=>add(c,block(...args).rotateY(a).translate(x,0,z));
     for(const s of both){
@@ -120,6 +50,24 @@ export function appointments({room,box,add,cylinder,beam,sphere,bulb}) {
     piece(wood,.53,.28,.061,0,.793,-.216);
     piece(oak,.405,.178,.021,0,.793,-.177);
   }
+  // Oval oak conference table, two turned pedestals, and ten chairs.
+  for(const [y,w,d,c] of [[.702,1.96,.99,wood],[.776,2.04,1.06,oak]])
+    add(c,new T.CylinderGeometry(1,1,.076,48).scale(w,1,d).translate(-6.37,y,6.74));
+  for(const side of both){
+    const x=-6.37+side*1.08;
+    for(const [r,h,y] of [[.37,.1,.05],[.19,.61,.38],[.26,.12,.55]])cylinder(wood,r,h,x,y,6.74);
+    ledger(x,.82,6.66,.33,side===1?ink:green);
+  }
+  for(let i=0;i<10;i++){
+    const a=i*pi/5;
+    chair(-6.37+2.34*Math.cos(a),6.74+1.39*Math.sin(a),-pi/2-a);
+  }
+  for(const x of [-7.35,-5.39]){
+    beam(gold,[x,3.24,6.74],[x,4.44,6.74],.019);
+    cylinder(gold,.21,.08,x,3.25,6.74);
+    sphere(bulb,.193,x,3.07,6.74);
+  }
+  batch();
   for(const [i,[x,z,w,d]] of tables.entries()){
     box(oak,w,.072,d,x,.774,z);
     box(trim,w-.12,.119,d-.126,x,.704,z);
@@ -145,28 +93,30 @@ export function appointments({room,box,add,cylinder,beam,sphere,bulb}) {
       }
     }
   }
+  batch();
   // West stacks. Different heights and brass spine bands break up the shelves.
-  for(let k=-3;k<=3;k++){
-    const z=k*1.42;
-    box(trim,.28,3.19,1.41,-29.78,1.595,z);
-    for(const j of both)box(wood,.51,3.17,.082,-29.66,1.585,z+j*.686);
-    box(oak,.57,.16,1.43,-29.66,3.195,z);
+  for(let k=-1;k<=1;k++){
+    const z=4.46+k*1.42;
+    box(trim,.28,3.19,1.41,-31.78,1.595,z);
+    for(const j of both)box(wood,.51,3.17,.082,-31.66,1.585,z+j*.686);
+    box(oak,.57,.16,1.43,-31.66,3.195,z);
     for(let j=0;j<7;j++){
       const y=.28+j*.41;
-      box(oak,.51,.047,1.35,-29.66,y,z);
+      box(oak,.51,.047,1.35,-31.66,y,z);
       for(let i=-6;i<=6;i++){
         const n=33*i+187*k+5*j;
         const h=.29+.067*Math.sin(n);
-        box(palette[Math.abs(n)%8],.241,h,.089,-29.577,y+.027+h/2,z+i*.094);
-        if(i%2)box(gold,.013,.017,.083,-29.45,y+h-.03,z+i*.094);
+        box(palette[Math.abs(n)%8],.241,h,.089,-31.577,y+.027+h/2,z+i*.094);
+        if(i%2)box(gold,.013,.017,.083,-31.45,y+h-.03,z+i*.094);
       }
     }
   }
-  box(wood,.56,.27,10.08,-29.68,.14,0);
+  box(wood,.56,.27,4.36,-31.68,.14,4.46);
+  batch();
   // Illustrated lecture board and oak lectern at the east end.
-  box(oak,.22,2.44,7.18,29.81,2.22,0);
-  box(0x203b35,.09,2.2,6.91,29.655,2.2,0);
-  box(wood,.35,.081,7.04,29.52,1.08,0);
+  box(oak,.22,2.44,5.14,31.81,2.22,4.46);
+  box(0x203b35,.09,2.2,4.91,31.655,2.2,4.46);
+  box(wood,.35,.081,5.04,31.52,1.08,4.46);
   const c=document.createElement('canvas');c.width=1024;c.height=320;
   const g=c.getContext('2d');g.fillStyle='#203b35';g.fillRect(0,0,1024,320);
   g.fillStyle=g.strokeStyle='#e8e0c7';g.font='italic 38px Georgia,serif';
@@ -177,17 +127,18 @@ export function appointments({room,box,add,cylinder,beam,sphere,bulb}) {
   for(let j=0;j<6;j++){const x=588+j*63;g.strokeRect(x,145,19,115);g.strokeRect(x-6,134,31,11);g.strokeRect(x-6,260,31,11);}
   g.strokeRect(539,271,434,12);
   const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;
-  poster(new T.MeshBasicMaterial({map}),29.59,2.2,0,6.88,2.15,-pi/2);
-  box(wood,.51,1.045,.77,28.21,.522,1.52);
-  box(oak,.62,.047,.86,28.21,1.049,1.52);
+  poster(new T.MeshBasicMaterial({map}),31.59,2.2,4.46,4.88,1.99,-pi/2);
+  box(wood,.51,1.045,.77,29.21,.522,3.52);
+  box(oak,.62,.047,.86,29.21,1.049,3.52);
   // Pendants centre on the aisle. Their glass stays bright after sunset.
   for(const s of both)for(let i=0;i<5;i++){
     const x=s*(11.9+3.97*i);
-    for (const z of [-3.26,0,3.26]){
+    for (const z of [-4.46,4.46]){
+      if(x< -26 && z<0)continue;
       beam(gold,[x,3.83,z],[x,4.38,z],.019);
       cylinder(gold,.17,.066,x,3.87,z);
       sphere(bulb,.158,x,3.716,z);
     }
-    box(cream,.268,.15,11.22,x+1.91*s,4.23,0);
+
   }
 }
