@@ -1,3 +1,4 @@
+import { prepareBlanton,buildBlanton } from './blanton.js';
 import { belowDeck } from './terraceRoute.js';
 import * as THREE from 'three';
 import { LITE, packRoads } from './lite.js';
@@ -227,7 +228,7 @@ export class World {
       if (x < col.minx || x > col.maxx || z < col.minz || z > col.maxz) continue;
       if (pointInPoly(x, z, col.pts)) return true;
     }
-    return y < (this.rotunda?.belowHeight(x,z,y) ?? this.groundHeight(x, z, below || this.underBridge(x,y,z) ? y : null)) - 0.3;
+    return y < (this.rotunda?.belowHeight(x,z,y) ?? this.groundHeight(x, z, below || this.underBridge(x,y,z) || this.belowHillcrest?.(x,y,z) ? y : null)) - 0.3;
   }
   underBridge(x,y,z) {
     return belowDeck(x,y,z);
@@ -318,6 +319,7 @@ export class World {
   async build(onTile, yieldFrame) {
     prepareEastWalk(this);
     prepareCentennial(this);
+    prepareBlanton(this);
     this.buildAreas();
     this.dedman = prepareDedman(this);
     this.cox = prepareCox(this);
@@ -347,6 +349,7 @@ export class World {
     if (this.cox) buildCox(this);
     buildEastWalk(this);
     buildCentennial(this);
+    buildBlanton(this);
     this.buildGraph();
     buildStepWays(this, this.root);
     if (packed) await packed;
@@ -460,7 +463,8 @@ export class World {
     if (!this.waterPolys?.length) return;
     // pools sit level behind a stone coping, just above the highest ground around them
     const area = (p) => Math.abs(p.reduce((t, q, i) => { const o = p[(i + p.length - 1) % p.length]; return t + q[0] * o[1] - o[0] * q[1]; }, 0)) / 2;
-    const level = (p) => terrainUnder(p).max + 0.12;
+    const boulevard=p=>p[0][0]===247 && p[0][1]===370.3;
+    const level = (p) => boulevard(p) ? -6.845 : terrainUnder(p).max + 0.12;
     const swim = this.waterPolys.filter((p) => p.swim), other = this.waterPolys.filter((p) => !p.swim);
     for (const [set, opt] of [[swim, { swim: true, deep: 1.3 }], [other, { deep: 0.6 }]]) {
       if (!set.length) continue;
@@ -473,7 +477,7 @@ export class World {
     }
     const pos = [], tri = (a, b, c) => pos.push(...a, ...b, ...c), quad = (a, b, c, d) => { tri(a, b, c); tri(a, c, d); };
     for (const raw of this.waterPolys) {
-      if (area(raw) > 1500) continue;
+      if (boulevard(raw) || area(raw) > 1500) continue;
       const p = raw.filter((q, i) => { const o = raw[(i + 1) % raw.length]; return Math.hypot(q[0] - o[0], q[1] - o[1]) > 0.05; }), n = p.length;
       const sgn = p.reduce((t, q, i) => { const o = p[(i + 1) % n]; return t + q[0] * o[1] - o[0] * q[1]; }, 0) > 0 ? 1 : -1, y = level(raw), lo = terrainUnder(raw).min - 0.2, w = 0.40;
       const off = p.map((q, i) => { // mitred outward offset
@@ -539,7 +543,7 @@ export class World {
       const bends = 10, plans = [];
       let vertices = 0, width = 2;
       for (const r of roads) {
-        if (!filter(r)) continue;
+        if (r.covered || !filter(r)) continue;
         const p = toPts(r.p), hw = r.w / 2, segments = [];
         for (let i = 1; i < p.length; i++) {
           const [ax, az] = p[i - 1], [bx, bz] = p[i];
@@ -831,6 +835,7 @@ export class World {
       let cx = 0, cz = 0, ar = 0;
       for (let i = 0; i < pts.length; i++) { const [x1, z1] = pts[i], [x2, z2] = pts[(i + 1) % pts.length]; cx += x1 / pts.length; cz += z1 / pts.length; ar += (x1 * z2 - x2 * z1) / 2; }
       // Caruth's main steps have a separate curved stone forecourt.
+      if (a.p[0]===197.2 && a.p[1]===304.7) continue;
       if (a.p[0]===149.8 && a.p[1]===294.7) continue;
       // The pale court below Dallas Hall has its own limestone paving.
       if (Math.abs(cx + 15) < 5 && cz > 38 && cz < 63) continue;

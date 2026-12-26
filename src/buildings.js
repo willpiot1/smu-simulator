@@ -827,7 +827,7 @@ export function buildBuildingMeshes(world, root, { displayName, STONE }) {
     else tint = C(pick(otherWalls));
 
     if (dallas) tint.setRGB(1.24,1.09,.98);
-    if (b === world.dedman?.building || world.cox?.halls.includes(b)) return; // preserve seeded colour sequence for later halls
+    if (b.n==='Laura Lee Blanton Building' || b === world.dedman?.building || world.cox?.halls.includes(b)) return; // preserve seeded colour sequence for later halls
     const georgian = style === 'campus' || style === 'stone' || style === 'bush' || style === 'meadows' || style === 'gothic' || style === 'commons';
     const raise = georgian ? 0.85 : style === 'house' ? 0.5 : 0.12; // Georgian halls sit up on a raised basement
     const F = science ? scienceFloor : ground.max + raise + (b.n === 'Caruth Hall' ? .71 : 0); // taller entrance stair at Lyle
@@ -1084,7 +1084,7 @@ export function buildBuildingMeshes(world, root, { displayName, STONE }) {
     const col = world.addPolyCollider(shell, ridgeH + 0.4, name);
     if (dallas) world.dallasShell = col;
     if (science) world.scienceShell=col;
-    col.binfo = { pts, F, top: h, ridge: ridgeH, cx, cz, gmin: ground.min, style, area, name, retail: !!retail, bespoke: collins || clements || trigg || science || !!east || !!retail || !!home, main: !!b.n };
+    col.binfo = { pts, F, top: h, ridge: ridgeH, cx, cz, gmin: ground.min, style, area, name, retail: !!retail, bespoke: b.n==='J. Lindsay Embrey Engineering Building' || collins || clements || trigg || science || !!east || !!retail || !!home, main: !!b.n };
     world.bInfo.push(col.binfo);
     if (name) world.named.push({ name, pts, minx: col.minx, maxx: col.maxx, minz: col.minz, maxz: col.maxz, h, floor: F, cx, cz });
   });

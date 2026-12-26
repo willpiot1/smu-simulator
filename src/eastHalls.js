@@ -1,3 +1,4 @@
+import { buildHillcrest } from './hillcrest.js';
 import * as T from 'three';
 import * as K from './classical.js';
 import { surfaceMaterial } from './pbr.js';
@@ -203,8 +204,15 @@ function caruth(site,lettering) {
     const wing=elevation(site,CARUTH,u,d,angle,lettering);
     wing.hip(29,21.9,0,h+.015,4.53);
     for (const off of [-11.8,11.8]) {
-      wing.box(clay,1.34,5.3,1.34,off,h+2.57,0);
-      wing.box(trim,1.43,.18,1.43,off,h+5.25,0);
+      wing.box(clay,1.34,6.48,1.34,off,h+3.16,0);
+      wing.box(trim,1.43,.18,1.43,off,h+6.4,0);
+    }
+    for(const off of [-7.3,0,7.3]){
+      const y=h+1.91;
+      wing.add(slate,new T.CylinderGeometry(.993,.993,3.18,18).rotateX(pi/2).translate(off,y,6.76));
+      wing.add(glass,new T.CircleGeometry(.88,18,0,pi).translate(off,y,8.37));
+      wing.add(clay,new T.TorusGeometry(.944,.092,6,18,pi).translate(off,y,8.38));
+      for(let j=0;j<5;j++)wing.box(slate,1.7-.19*j,.06,.084,off,y+.073+j*.159,8.403);
     }
     wing.finish();
   }
@@ -256,9 +264,9 @@ function caruth(site,lettering) {
   const e=elevation(site,CARUTH,171.4,303.95,Math.atan2(10.3,10.8),lettering);
   const deck=4.48;
   site.world.addZone('Hillcrest Foundation Amphitheater',
-    [e.at(-9,deck),e.at(9,deck),e.at(9,15),e.at(-9,15)]);
+    [[165.6,310],[177,299],[196,299],[196,312],[181,330],[165.6,330]]);
   Object.assign(site.world.named[0], {
-    arrival:[...e.at(0,15),Math.atan2(-10.3,-10.8)],sub:'Caruth Hall · Lyle School of Engineering'
+    arrival:[...e.at(0,10.1),Math.atan2(-10.3,-10.8)],sub:'Caruth Hall · Lyle School of Engineering'
   });
   e.entrance();
   for(const x of [-5.4,-1.8,1.8,5.4]) e.column(x,3.23,.48,9.18);
@@ -307,80 +315,7 @@ function caruth(site,lettering) {
     e.box(bronze,.233,.071,.211,u,-1.65,deck+.12);
     e.box(bronze,.204,.058,.196,u,-1.98,deck+.12);
   }
-  // Bare earth slopes by over a metre across these bays. Follow the
-  // survey under the piers and carry the stone down the centre aisle.
-  const paving=new T.PlaneGeometry(14.96,14,32,32).rotateX(-pi/2);
-  const nodes=paving.attributes.position;
-  const surface=(u,d)=>terrainHeight(...e.at(u,d))+.108;
-  for(let i=0;i<nodes.count;i++) {
-    const d=8+nodes.getZ(i);
-    const half=7.48-6.16*T.MathUtils.smoothstep(d,6.5,9.15);
-    const u=nodes.getX(i)*half/7.48;
-    nodes.setXYZ(i,u,surface(u,d)-e.F,d);
-  }
-  paving.computeVertexNormals();
-  e.add(lime,paving);
-  site.world.addHeightPatch(164,185,296,318,(x,z)=>{
-    const u=(10.8*(x-171.4)-10.3*(z-303.95))/Math.hypot(10.8,10.3);
-    const d=(10.3*(x-171.4)+10.8*(z-303.95))/Math.hypot(10.8,10.3);
-    const half=7.48-6.16*T.MathUtils.smoothstep(d,6.5,9.15);
-    return Math.abs(u)<half && d>1 && d<15 ? surface(u,d) : null;
-  });
-  const rim=[e.at(-7.5,0),e.at(7.5,0),e.at(7.5,deck),e.at(-7.5,deck)];
-  site.world.addPolyCollider(rim,e.F+.66);
-  // Fan the limestone tiers up the surveyed slope. Sample the ground at
-  // every joint instead of cutting a horizontal ring through the hillside.
-  const terrace = new T.BufferGeometry(), verts=[], edges=[];
-  function tierHeight(u,d,v,w,i) {
-    return Math.max(terrainHeight(...e.at(u,d)),terrainHeight(...e.at(v,w)))-e.F+.34+i*.046;
-  }
-  for (const side of [-1,1]) for(let i=0;i<4;i++) {
-    const radius=7.7+i*.94;
-    let last, prev;
-    for(let j=0;j<=18;j++){
-      const angle=side*(.25+.93*j/18);
-      const point=r=>[Math.sin(angle)*r,1.4+Math.cos(angle)*r];
-      const [u,d]=point(radius),[v,w]=point(radius+.93);
-      const y=tierHeight(u,d,v,w,i);
-      // Cast a fine shadow line just below each limestone seat. Cap
-      // the open cut at the aisle rather than leaving a hollow shell.
-      const lip=[u-.014*Math.sin(angle),y-.057,d-.014*Math.cos(angle)];
-      const joint=[lip[0],lip[1]-.063,lip[2]];
-      if(prev) edges.push(...prev[0],...lip,...joint,...prev[0],...joint,...prev[1]);
-      prev=[lip,joint];
-      const row=[[u,y-.77,d],[u,y,d],[v,y,w],[v,y-.77,w]];
-      if(last) for(let k=0;k<3;k++) verts.push(...last[k],...row[k],...row[k+1],...last[k],...row[k+1],...last[k+1]);
-      if(j===0 || j===18) verts.push(...row[0],...row[1],...row[2],...row[0],...row[2],...row[3]);
-      last=row;
-    }
-  }
-  terrace.setAttribute('position',new T.Float32BufferAttribute(verts,3));
-  terrace.computeVertexNormals();
-  const seats=surfaceMaterial('stone',{color:'#ded6c8',side:T.DoubleSide});
-  e.add(seats,terrace);
-  const seams=new T.BufferGeometry();
-  seams.setAttribute('position',new T.Float32BufferAttribute(edges,3));
-  seams.computeVertexNormals();
-  e.add(new T.MeshStandardMaterial({color:'#948776',side:T.DoubleSide,roughness:.95}),seams);
-  for(const side of [-1,1]) {
-    const points=[];
-    for(const r of [7.96,9.34,10.94]) {
-      const u=side*Math.sin(.263)*r, d=1.4+Math.cos(.263)*r;
-      const y=tierHeight(u,d,u+.12*side,d+.47,Math.floor((r-7.7)/.94));
-      e.add(metal,new T.CylinderGeometry(.029,.029,1.08,8).translate(u,y+.388,d));
-      points.push(new T.Vector3(u,y+.92,d));
-    }
-    e.add(metal,new T.TubeGeometry(new T.CatmullRomCurve3(points),12,.043,8));
-  }
-  site.world.addHeightPatch(162,192,299,324,(x,z)=>{
-    const u=(10.8*(x-171.4)-10.3*(z-303.95))/Math.hypot(10.8,10.3);
-    const d=(10.3*(x-171.4)+10.8*(z-303.95))/Math.hypot(10.8,10.3)-1.4;
-    const r=Math.hypot(u,d), angle=Math.abs(Math.atan2(u,d));
-    if(angle<.25||angle>1.18||r<7.7||r>=11.46)return null;
-    const i=Math.floor((r-7.7)/.94);
-    const y=q=>terrainHeight(...e.at(u*q/r,1.4+d*q/r));
-    return Math.max(y(7.7+i*.94), y(8.63+i*.94))+.34+i*.046;
-  });
+  buildHillcrest(site.world,e);
   e.finish();
 }
 

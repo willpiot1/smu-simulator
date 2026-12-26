@@ -586,7 +586,7 @@ export class Player {
 
     const room=this.world.cox?.commons;
     const inside=room?.inside(this.pos);
-    const close=inside || hall;
+    const close=inside || hall || this.world.belowHillcrest?.(this.pos.x,this.pos.y,this.pos.z);
     const lower=this.world.lower;
     const below=lower?.contains(this.pos.x,this.pos.y,this.pos.z);
     const descent=inside && foot ? lower.view(this.pos) : 0;

@@ -1,3 +1,4 @@
+import { blantonTrees,nearBlanton } from './blanton.js';
 import { X as scienceX,Z as scienceZ } from './fondrenPlan.js';
 import { installRotunda } from './rotunda.js';
 import { flagCourt, hilltopTrees, dallasWings, southSteps, colonnade } from './hilltop.js';
@@ -85,7 +86,7 @@ export class Landmarks {
     this.dallasHall();
     eastHalls(this, friezeLabelTexture);
     this.perkinsChapel();
-    this.blantonClockTower();
+    this.extraAnchors.push(new THREE.Vector3(202,14,375.4));
     this.coxBusinessSchool();
     this.cupola('Fondren Library', 3.2);
     this.cupola('Hyer Hall', 2.1);
@@ -315,32 +316,6 @@ export class Landmarks {
     if (!quad) return;
     this.extraAnchors.push(quad.spire);
     (this.clearings ||= []).push([13,351,17],[35,351,20],[60,351,20],[79,351,18]);
-  }
-
-  /** Laura Lee Blanton Building: iconic SMU brick-and-white Georgian clock tower overlooking Bishop Blvd. */
-  blantonClockTower() {
-    const b = this.world.findNamed('Laura Lee Blanton Building');
-    if (!b) return;
-    const bb = bbox(b.pts), h = b.h;
-    const x = bb.cx, z = bb.cz;
-    const g = new THREE.Group();
-    const base = mesh(new THREE.BoxGeometry(4.6, 5.2, 4.6), '#a84b39', true, 0.86); base.position.set(x, h + 2.6, z);
-    const trim = mesh(new THREE.BoxGeometry(5.1, 0.45, 5.1), WHITE, true, 0.72); trim.position.set(x, h + 5.3, z);
-    const clockBox = mesh(new THREE.BoxGeometry(3.8, 3.8, 3.8), WHITE, true, 0.7); clockBox.position.set(x, h + 7.4, z);
-    const clockMat = new THREE.MeshStandardMaterial({ map: clockFaceTexture(), roughness: 0.3, emissive: '#fff4d6', emissiveMap: clockFaceTexture(), emissiveIntensity: 0 });
-    this.nightGlows.push({ mat: clockMat, max: 1.0 });
-    for (const [dx, dz, ry] of [[-1, 0, -Math.PI / 2], [1, 0, Math.PI / 2], [0, -1, Math.PI], [0, 1, 0]]) {
-      const clk = new THREE.Mesh(new THREE.CircleGeometry(1.15, 24), clockMat);
-      clk.position.set(x + dx * 1.94, h + 7.4, z + dz * 1.94);
-      clk.rotation.y = ry;
-      g.add(clk);
-    }
-    const drum = mesh(new THREE.CylinderGeometry(1.5, 1.6, 2.4, 8), '#ffffff', true, 0.7); drum.position.set(x, h + 10.5, z);
-    const dome = mesh(new THREE.SphereGeometry(1.55, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), '#6ea591', true, 0.4, 0.42); dome.position.set(x, h + 11.7, z);
-    const finial = mesh(new THREE.ConeGeometry(0.14, 1.5, 6), '#d9b44a', true, 0.3, 0.8); finial.position.set(x, h + 13.8, z);
-    g.add(base, trim, clockBox, drum, dome, finial);
-    this.group.add(g);
-    this.extraAnchors.push(new THREE.Vector3(x, h + 13, z));
   }
 
   cupola(name, r, lift = 0) {
@@ -1911,6 +1886,7 @@ export class Landmarks {
     hilltopTrees(this,list);
     groveTrees(list);
     linkTrees(list);
+    blantonTrees(list);
     this.treeCrowns = []; // [x, crown centre y, z, radius, vertical radius] for holiday lights
     const trees = list.map(([x, z, r, mh]) => {
       const crownR = Math.max(1.8, r, mh * .28);
@@ -1973,7 +1949,7 @@ export class Landmarks {
           (Math.abs(x-244)<5 && z>50 && z<68)) spots.splice(i,1);
     }
     for(let i=spots.length-1;i>=0;i--){
-      if(inWalk(...spots[i]) || inLinks(...spots[i]))spots.splice(i,1);
+      if(nearBlanton(...spots[i])||inWalk(...spots[i]) || inLinks(...spots[i]))spots.splice(i,1);
     }
     for(const [x,z] of [[89.64,208.73],[89.04,226.31],[94.39,194.45],[94.27,220.34],[91.16,300.71],[83.61,293.56]]){
       spots.push([x,z,Math.PI]);
@@ -2043,7 +2019,7 @@ export class Landmarks {
         acc = (acc + L) % 38;
       }
     }
-    for(let i=spots.length-1;i>=0;i--)if(inLinks(...spots[i]))spots.splice(i,1);
+    for(let i=spots.length-1;i>=0;i--)if(nearBlanton(...spots[i])||inLinks(...spots[i]))spots.splice(i,1);
     spots.push([88.4,230.14,0],[99.67,248.144,Math.PI],[99.74,250.85,Math.PI],[84.92,265.46,0]);
     this.benchSpots = spots; // [x, z, direction along the seat]; students sit on some of them
     const [woodGeo, ironGeo] = F.benchGeometry();

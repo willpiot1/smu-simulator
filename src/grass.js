@@ -115,6 +115,8 @@ export class Grass {
     g.beginPath();g.ellipse(102.27,289.416,8.9,13.35,0,0,Math.PI*2);g.fill();
     g.beginPath();g.ellipse(145,277,13,5.59,-.764,0,Math.PI*2);g.fill();
     g.fillRect(108,316,10,70);
+    g.fillRect(222,362,45,30);
+    g.beginPath(); g.moveTo(165,298); g.arc(165,298,33,0,Math.PI/2); g.fill();
     g.fillRect(130,417.8,52,13);
     g.beginPath();g.arc(145.25,376.65,4.5,0,Math.PI*2);g.fill();
     g.fillRect(84,210,6,4.4);

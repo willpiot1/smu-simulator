@@ -52,6 +52,8 @@ try {
     }
     await page.waitForFunction(() => !document.querySelector('#boot') && document.querySelector('#tJump')?.offsetWidth);
     const walk={
+      '#blanton':'Laura Lee Blanton Building','#blanton-fountain':'Blanton Fountain',
+      '#engineering-garden':'Engineering Garden','#amphitheater':'Hillcrest Foundation Amphitheater',
       '#east-walk':'Hughes-Trigg Bridge','#student-terrace':'Hughes-Trigg Terrace',
       '#fincher-east':'Fincher East Terrace','#centennial':'Centennial Pavilion','#collins':'Collins Terrace'
     }[new URL(url).hash];

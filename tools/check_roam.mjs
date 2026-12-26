@@ -472,7 +472,8 @@ try {
   console.log('Caruth, Hillcrest and both Simmons entrances are reachable from the map.');
   await page.evaluate(() => {
     const {world,player:p,camera,input,places,bigmap,sky}=window.__smu;
-    for(const name of ['Fincher East Terrace','Centennial Pavilion','Collins Terrace','James M. Collins Executive Education Center']){
+    for(const name of ['Fincher East Terrace','Centennial Pavilion','Collins Terrace','James M. Collins Executive Education Center',
+      'Laura Lee Blanton Building','Blanton Fountain','Engineering Garden','Hillcrest Foundation Amphitheater']){
       const place=places.search(name).find(a=>a.name===name);
       if(!place?.entry.arrival || bigmap.onTravel(place))throw Error('Missing arrival at '+name);
       if(world.solidAt(p.pos.x,p.pos.y+1,p.pos.z))throw Error('Obstructed arrival at '+name);
@@ -489,9 +490,33 @@ try {
       }
       input.keys.delete('KeyW');
       if(Math.hypot(x-p.pos.x,z-p.pos.z)>.15 || (y!=null && Math.abs(y-p.pos.y)>.19))
-        throw Error('Centennial walk to '+[x,z,y]+' blocked at '+p.pos.toArray());
+        throw Error('East campus walk to '+[x,z,y]+' blocked at '+p.pos.toArray());
       p.vel.set(0,0);
     };
+    // The angled deck meets two perpendicular parapets. Test all six
+    // openings at head height so the ends cannot disappear into a wall.
+    const angle=Math.atan2(10.3,10.8);
+    for(let i=-3;i<3;i++){
+      const u=(i+.5)*2.39;
+      for(const d of [1.67,2.83,4.19]){
+        const x=171.4+u*Math.cos(angle)+d*Math.sin(angle),z=303.95-u*Math.sin(angle)+d*Math.cos(angle);
+        if(world.solidAt(x,-9.5,z) || Math.abs(world.groundHeight(x,z,-11)-(-11.02))>.03 ||
+          Math.abs(world.groundHeight(x,z,-6.7)-(-6.736))>.03)throw Error('Blocked Caruth arch '+(i+4)+' at '+[x,z]);
+      }
+    }
+    // From the portico to the fountain, then north around Blanton.
+    p.teleport(244.45,375.4,-Math.PI/2);
+    go(223.62,375.4,-3.84); go(245.52,375.4,-7.08);
+    go(240.48,374); go(240.48,362.52); go(234.14,362.3);
+    go(224.1,340.55); go(218.5,329.4); go(215.98,329.51);
+    go(212.28,327.56); go(211.09,324.6); go(202.27,324.6);
+    go(201.63,314.32); go(200.36,302.4); go(196.64,301.18);
+    go(182,301.13,-6.74); go(178.75,301.57); go(172.61,305.38,-6.74);
+    go(168.22,310.23); go(167.65,324.8,-6.74); go(167.65,330.78);
+    go(171.1,330.78); go(171.1,329.22); go(171.1,316.7,-11.02);
+    go(176.45,309.61,-11.02); go(175.3,306.31,-11.02);
+    go(176,309.36); go(185.51,304.06); go(194.24,304.01,-7.91);
+
     p.teleport(141.65,272.99,0);
     go(138.77,269.97);go(132.1,273.1);go(124.91,274.9);go(124.5,290.7);go(123.58,335);
     go(111.22,335,-8.196);go(107,335,-8.196);go(94.55,335);
@@ -505,6 +530,7 @@ try {
       go(111.22,351+sign*16,-8.196);go(111.22,351+sign*35);
     }
   });
+  console.log('Blanton steps, fountain, garden, Caruth upper walk, amphitheater and arcade passed.');
   console.log('Caruth to Fincher, both Cox entries and ramps, Centennial Pavilion and Collins vestibule passed.');
   // Fast travel should put you on the approach, facing the rec center.
   // Walk the steps and pass between the piers before heading to the pool.

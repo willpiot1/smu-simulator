@@ -9,6 +9,21 @@ Double-click the generated `SMU Simulator.html` to play offline in a WebGL 2 bro
 
 Start on the Main Quad facing Dallas Hall. Drag to look around, use WASD to explore, or set a destination with M. The gold line follows mapped footpaths and dotted sections connect you to the nearest path. Beyond the pedestrian network, follow the gold marker. Open **Activities** or press J to try Coffee Run.
 
+### Blanton to the Hillcrest Foundation Amphitheater
+
+Add a shortcut to the page address and choose **Free Roam**, or search the map.
+
+| Shortcut | Starting view |
+| --- | --- |
+| `#blanton` | Laura Lee Blanton Building from the east plaza |
+| `#blanton-fountain` | The reflecting basin looking east down SMU Boulevard |
+| `#engineering-garden` | The garden between the engineering buildings and Blanton |
+| `#amphitheater` | Hillcrest Foundation Amphitheater facing the lower arcade |
+
+Walk up the middle flight to Blanton’s front doors. Turn back toward the fountain, take the path to the left and head northwest to the round garden. Follow the west side of the garden toward Caruth Hall. The upper walk connects the two wings. The stepped aisles lead down to the stage and the covered arcade.
+
+The three clips show the exterior route. They show water in the basin with the jets off. The names “Blanton Fountain” and “Engineering Garden” are map labels for the simulator. Dimensions, the rear elevation and the lower arcade are estimates. The buildings stop at their doors.
+
 ### Cox, Caruth and the Executive Education Center
 
 Use the map or add one of these fragments to the URL and choose **Free Roam**.

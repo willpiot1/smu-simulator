@@ -35,7 +35,31 @@ export function finish(mat,detail){
     sh.fragmentShader='varying vec3 walkP; uniform float evening; uniform sampler2D walkStone;\n'+sh.fragmentShader;
     if(detail)sh.fragmentShader=sh.fragmentShader.replace('#include <color_fragment>',`
       #include <color_fragment>
-      if(vColor.r>5.5)diffuseColor.rgb=vec3(.34);
+      if(vColor.r>8.5){
+        vec2 q=walkP.xz-vec2(176.,309.);
+        vec2 uv=mat2(.724,.69,-.69,.724)*q;
+        vec2 edge=abs(mod(uv+1.64,3.28)-1.64);
+        vec2 tile=uv/.41;
+        vec2 grout=smoothstep(vec2(.001),.014+fwidth(tile),abs(fract(tile+.5)-.5));
+        vec3 grain=texture2D(walkStone,q*.42).rgb;
+        float border=smoothstep(.183,.22,min(edge.x,edge.y));
+        float ao=smoothstep(1.9,5.3,dot(q,vec2(.69,.724))+6.92);
+        diffuseColor.rgb=vec3(.58,.51,.46)*(.55+grain*1.44)*(.6+.4*border)*(.68+.32*grout.x*grout.y)*(.48+.52*ao);
+      }
+      else if(vColor.r>7.5){
+        vec2 q=walkP.xz-vec2(243.4,375.4);
+        vec2 edge=abs(mod(q+2.48,4.96)-2.48);
+        bool trim=min(edge.x,edge.y)<.174;
+        vec2 uv=trim ? q/.348 : mat2(.707,-.707,.707,.707)*q/.247;
+        vec2 aa=fwidth(uv);
+        vec2 joint=smoothstep(vec2(.003),aa+.026,abs(fract(uv+.5)-.5));
+        float wear=fract(dot(fract(floor(uv)*vec2(.179,.217)),vec2(26.52,48.9)));
+        float fade=1.-smoothstep(.32,1.3,max(aa.x,aa.y));
+        vec3 grain=texture2D(walkStone,q*.38).rgb;
+        diffuseColor.rgb=(trim?vec3(.75,.692,.61):vec3(.43,.398,.375))*(.63+grain*1.17)*
+          (1.+fade*(.174*(wear-.5)-.48*(1.-joint.x*joint.y)));
+      }
+      else if(vColor.r>5.5)diffuseColor.rgb=vec3(.34);
       else if(vColor.r>2.){
         bool vertical=vColor.r>3.5;
         bool patio=walkP.z>417. && walkP.z<429.62 && !vertical;
@@ -58,6 +82,15 @@ export function finish(mat,detail){
       }
     `);
     sh.fragmentShader=sh.fragmentShader.replace('#include <opaque_fragment>',`
+      // Occlusion under the deep Blanton porch, also present without
+      // shadow maps on phones. The six column bases shade the landing.
+      if(walkP.x>222.28 && walkP.x<230.71 && abs(walkP.z-375.4)<10.38 && walkP.y<8.58){
+        float edge=min(230.71-walkP.x,10.38-abs(walkP.z-375.4));
+        float cover=smoothstep(0.,5.,edge);
+        float base=length(vec2(walkP.x-229.16,mod(walkP.z-375.4,3.52)-1.76));
+        outgoingLight=mix(outgoingLight,outgoingLight*.28+diffuseColor.rgb*vec3(.125,.098,.075),cover);
+        outgoingLight*=.68+.32*smoothstep(.72,1.72,base+abs(walkP.y+3.84));
+      }
       if(walkP.z>429.78 && walkP.x>145.85 && walkP.x<166.12 && walkP.y< -4.6){
         vec2 spot=vec2(mod(walkP.x-154.5,4.)-2.,mod(walkP.z-433.04,3.65)-1.825);
         float wash=exp(-.71*dot(spot,spot));
@@ -68,8 +101,8 @@ export function finish(mat,detail){
       }
       if(walkP.z>418. && walkP.z<429.78 && walkP.y> -8.69)
         outgoingLight+=diffuseColor.rgb*vec3(.216,.194,.157)*(1.-evening);
-      ${detail?`if(vColor.r>6.5){${reflection}}
-      else if(vColor.r>5.5)outgoingLight=vec3(4.,3.45,2.69);`:''}
+      ${detail?`if(vColor.r>6.5 && vColor.r<7.5){${reflection}}
+      else if(vColor.r>5.5 && vColor.r<6.5)outgoingLight=vec3(4.,3.45,2.69);`:''}
       #include <opaque_fragment>
     `);
   };
