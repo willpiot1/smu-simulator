@@ -334,7 +334,8 @@ export class UI {
     const m = this.map, g = this.mctx;
     if (!m) return;
     const below = player.world.lower?.contains(player.pos.x,player.pos.y,player.pos.z);
-    const W = 340, Z = below ? 9.6 : 1.15; // canvas px per meter on screen
+    const interior=player.world.eastRooms;
+    const W = 340, Z = interior?.active ? 7.25 : below ? 9.6 : 1.15; // canvas px per meter on screen
     g.save();
     g.clearRect(0, 0, W, W);
     g.beginPath(); g.arc(W / 2, W / 2, W / 2, 0, Math.PI * 2); g.clip();
@@ -344,11 +345,12 @@ export class UI {
     g.scale(Z, Z);
     g.translate(-player.pos.x, -player.pos.z);
     g.imageSmoothingEnabled = true;
-    if (below) drawLowerMap(g, player.camYaw);
+    if (interior?.active) interior.drawMap(g);
+    else if (below) drawLowerMap(g, player.camYaw);
     else g.drawImage(m.canvas, m.ox, m.oz, m.canvas.width / m.S, m.canvas.height / m.S);
     drawDirections(g, path, player.pos, goal, (x,z) => [x,z], 1.9/Z);
     // Parked E-Scooters
-    if (!below && player.scooters) {
+    if (!below && !interior?.active && player.scooters) {
       g.fillStyle = '#32e86c'; g.strokeStyle = '#0d2916'; g.lineWidth = 0.8 / Z;
       for (const sc of player.scooters.list) {
         if (sc.ridden) continue;
@@ -357,7 +359,7 @@ export class UI {
       }
     }
     // Cars
-    if (!below && this.traffic) {
+    if (!below && !interior?.active && this.traffic) {
       g.fillStyle = 'rgba(250,250,252,0.9)'; g.strokeStyle = 'rgba(30,30,40,0.7)'; g.lineWidth = 0.6 / Z;
       for (const c of this.traffic.cars) {
         if (Math.abs(c.x - player.pos.x) > 170 || Math.abs(c.z - player.pos.z) > 170) continue;
@@ -367,7 +369,7 @@ export class UI {
     // NPC dots
     g.fillStyle = 'rgba(255,245,209,0.8)';
     for (const n of npcs.list) {
-      if (below || n.lowerRoom || n.mode === 'hidden') continue;
+      if (below || interior?.active || n.lowerRoom || n.mode === 'hidden') continue;
       if (Math.abs(n.pos.x - player.pos.x) > 170 || Math.abs(n.pos.z - player.pos.z) > 170) continue;
       g.beginPath(); g.arc(n.pos.x, n.pos.z, 1.6, 0, Math.PI * 2); g.fill();
     }
@@ -382,12 +384,12 @@ export class UI {
       // clamp to edge so off-map targets still show direction
       const dx = mk.x - player.pos.x, dz = mk.z - player.pos.z, d = Math.hypot(dx, dz), lim = (W / 2 - 10) / Z;
       const x = d > lim ? player.pos.x + (dx / d) * lim : mk.x, z = d > lim ? player.pos.z + (dz / d) * lim : mk.z;
-      g.beginPath(); g.arc(x, z, below ? .85 : mk.r, 0, Math.PI * 2); g.fill(); g.stroke();
+      g.beginPath(); g.arc(x, z, below || interior?.active ? .85 : mk.r, 0, Math.PI * 2); g.fill(); g.stroke();
     }
     // player arrow
     g.translate(player.pos.x, player.pos.z);
     g.rotate(-player.yaw);
-    if (below) g.scale(1.85/Z,1.85/Z);
+    if (below || interior?.active) g.scale(1.85/Z,1.85/Z);
     g.fillStyle = '#c8102e'; g.strokeStyle = '#fff'; g.lineWidth = 1.5 / 1.15;
     g.beginPath(); g.moveTo(0, 7); g.lineTo(4.5, -4.5); g.lineTo(0, -2); g.lineTo(-4.5, -4.5); g.closePath(); g.fill(); g.stroke();
     g.restore();

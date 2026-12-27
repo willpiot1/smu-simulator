@@ -318,10 +318,36 @@ export class NPCs {
   }
 
   update(dt, playerPos, t, game) {
+    // A handful of students can occupy desks throughout the eight levels.
+    // Use the actual chair transforms so edits cannot displace their poses.
+    const east=this.world.eastRooms;
+    if(east?.active){
+      if(!this.readers){
+        const R=rng(1948);
+        this.readers=Array.from({length:6},()=>{
+          const n=this.add({x:0,z:0,look:{...randomLook(R),hat:'none',backpack:false,studying:true}});
+          n.commons=n.reader=true;
+          return n;
+        });
+      }
+      const seats=east.seats;
+      for(let j=0;j<this.readers.length;j++){
+        const n=this.readers[j],s=seats[j];
+        n.model.visible=!!s&&Math.hypot(s.x-playerPos.x,s.z-playerPos.z)<20;
+        if(!n.model.visible)continue;
+        n.pos.set(s.x,s.y,s.z);
+        n.model.position.copy(n.pos);
+        n.model.rotation.y=n.yaw=s.yaw;
+        n.model.userData.pose=s.pose;
+        animatePerson(n.model,0,dt);
+      }
+    }
     const inHall=this.world.rotunda?.active;
     const downstairs=inHall && this.world.rotunda.hidesUpperFloors(playerPos);
     if(inHall && !this.hallReady) this.populateHall();
     for (const n of this.list) {
+      if(n.reader){if(!east?.active)n.model.visible=false;continue;}
+      if(east?.active){n.model.visible=false;n.bubbleT=0;continue;}
       if(n.dallas && (!inHall || (!n.studyHall && downstairs) || (n.studyHall && playerPos.y>-.1))) { n.model.visible=false; n.bubbleT=0; continue; }
       const dp = Math.hypot(n.pos.x - playerPos.x, n.pos.z - playerPos.z);
       if(!n.lowerRoom && !this.world.root.visible && (playerPos.y < -11 || !n.commons)) {

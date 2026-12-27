@@ -301,6 +301,7 @@ export class Player {
     this.web.airAcro = false;
     this.eyeY = undefined;
     this.pos.set(x, this.world.groundHeight(x, z, entryY), z);
+    this.world.eastRooms?.spawn(this.pos,entryY);
     if (yaw !== undefined) { this.yaw = yaw; this.camYaw = yaw; }
     this.speed = 0;
     this.vel.set(0, 0);
@@ -500,6 +501,11 @@ export class Player {
         const ox = this.pos.x, oz = this.pos.z;
         this.pos.x += (this.vel.x * dt) / steps;
         this.pos.z += (this.vel.y * dt) / steps;
+        const floor=!this.riding && this.world.eastRooms?.step(this.pos,radius);
+        if(typeof floor==='number'){
+          if(this.grounded)this.pos.y=floor;
+          continue;
+        }
         this.world.collide(this.pos, radius);
         const gh = this.world.groundHeight(this.pos.x, this.pos.z, this.pos.y);
         if (gh > this.pos.y + 0.65) { this.pos.x = ox; this.pos.z = oz; }
@@ -509,7 +515,8 @@ export class Player {
       if (moved < this.vel.length() * 0.3 && this.grounded) this.vel.multiplyScalar(0.5);
 
       // vertical
-      const gh = this.world.groundHeight(this.pos.x, this.pos.z, this.pos.y);
+      const rooms=this.world.eastRooms;
+      const gh = rooms?.inside(this.pos)?rooms.bodyHeight(this.pos):this.world.groundHeight(this.pos.x, this.pos.z, this.pos.y);
       if (this.grounded && input.hit('Space') && this.frozen <= 0) {
         this.vy = this.vehicle === 'scooter' ? 5.6 : this.vehicle === 'bike' ? 4.2 : 5.8;
         this.grounded = false;
@@ -601,12 +608,14 @@ export class Player {
     this.shoulder = THREE.MathUtils.lerp(this.shoulder ?? shoulder, shoulder, 1 - Math.exp(-7 * dt));
     const side = new THREE.Vector3(-Math.cos(this.camYaw), 0, Math.sin(this.camYaw));
     const offset = target.clone().addScaledVector(side, this.shoulder);
-    if (!this.world.solidAt(offset.x, offset.y, offset.z)) target.copy(offset);
+    const interior=hall && hall===this.world.eastRooms;
+    const solid=p=>interior?hall.blocksCamera(p):this.world.solidAt(p.x,p.y,p.z);
+    if (!solid(offset)) target.copy(offset);
     if (this.grounded && Math.abs(target.y - this.eyeY) < 0.65) target.y = THREE.MathUtils.lerp(this.eyeY, target.y, 1 - Math.exp(-11 * dt));
     this.eyeY = target.y;
     let pitch=THREE.MathUtils.lerp(this.camPitch,-.47*(descent?Math.cos(this.camYaw):Math.sin(this.camYaw)),slope*.91);
     if (hall && this.grounded) {
-      pitch=THREE.MathUtils.lerp(pitch,-.32*hall.stairDirection(this.pos)*Math.cos(this.camYaw),stair);
+      pitch=THREE.MathUtils.lerp(pitch,-.32*hall.stairDirection(this.pos)*Math.cos(this.camYaw-(hall.yaw||0)),stair);
     }
     const dir = new THREE.Vector3(-Math.sin(this.camYaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(this.camYaw) * Math.cos(pitch));
     const extraPull = swinging || this.web.airAcro ? Math.min(3.5, speedExtra * 0.14) : 0;
@@ -617,14 +626,14 @@ export class Player {
     if (hall) dist=Math.min(dist,3.65-.81*stair);
     for (let d = close ? .22 : .8; d < dist; d += close ? .13 : .4) {
       const p = target.clone().addScaledVector(dir, d);
-      if ((below && (p.y>lower.height(this.pos.x,this.pos.z,this.pos.y)+3.3 || !lower.contains(p.x,p.y,p.z)&&p.z<330.44)) || this.world.solidAt(p.x,p.y,p.z) || (inside && room.blocksCamera(p)) || (hall && hall.blocksCamera(p))) {
+      if ((below && (p.y>lower.height(this.pos.x,this.pos.z,this.pos.y)+3.3 || !lower.contains(p.x,p.y,p.z)&&p.z<330.44)) || solid(p) || (inside && room.blocksCamera(p)) || (hall && !interior && hall.blocksCamera(p))) {
         dist = Math.max(close ? .18 : 1.2, d - (close ? .34 : .5)); break;
       }
     }
     this.camDistSmooth = dist < this.camDistSmooth ? dist : THREE.MathUtils.lerp(this.camDistSmooth, dist, 1 - Math.exp(-3.5 * dt));
     camera.position.copy(target).addScaledVector(dir, this.camDistSmooth);
     const terrace=this.world.underBridge(this.pos.x,this.pos.y,this.pos.z);
-    const gh = this.world.groundHeight(camera.position.x, camera.position.z,close || terrace ? this.pos.y : null) + 0.3;
+    const gh = interior ? baseY+.24 : this.world.groundHeight(camera.position.x, camera.position.z,close || terrace ? this.pos.y : null) + 0.3;
     if (camera.position.y < gh) camera.position.y = gh;
     // Ease above the player's head as the view approaches the zenith.
     // The usual orbit hits the floor before the glass can come into view.

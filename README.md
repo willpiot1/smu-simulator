@@ -1,5 +1,7 @@
 # SMU Simulator
 
+See the [Blanton and Caruth interior guide](docs/blanton-caruth.md) for room shortcuts, sources and reconstructed layout notes.
+
 A 3D open-world walk around Southern Methodist University's campus in Dallas,
 built from real OpenStreetMap data with three.js.
 

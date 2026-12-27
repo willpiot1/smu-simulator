@@ -1,3 +1,4 @@
+import { installEastRooms } from './eastRooms.js';
 import { prepareBlanton,buildBlanton } from './blanton.js';
 import { belowDeck } from './terraceRoute.js';
 import * as THREE from 'three';
@@ -179,6 +180,7 @@ export class World {
   }
 
   walkHallAt(pos){
+    if(this.eastRooms?.inside(pos))return this.eastRooms;
     if(this.science?.inside(pos))return this.science;
     if(this.rotunda?.inside(pos))return this.rotunda;
   }
@@ -350,6 +352,7 @@ export class World {
     buildEastWalk(this);
     buildCentennial(this);
     buildBlanton(this);
+    installEastRooms(this);
     this.buildGraph();
     buildStepWays(this, this.root);
     if (packed) await packed;

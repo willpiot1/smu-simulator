@@ -75,11 +75,12 @@ export function footShadows(scene, world, player, npcs) {
   const transform = new THREE.Matrix4(), sole = new THREE.Vector3();
   return (camera) => {
     mesh.count = 0;
+    const floor=(x,z,y)=>world.eastRooms?.footHeight(x,z)??world.groundHeight(x,z,y);
     const add = ({x,y,z}, scale = 1, length = scale, yaw = 0) => {
       if (mesh.count === mesh.instanceMatrix.count || Math.hypot(x-camera.x,z-camera.z)>90) return;
-      const h = world.groundHeight(x,z,y);
+      const h = floor(x,z,y);
       if (Math.abs(h-y)>.35) return;
-      const slope = (dx,dz) => THREE.MathUtils.clamp((world.groundHeight(x+dx,z+dz,y)-world.groundHeight(x-dx,z-dz,y))/.6,-.16,.16);
+      const slope = (dx,dz) => THREE.MathUtils.clamp((floor(x+dx,z+dz,y)-floor(x-dx,z-dz,y))/.6,-.16,.16);
       const c = Math.cos(yaw), s = Math.sin(yaw), gx = slope(.3,0), gz = slope(0,.3);
       transform.set(scale*c,0,length*s,x,
         scale*(c*gx-s*gz),1,length*(s*gx+c*gz),h+.019,
@@ -92,14 +93,14 @@ export function footShadows(scene, world, player, npcs) {
       if (player.grounded && u.pose === 'walk') {
         for (const foot of [u.footL,u.footR]) {
           foot.localToWorld(sole.set(0,-u.J.footL[1],.046));
-          const lift = sole.y - world.groundHeight(sole.x,sole.z,sole.y);
+          const lift = sole.y - floor(sole.x,sole.z,sole.y);
           const radius = .35 * (1 - THREE.MathUtils.smoothstep(lift,.02,.17));
           if (radius > .06) add(sole,radius,1.95*radius,player.yaw);
         }
       }
     }
     // Anchor parked bikes even when the tubes cast subpixel shadows.
-    for (const {p,heading} of world.dedman?.bikeContacts ?? []) {
+    if(!world.eastRooms?.active)for (const {p,heading} of world.dedman?.bikeContacts ?? []) {
       add(p,.77,2.31,heading);
       for(const w of [-.54,.54]) {
         sole.set(p.x+w*Math.sin(heading),p.y,p.z+w*Math.cos(heading));

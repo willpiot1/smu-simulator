@@ -228,6 +228,13 @@ function start(S) {
       '#clements':['Clements Hall',-.12],
       '#shaddock':['Shaddock Hall',-.07],
       '#fondren-science':['Fondren Science',-.12],
+      '#blanton-lobby':['Blanton Lobby',-.08],
+      '#blanton-overlook':['Blanton Overlook',.08],
+      '#blanton-110':['Blanton 110',.05],
+      '#caruth-lobby':['Caruth Lobby',-.04],
+      '#caruth-lounge':['Caruth Heritage Lounge',-.07],
+      '#dig':['Deason Innovation Gym',.09],
+      '#vester-hughes':['Vester Hughes Auditorium',.09],
       '#science-lobby':['Fondren Science Lobby',-.05],
       '#science-153':['Fondren Science 153',.13],
       '#science-152':['Fondren Science 152',.08],
@@ -516,6 +523,7 @@ function start(S) {
     world.cox?.commons.update(player.pos,camera.position,dt,sky,frustum);
     world.rotunda?.update(player.pos,camera.position,sky,frustum,camera);
     world.science?.update(player.pos,camera,sky,frustum);
+    world.eastRooms?.update(player.pos,sky,frustum,camera);
     S.outside.visible = world.root.visible;
     ui.touch?.indoors(!!world.walkHallAt(player.pos));
     grass?.update(camera.position, t, world.groundHeight(camera.position.x, camera.position.z));
@@ -542,7 +550,7 @@ function start(S) {
       hudT -= dt;
       if (hudT <= 0) {
         hudT = 0.25;
-        ui.setArea(world.science?.area(player.pos) ?? world.rotunda?.area(player.pos) ?? world.lower?.area(player.pos) ?? places.fincherArea(player.pos) ?? world.areaAt(player.pos.x, player.pos.z, player.pos.y), t, world.inCampus(player.pos.x, player.pos.z));
+        ui.setArea(world.eastRooms?.area(player.pos) ?? world.science?.area(player.pos) ?? world.rotunda?.area(player.pos) ?? world.lower?.area(player.pos) ?? places.fincherArea(player.pos) ?? world.areaAt(player.pos.x, player.pos.z, player.pos.y), t, world.inCampus(player.pos.x, player.pos.z));
         if (reached(player.pos, waypoint)) { ui.banner('You made it', waypoint.name); setWaypoint(null); }
         ui.setClock(sky.clockText(), sky.weatherText());
         ui.setRideHint(player);

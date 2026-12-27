@@ -96,7 +96,8 @@ function elevation(site, name, x,z, angle, lettering) {
     add(lime,new T.LatheGeometry(points,24).translate(u,base,d));
     box(trim,r*2.7,.16,r*2.7,u,base+h-.076,d);
     box(lime,r*2.8,.19,r*2.8,u,base+.095,d);
-    world.addCircleCollider(...at(u,d),r+.09,F+base+h);
+    const col=world.addCircleCollider(...at(u,d),r+.09,F+base+h);
+    if(name===CARUTH && d===3.23)col.minY=F-.82;
   }
   function steps(half,landing) {
     stairFlight(world,site.stairBuf,[x,z],t,n,half,F,landing,'georgian',(_,end,rise)=>{

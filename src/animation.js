@@ -183,7 +183,7 @@ export function animatePerson(p, speed, dt, airborne = false, world = null, dist
     shinRest: Math.atan2(u.footL.position.z, -u.footL.position.y)
   });
   const hallStair = world?.rotunda?.stairView(p.position);
-  const stairs = hallStair || world?.cox?.commons?.stairWeight(p.position) || 0;
+  const stairs = world?.eastRooms?.stairView() || hallStair || world?.cox?.commons?.stairWeight(p.position) || 0;
   const feet = u.feet ||= [makeFoot(), makeFoot()];
   for (let i = 0; i < 2; i++) {
     const foot = feet[i], sg = i*2-1;
@@ -197,7 +197,7 @@ export function animatePerson(p, speed, dt, airborne = false, world = null, dist
       const fx = x + k*(across*co + forward*si), fz = z + k*(forward*co - across*si);
       const stairZ=hallStair || world.lower?.stair(x,z);
       const toe = stairs * k * (.057 + Math.abs(si)*.069);
-      const ground = world.groundHeight(fx + (stairZ?0:toe), fz + (hallStair?world.rotunda.stairDirection(p.position)*toe:stairZ?toe:0), surface);
+      const ground = world.eastRooms?.footHeight(fx,fz) ?? world.groundHeight(fx + (stairZ?0:toe), fz + (hallStair?world.rotunda.stairDirection(p.position)*toe:stairZ?toe:0), surface);
       height = clamp((ground-surface)/k,-.14,.17+.16*stairs);
       if (stairs) {
         const swing = Math.max(0, ((q/tau + .5*i) % 1 - duty)/(1-duty));

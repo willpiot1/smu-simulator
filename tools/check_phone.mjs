@@ -60,6 +60,9 @@ try {
     if(walk)await page.waitForFunction(name=>document.querySelector('#areaName').textContent===name,walk);
     const indoor={
       '#science-152':'Fondren Science 152','#science-153':'Fondren Science 153',
+      '#blanton-lobby':'Blanton Lobby','#blanton-overlook':'Blanton Overlook',
+      '#caruth-lobby':'Caruth Lobby','#caruth-lounge':'Caruth Heritage Lounge',
+      '#dig':'Deason Innovation Gym','#vester-hughes':'Vester Hughes',
       '#science-lobby':'Fondren Science Lobby',
       '#rotunda':'Dallas Hall Rotunda','#mccord':'McCord Auditorium','#dallas-ground':'Thomson Study Area'}[new URL(url).hash];
     if (indoor) {

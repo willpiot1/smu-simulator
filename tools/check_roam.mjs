@@ -470,6 +470,121 @@ try {
     }
   });
   console.log('Caruth, Hillcrest and both Simmons entrances are reachable from the map.');
+  await page.evaluate(()=>{
+    const {world,player:p,camera,input,places,bigmap}=window.__smu;
+    const rooms=world.eastRooms;
+    const go=(x,z,y)=>{
+      input.keys.add('KeyW');
+      for(let f=0;f<500;f++){
+        if(Math.hypot(x-p.pos.x,z-p.pos.z)<.13)break;
+        p.camYaw=Math.atan2(x-p.pos.x,z-p.pos.z);
+        p.update(1/30,input,camera);
+        input.endFrame();
+        if(!Number.isFinite(camera.position.y))throw Error('Invalid camera at '+p.pos.toArray());
+      }
+      input.keys.delete('KeyW');
+      const h=rooms.active;
+      if(Math.hypot(x-p.pos.x,z-p.pos.z)>.17 || (y!=null && Math.abs(y-p.pos.y)>.19))
+        throw Error('Route to '+[x,z,y]+' blocked at '+p.pos.toArray()+' local '+h?.local(p.pos.x,p.pos.z)+' level '+rooms.level+' flight '+rooms.flight);
+      p.vel.set(0,0);
+    };
+    for(const n of ['Blanton Lobby','Blanton Overlook','Blanton 110','Blanton Ground Hall','Blanton Advising','Caruth Lobby','Deason Innovation Gym','Vester Hughes Auditorium','Caruth Heritage Lounge','Caruth Computer Science','Caruth Operations Research']){
+      const dest=places.search(n).find(a=>a.name===n);
+      if(!dest||bigmap.onTravel(dest)||!rooms.active)throw Error('Missing '+n);
+      const prev=p.pos.clone();
+      p.update(1/30,input,camera);
+      if(p.pos.distanceTo(prev)>.01)throw Error('Blocked arrival '+n+' '+p.pos.distanceTo(prev));
+    }
+    for(const b of [true,false]){
+      const yaw=b?-Math.PI/2:Math.atan2(14.5,15.05);
+      if(b)p.teleport(244.45,375.4,yaw);
+      else p.teleport(...world.findNamed('Caruth Hall').arrival);
+      go(...(b?[219,375.4]:[159.17,291.26]));
+      const h=rooms.active;
+      if(!h||h.blanton!==b)throw Error('Entry blocked');
+      const walk=(u,v,l)=>go(...h.at(u,v),h.levels[l]);
+      walk(0,6,1);
+      walk(-5.65,6.72,1);
+      for(let i=1;i<3;i++){
+        walk(-5.65,-6,i+1);
+        walk(-3.43,-6,i+1);
+        walk(-3.43,6.72,i+1);
+        walk(-5.65,6.72,i+1);
+      }
+      walk(-3.43,6.72,3);walk(-3.43,-6,3);walk(-5.65,-6,3);
+      for(let i=2;i>=0;i--){
+        walk(-5.65,6.72,i);
+        walk(-3.43,6.72,i);
+        walk(-3.43,-6,i);
+        if(i)walk(-5.65,-6,i);
+      }
+      if(b){
+        walk(0,-7.24,0);walk(0,-22.3);
+        if(rooms.active)throw Error('West exit failed');
+        walk(0,-6.1,0);
+        if(!rooms.active)throw Error('West entry failed');
+        for(const s of [-1,1]){
+          walk(s*8,-6.1,0);walk(s*8,0,0);walk(s*34,0);
+          if(rooms.active)throw Error('End exit failed');
+          walk(s*8,0,0);
+          if(!rooms.active)throw Error('End entry failed');
+          walk(s*8,-6.1,0);walk(0,-6.1,0);
+        }
+      }else{
+        walk(-1.195,-8,0);
+        walk(-1.195,-13.6,0);
+        if(rooms.active)throw Error('Lower exit failed');
+        walk(-1.195,-7.1,0);
+        if(!rooms.active)throw Error('Arcade entry failed');
+      }
+      walk(-5.65,-6,0);walk(-3.43,-6,0);walk(-3.43,6.72,0);walk(-5.65,6.72,0);walk(-5.65,-6,1);
+      if(!b){
+        walk(0,-6,1);walk(0,-13,1);
+        if(rooms.active)throw Error('Terrace exit failed');
+        walk(0,-6,1);walk(-3.43,-6,1);
+      }else{
+        walk(-3.43,-6,1);walk(-3.43,0,1);walk(0,0,1);walk(12,0,1);
+        for(const x of [14.05,21.35,28.65]){
+          walk(x,0,1);walk(x,-5,1);walk(x,0,1);
+        }
+        walk(0,0,1);walk(-3.43,0,1);
+      }
+      walk(-3.43,6.72,1);walk(0,6,1);
+      walk(0,h.depth+2.7,1);
+      if(rooms.active)throw Error('Front exit failed');
+
+      // In addition to the walked routes, flood each floor at 12.5 cm.
+      // Expand obstacles by the player's radius. A route to the boundary
+      // indicates an unsealed wall, even when the visible seam is small.
+      if(h.cache.size!==4)throw Error('A floor was skipped');
+      for(const [level,f] of h.cache){
+        const name=h.name+' level '+level;
+        const step=.125,W=640,H=416;
+        const solid=new Uint8Array(W*H),reached=new Uint8Array(W*H);
+        const xy=(x,z)=>Math.round((x+40)/step)+W*Math.round((z+26)/step);
+        for(const w of f.walls){
+          const bound=w.bound+.55;
+          for(let i=Math.max(0,Math.floor((w.x-bound+40)/step));i<Math.min(W,(w.x+bound+40)/step);i++)
+          for(let j=Math.max(0,Math.floor((w.z-bound+26)/step));j<Math.min(H,(w.z+bound+26)/step);j++){
+            const x=i*step-40-w.x,z=j*step-26-w.z;
+            if(Math.abs(x*w.c-z*w.s)<w.w+.35&&Math.abs(z*w.c+x*w.s)<w.d+.35)solid[j*W+i]=1;
+          }
+        }
+        const start=xy(-5.65,6.27),queue=[start],zones=new Set();reached[start]=1;
+        if(solid[start])throw Error('Start solid');
+        for(let j=0;j<queue.length;j++){
+          const at=queue[j],x=(at%W)*step-40,z=Math.floor(at/W)*step-26;
+          if(at<W||at>=W*(H-1)||at%W===0||at%W===W-1)throw Error('Wall leak!');
+          for(const test of f.zones)if(test(x,z))zones.add(test);
+          for(const n of [at-1,at+1,at-W,at+W])if(!solid[n]&&!reached[n]){queue.push(n);reached[n]=1}
+        }
+        if(zones.size!==f.zones.length)throw Error(name+' inaccessible '+(f.zones.length-zones.size));
+        if(!reached[xy(-5.65,-6.25)])throw Error(name+' return landing unreachable');
+        if(f.zones.length-1!==(b?(level===1?10:8):(level===0?2:8)))throw Error('Missing rooms on '+name);
+      }
+    }
+  });
+  console.log('Blanton and Caruth arrivals, stairs, rooms and exits passed.');
   await page.evaluate(() => {
     const {world,player:p,camera,input,places,bigmap,sky}=window.__smu;
     for(const name of ['Fincher East Terrace','Centennial Pavilion','Collins Terrace','James M. Collins Executive Education Center',

@@ -139,6 +139,23 @@ function hall(world){
       f.panel(cream,1.86,.163,.206,i*3.54,3.54+4.2*j,.099);
     }
   }
+  // Student entrance opposite the visitor portico and landings at the
+  // two end doors. Walkable steps bridge the small site grade changes.
+  back.door(0,-3.24,cream,true);
+  for(const [x,z,a,drop] of [[181.75,axis,-pi/2,1.05],[201.9,343.1,pi,.62],[201.9,407.4,0,.88]]){
+    const f=face(k,x,plaza,z,a);
+    const approach=(px,pz)=>(px-x)*Math.sin(a)+(pz-z)*Math.cos(a);
+    const steps=Math.ceil(drop/.165),length=1.22+steps*.36;
+    for(let i=0;i<=steps;i++){
+      const d=i===0?.59:1.22+(i-.5)*.36;
+      f.panel(paving,3.8,1.42,i===0?1.26:.36,0,-.71-drop*i/steps,d);
+    }
+    world.addHeightPatch(x-4,x+4,z-4,z+4,(px,pz)=>{
+      const d=approach(px,pz);
+      if(d<0||d>length||Math.abs((px-x)*Math.cos(a)-(pz-z)*Math.sin(a))>1.91)return null;
+      return plaza-drop*Math.max(0,d-1.22)/(length-1.22);
+    });
+  }
   front.door(0,0,'#333234',true);
   front.panel('#27333b',2.09,.85,.15,0,3,.091);
   for(const s of both)front.panel(cream,.27,3.57,.42,s*1.25,1.79,.21);
