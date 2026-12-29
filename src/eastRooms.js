@@ -1,6 +1,8 @@
 // Local +z faces the formal entrance. Measurements and inferred parts of
 // the plans are listed in docs/blanton-caruth.md.
 import * as T from 'three';
+import { LITE } from './lite.js';
+import { prepareInterior,interiorView } from './eastVisibility.js';
 import { buildLevel } from './eastRoomsModel.js';
 
 import { flightX,run,half } from './eastRoomsKit.js';
@@ -16,6 +18,7 @@ function plan(name,x,z,yaw,levels,depth,doors,pins){
 // offset to exterior collision face, optionally transverse]. The arcade is recessed below the deck.
 const B=20.325,C=Math.hypot(14.5,15.05)/2;
 export function installEastRooms(world){
+  const trim=interiorView();
   const deck=world.bInfo.find(b=>b.name==='Caruth Hall')?.F ?? -6.736;
   const plans=[
     plan('Blanton',202.075,375.4,pi/2,[-7.08,-3.84,.38,4.6],B,
@@ -48,6 +51,7 @@ export function installEastRooms(world){
     if(!h.cache.has(i)){
       const floor=buildLevel(world.scene,h,i);
       floor.root.visible=false;
+      if(LITE)prepareInterior(floor.root);
       // Spread occupants across the foyer and both wings in a stable order.
       floor.seats.sort((a,b)=>Math.hypot(a.x-h.x,a.z-h.z)-Math.hypot(b.x-h.x,b.z-h.z));
       h.cache.set(i,floor);
@@ -203,6 +207,7 @@ export function installEastRooms(world){
       const [x,z]=hall.local(eye.x,eye.z);
       const show=i=>{
         const {root,sections}=get(hall,i);
+        if(LITE)for(const mesh of root.children)mesh.visible=true;
         for(const {name,meshes} of sections){
           // Adjacent rooms are separated by full depth floor slabs.
           // The gallery and staircase share a view into the neighbouring core.
@@ -212,8 +217,12 @@ export function installEastRooms(world){
             && (nearDoor||!frustum||frustum.intersectsBox(hall.openings[name>0?1:0])));
           for(const mesh of meshes)mesh.visible=draw;
         }
+        if(LITE&&camera){
+          const adjacent=flight===null&&i!==level;
+          const upper=Math.max(level,i);
+          trim(root,camera,x,z,adjacent?hall.levels[upper]-.1:null,hall.blanton&&upper===2);
+        }
         root.visible=true;shown.add(root);
-
       };
       show(level);
       if(flight!==null || Math.abs(x)<18){

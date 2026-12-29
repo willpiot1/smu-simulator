@@ -53,3 +53,11 @@ I found interior photographs, campus maps, an official room configuration sheet,
 | Lighting | Fixed window light, warm fixture falloff, a local shadow texture and moving foot shadows. These keep shading stable when the camera turns. | Live shadow-casting fixtures, dynamic exterior views or flat ambient lighting. |
 | Occupancy | A small reusable set of students sits in chairs with reading and typing poses. This leaves aisles clear. | Empty rooms or crowded roaming groups. |
 | Phone performance | Generate levels near entrances, share batches of furniture, hide the exterior indoors and skip obscured wings. No photo downloads or new controls are needed. | Load both interiors at boot, stream photographic textures, or reduce render resolution. |
+
+## Interior rendering and comparison
+
+The lobby opening, inlaid floor, seating group, showcase glazing and upper gallery furniture follow the OMNIPLAN photos linked above. The DIG benches illustrate printing, textiles, electronics and structures. Their exact arrangement is an interpretation. The engineering displays, slides, office contents and noticeboards are original scenery. The windows reuse the simulator’s Dallas Hall panorama as a daylight backdrop and do not show the actual exterior at each window.
+
+Each visited floor stores footprints, fixture falloff and daylight in the channels of a mipmapped plan. The shader samples that plan for local shadows and soft highlights. Filtered grain and the projected reflection of the gallery planter avoid an extra scene render. On touch devices the renderer packs colors into half floats and trims the visible geometry using the camera, staircase and oval opening. None of these tests change room collision bounds.
+
+Run `node tools/check_east_views.mjs` to compare twelve fixed camera views with mobile geometry trimming enabled and disabled. Set `CHECK_SHOTS` to a directory to save double-resolution frames. These deterministic views isolate the architecture from characters and HUD elements. Use `npm run check:roam` for walking and room reachability, and `CHECK_PATH=./#blanton-lobby npm run check:phone` for the interactive touch and offline smoke test.

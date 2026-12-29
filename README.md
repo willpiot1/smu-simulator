@@ -141,6 +141,7 @@ After changing code, run `npm run standalone` to regenerate `SMU Simulator.html`
 Install Playwright Core locally or set `PLAYWRIGHT_CORE` to its module path. Set `CHROME` to your Chromium or Chrome executable.
 
 - `npm run check:phone` builds the web release and checks touch launch, drawing resolution, thumbstick input and an offline reload using a Chromium mobile viewport. Physical iOS testing is still needed for Safari memory limits, thermal behavior and GPU performance.
+- `node tools/check_east_views.mjs` compares Blanton and Caruth mobile views with full geometry and checks consecutive frames for flicker. Set `CHECK_SHOTS` for high-resolution frames.
 - `node tools/check_parts.mjs` compares the optimized surface batches with the original triangles, including 32-bit meshes and texture seams.
 - `node tools/check_water.mjs` checks mobile reflection reuse, camera changes, distance cutoffs and restoration after an interrupted render.
 - `node tools/check_visibility.mjs` checks that mobile geometry packing preserves seams and that camera turns and shadow changes retain every visible triangle. This test runs without a browser.

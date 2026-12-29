@@ -43,9 +43,10 @@ function stone() {
 // the sash along the view ray, rather than rendering four extra cameras.
 let outside;
 export function preloadView() {
-  if(outside)return;
+  if(outside)return outside;
   outside=release(new T.TextureLoader().load(views));
   outside.colorSpace=T.SRGBColorSpace;
+  return outside;
 }
 export function finishes(light) {
   const mat=new T.MeshBasicMaterial({side:T.DoubleSide,vertexColors:true});

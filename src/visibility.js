@@ -12,7 +12,7 @@ export function mobileView(camera, renderer, quality) {
 // A single campus-wide mesh has a bounding sphere large enough to be visible
 // everywhere. Test short runs of consecutive triangles, retaining draw order,
 // full vertex data and the separate collision surface. No new draw calls.
-export function staticBatch(mesh, walls) {
+export function staticBatch(mesh, walls, boundsTransform = mesh.matrixWorld) {
   if (mesh.userData.staticTile) {
     // The sun already holds the complete geometry. Keep its index intact
     // while sharing vertex buffers with the camera's compact draw list.
@@ -39,14 +39,14 @@ export function staticBatch(mesh, walls) {
         if (row < step) indices.set(src.subarray(first * 6, (first + step) * 6), row * step * 6);
         for (let col = 0; col <= step; col++) box.expandByPoint(v.fromArray(pos, (first + y + row + col) * 3));
       }
-      spans.push({ box: box.applyMatrix4(mesh.matrixWorld).expandByScalar(.1), indices, visible: false });
+      spans.push({ box: box.applyMatrix4(boundsTransform).expandByScalar(.1), indices, visible: false });
     }
   } else {
     const stride = (mesh.userData.buildingTile ? 72 : 48) * 3;
     for (let i = 0; i < src.length; i += stride) {
       const box = new THREE.Box3(), end = Math.min(src.length, i + stride);
       for (let j = i; j < end; j++) box.expandByPoint(v.fromArray(pos, src[j] * 3));
-      spans.push({ box: box.applyMatrix4(mesh.matrixWorld).expandByScalar(.1), indices: src.subarray(i, end), visible: false });
+      spans.push({ box: box.applyMatrix4(boundsTransform).expandByScalar(.1), indices: src.subarray(i, end), visible: false });
     }
   }
   // Reject a whole tile before testing any individual patches. Terrain
