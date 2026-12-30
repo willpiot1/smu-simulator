@@ -1,0 +1,227 @@
+{
+  "notes": "Free Roam facing Dallas Hall on a clear summer morning. Main plus studio instrumentation. Retained failures grant no exceptions to verify.budget.json.",
+  "date": "2026-12-30T20:51:42.749Z",
+  "baseCommit": "a60ae521e6328f30ec493ec7361dd76b65ee18dd",
+  "status": "failed",
+  "view": "dallas-hall",
+  "timingsSeconds": {
+    "syntax": 3.23,
+    "build": 4.56,
+    "size": 0.41,
+    "referenceImages": 0.15,
+    "browser": 148.91,
+    "browserCleanup": 0.1,
+    "visual": 32.68,
+    "total": 190.05
+  },
+  "build": "passed",
+  "syntax": {
+    "files": 131,
+    "command": "node --check",
+    "status": "passed"
+  },
+  "typecheck": "not applicable: JavaScript project",
+  "size": {
+    "totalBytes": 17650149,
+    "gzipTotalBytes": 16101253,
+    "initialStaticBytes": 8350235,
+    "html": [
+      {
+        "name": "index.html",
+        "bytes": 19906
+      }
+    ],
+    "duplicates": []
+  },
+  "views": {
+    "desktop": {
+      "viewport": [
+        1440,
+        900
+      ],
+      "backend": "WebGL 2",
+      "quality": "mobile",
+      "phonePath": false,
+      "softwareRendering": true,
+      "captureMode": "realtime animation loop",
+      "initialDownloadBytes": 14478605,
+      "errors": {
+        "consoleErrors": 0,
+        "pageErrors": 0,
+        "crashes": 0,
+        "httpErrors": 0,
+        "failedRequests": 0,
+        "gpuErrors": 0
+      },
+      "performance": {
+        "canvasReadyMs": 34928,
+        "sceneReadyMs": 48005,
+        "frames": 4,
+        "fps": 0.16,
+        "frameMs": {
+          "mean": 6361.1,
+          "p50": 6378.7,
+          "p95": 6460.3,
+          "max": 6460.299999982119
+        },
+        "renderCpuMs": {
+          "p50": 7.5,
+          "p95": 13.2,
+          "max": 13.200000017881393
+        },
+        "jankFrames": 3,
+        "jankFraction": 1,
+        "longTasks": 1,
+        "drawCalls": 257,
+        "triangles": 4658094,
+        "firstFrameDrawCalls": 263,
+        "newShaderOperations": 0,
+        "newShaderOperationTypes": [],
+        "rendererMemoryBytes": 900129155,
+        "textureMemoryBytes": 401530397,
+        "programs": 66,
+        "geometries": 309,
+        "textures": 84,
+        "jsHeapBytes": 712512738,
+        "jsHeapDeltaBytes": -37736332,
+        "gpuMemoryBytes": "unavailable",
+        "canvas": [
+          1440,
+          900
+        ],
+        "pixelRatio": 1,
+        "devicePixelRatio": 1
+      },
+      "motion": {
+        "from": [
+          -15.36,
+          73.5
+        ],
+        "to": [
+          -15.36,
+          72.8699219955153
+        ]
+      },
+      "seconds": 88.15
+    },
+    "mobile": {
+      "viewport": [
+        390,
+        844
+      ],
+      "backend": "WebGL 2",
+      "quality": "mobile",
+      "phonePath": true,
+      "softwareRendering": true,
+      "captureMode": "realtime animation loop",
+      "initialDownloadBytes": 9826417,
+      "errors": {
+        "consoleErrors": 0,
+        "pageErrors": 0,
+        "crashes": 0,
+        "httpErrors": 0,
+        "failedRequests": 0,
+        "gpuErrors": 0
+      },
+      "performance": {
+        "canvasReadyMs": 21281,
+        "sceneReadyMs": 22687,
+        "frames": 4,
+        "fps": 0.45,
+        "frameMs": {
+          "mean": 2225.6,
+          "p50": 2203.8,
+          "p95": 2313.5,
+          "max": 2313.5
+        },
+        "renderCpuMs": {
+          "p50": 4.8,
+          "p95": 8.1,
+          "max": 8.099999994039536
+        },
+        "jankFrames": 3,
+        "jankFraction": 1,
+        "longTasks": 0,
+        "drawCalls": 138,
+        "triangles": 601585,
+        "firstFrameDrawCalls": 241,
+        "newShaderOperations": 0,
+        "newShaderOperationTypes": [],
+        "rendererMemoryBytes": 238580474,
+        "textureMemoryBytes": 142950764,
+        "programs": 59,
+        "geometries": 206,
+        "textures": 55,
+        "jsHeapBytes": 492254810,
+        "jsHeapDeltaBytes": -91369,
+        "gpuMemoryBytes": "unavailable",
+        "canvas": [
+          585,
+          1266
+        ],
+        "pixelRatio": 1.5,
+        "devicePixelRatio": 3
+      },
+      "motion": {
+        "from": [
+          -15.36,
+          73.5
+        ],
+        "to": [
+          -15.36,
+          73.08907956229258
+        ]
+      },
+      "seconds": 60.57
+    }
+  },
+  "visual": {
+    "status": "graded",
+    "model": "gemini-4-neon-medium",
+    "total": 74,
+    "scores": {
+      "atmosphere": 10,
+      "lighting": 17,
+      "portraitMobile": 13,
+      "surfaces": 13,
+      "themeDetail": 21
+    },
+    "summary": "Strong, instantly recognizable recreation of SMU's Dallas Hall and Main Quad with convincing Georgian architecture, copper dome patina, Texas campus props, realistic human characters, and an uncluttered, touch-friendly portrait mobile layout. The main visual gap versus the Casa Colina references is surface and lighting realism: the quad lawn is overly flat and uniform, the 8:07 AM sun lacks raking directional shadows and warm bounced light, and the sky/haze reads more CG than film-like.",
+    "issues": [
+      "Quad lawn reads as a flat, uniform green plane with repetitive grain and sharp path edges, lacking the 3D grass tufts, tonal variation, and natural debris seen in the Casa Colina references.",
+      "Lighting feels flat and under-lit for 8:07 AM Sunny: there are no crisp raking morning sun shadows across the lawn or portico, and the red-brick facade and columns lack warm bounced GI fill.",
+      "Sky blue is overly saturated with slightly painterly clouds and almost no morning aerial haze or light shafts, falling short of Casa Colina's airy, film-like atmosphere.",
+      "Dallas Hall brick, window glazing, and the player's shirt and backpack lack scanned PBR micro-relief, mortar depth, and natural cloth folds.",
+      "On portrait mobile, the white '8:07 AM Sunny' text sits over a bright cloud with reduced legibility; adding a subtle pill or darker scrim would improve contrast."
+    ],
+    "characters": {
+      "status": "realistic",
+      "notes": "Both the foreground player character and the background student NPCs across desktop and mobile captures have realistic human proportions, natural limbs, posture, and collegiate clothing silhouettes (SMU-colored tees, shorts, socks, sneakers, backpacks). None appear boxy, blocky, or Roblox-like, though the player's shirt and backpack surfaces could use finer fabric folds and micro-roughness."
+    }
+  },
+  "failures": [
+    {
+      "check": "performance",
+      "message": "desktop triangles 4658094 exceeds 2500000"
+    },
+    {
+      "check": "performance",
+      "message": "desktop renderer memory bytes 900129155 exceeds 512000000"
+    },
+    {
+      "check": "performance",
+      "message": "desktop JavaScript heap bytes 712512738 exceeds 512000000"
+    },
+    {
+      "check": "performance",
+      "message": "mobile JavaScript heap bytes 492254810 exceeds 256000000"
+    },
+    {
+      "check": "visual",
+      "message": "Visual score 74/100 is below 85"
+    }
+  ],
+  "incomplete": [
+    "Verification took 190.05s; limit is 180s."
+  ]
+}
