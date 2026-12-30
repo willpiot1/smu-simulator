@@ -295,7 +295,7 @@ export class GamepadControl {
       if (heli) tap('KeyC');
       else if (iron) tap('KeyI');
       else if (shown('offer')) $('offerYes').click();
-      else if (shown('prompt')) tap('KeyT');
+      else if (shown('prompt')) tap($('promptKey').textContent === 'E' ? 'KeyE' : 'KeyT');
       else tap('KeyE');
     }
     const step = hit(R1) - hit(L1);

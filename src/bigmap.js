@@ -1,7 +1,7 @@
 import { drawLowerMap, reached } from './indoorMap.js';
 import { contains, roomAt, southAt } from './classrooms.js';
 import { drawDirections } from './directions.js';
-import { toPts, pointInPoly, displayName } from './world.js';
+import { pointInPoly, displayName } from './world.js';
 
 const $ = (id) => document.getElementById(id);
 const MIN_S = 0.22, MAX_S = 7; // screen px per meter
@@ -13,7 +13,7 @@ const COL = {
 
 /** Full-screen campus map (M): pan, zoom, search places, set a waypoint or fast-travel. */
 export class BigMap {
-  constructor(world, places) {
+  constructor(world, places, paths) {
     this.world = world;
     this.places = places;
     this.open = false;
@@ -26,41 +26,12 @@ export class BigMap {
     this.g = this.canvas.getContext('2d');
     this.base = document.createElement('canvas');
     this.bg = this.base.getContext('2d');
-    this.buildPaths();
+    Object.assign(this, paths);
     this.bindUI();
     addEventListener('resize', () => { if (this.open) this.resize(); });
-  }
-
-  buildPaths() {
-    const d = this.world.data;
-    const poly = (path, pts) => { pts.forEach(([x, z], i) => (i ? path.lineTo(x, z) : path.moveTo(x, z))); path.closePath(); };
-    this.pCampus = null;
-    if (this.world.campus) { this.pCampus = new Path2D(); poly(this.pCampus, this.world.campus); }
-    this.pAreas = {};
-    for (const a of d.areas) {
-      if (!COL[a.t]) continue;
-      poly((this.pAreas[a.t] ||= new Path2D()), toPts(a.p));
-    }
-    // roads grouped by type and width so each group is one stroke
-    this.pRoads = new Map();
-    for (const r of d.roads) {
-      if (r.t !== 'road' && r.t !== 'foot') continue;
-      const key = `${r.t}|${Math.round(r.w * 2) / 2}`;
-      let e = this.pRoads.get(key);
-      if (!e) this.pRoads.set(key, (e = { t: r.t, w: Math.round(r.w * 2) / 2, path: new Path2D() }));
-      toPts(r.p).forEach(([x, z], i) => (i ? e.path.lineTo(x, z) : e.path.moveTo(x, z)));
-    }
-    this.roadGroups = [...this.pRoads.values()];
-    this.pBld = new Path2D(); this.pCampusBld = new Path2D();
-    for (const bd of d.buildings) {
-      if (bd.k === 'stadium') continue;
-      const pts = toPts(bd.p);
-      const campus = bd.k === 'campus' || (bd.n && this.world.inCampus(pts[0][0], pts[0][1]) && bd.k !== 'house');
-      poly(campus ? this.pCampusBld : this.pBld, pts);
-    }
     // label candidates, most important first
     const rank = (p) => (p.campus ? 0 : 4) + (p.kind === 'landmark' && !/^Sculpture/.test(p.sub) ? 0 : p.kind === 'area' ? 1 : p.kind === 'building' ? 2 : p.road ? 5 : 3) - Math.min(1, p.size / 300);
-    this.labels = this.places.list.slice().sort((a, b) => rank(a) - rank(b));
+    this.labels = this.places.list.filter(p => !p.entry?.direct).sort((a, b) => rank(a) - rank(b));
   }
 
   // ---------- view ----------

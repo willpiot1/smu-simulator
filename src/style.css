@@ -450,3 +450,5 @@ body.pad #activities { right: 128px; }
 }
 #eastLift button.current { background:#f5d594; color:#291c17; }
 #eastLift button:disabled {cursor:default;}
+body.inHall:not(.touch) #areaSub { display: block; }
+body.inHall #rideHint { display: none; }

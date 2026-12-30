@@ -27,7 +27,8 @@ import { GameDay, CelebrationOfLights, gameDaySeason, lightsSeason } from './eve
 import { Passport } from './passport.js';
 import { Traffic } from './traffic.js';
 import { Places } from './places.js';
-import { BigMap } from './bigmap.js';
+import { MapPaths } from './mapPaths.js';
+import { campusInteriors } from './interiors/campusInteriors.js';
 
 const $ = (id) => document.getElementById(id);
 const ui = new UI();
@@ -125,14 +126,14 @@ async function boot() {
   const passport = new Passport(world, landmarks, ui);
   const places = new Places(world);
   bakeGroundShade(world, landmarks);
-  const bigmap = new BigMap(world, places);
+  const paths = new MapPaths(world);
   world.releaseSurvey();
   mergeStill(landmarks.group, (t) => landmarks.update(t, 0));
   applyLamplight(scene, terrainHeight(-14, 34));
   slim(scene);
   ui.bootProgress(1, 'Pony up!');
   if (LITE) await frame();
-  start({ world, landmarks, grass, scooters, outside, sky, npcs, player, input, games, gameDay, lights, passport, traffic, places, bigmap });
+  start({ world, landmarks, grass, scooters, outside, sky, npcs, player, input, games, gameDay, lights, passport, traffic, places, paths });
 }
 const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
 const cap = (w) => w[0].toUpperCase() + w.slice(1);
@@ -147,7 +148,29 @@ function start(S) {
   // Verification only. Accumulate all render passes for a single gameplay frame.
   const observe = window.__smuVerifyFrame;
   if (observe) renderer.info.autoReset = false;
-  const { world, landmarks, grass, sky, npcs, player, input, games, gameDay, lights, passport, traffic, places, bigmap } = S;
+  const { world, landmarks, grass, sky, npcs, player, input, games, gameDay, lights, passport, traffic, places, paths } = S;
+  const halls = campusInteriors(S, scene, ui, renderer, camera);
+  let bigmap = {
+    open:false,
+    async show(on, student) {
+      if (!on || this.loading) return;
+      this.loading = true;
+      try {
+        const { BigMap } = await import('./bigmap.js');
+        const map = new BigMap(world, places, paths);
+        map.onTravel = this.onTravel;
+        map.onWaypoint = this.onWaypoint;
+        map.onToggle = this.onToggle;
+        pad.bigmap = bigmap = map;
+        if (mode === 'play') map.show(true, student);
+      } catch (error) {
+        console.error(error);
+        ui.banner('Map unavailable', 'Check your connection and try again');
+      } finally {
+        this.loading = false;
+      }
+    }
+  };
   const drawSun = !RECOVERING ? campusSun(world, landmarks) : null;
   const drawCampus = campusBatches(scene, world.bInfo);
   const personBounds = new THREE.Sphere(new THREE.Vector3(), 1.8);
@@ -199,7 +222,7 @@ function start(S) {
   };
   $('btnSettings').onclick = () => pause(true);
   $('btnResume').onclick = () => pause(false);
-  $('btnTitle').onclick = () => { pause(false); player.iron.forceOff(player); player.leftIron(camera); games.current?.cancel(); games.current = null; ui.gameEnd(); goStep('title'); };
+  $('btnTitle').onclick = () => { halls.leave(); pause(false); player.iron.forceOff(player); player.leftIron(camera); games.current?.cancel(); games.current = null; ui.gameEnd(); goStep('title'); };
 
   // ----- title → Character → World → Enter campus -----
   const goStep = (step) => {
@@ -362,6 +385,13 @@ function start(S) {
   bigmap.onTravel = (p) => {
     if (player.flying || player.iron.active) return 'Land and suit down first to fast-travel';
     if (games.current) return 'No fast travel during a challenge';
+    if (p.entry?.site) {
+      setWaypoint(null);
+      bigmap.show(false);
+      halls.enter(p.entry.site, p.entry.direct);
+      return null;
+    }
+    halls.leave();
     const [x, z, facing, entryY] = p.entry?.arrival ?? places.freeSpot(p.x, p.z);
     const d = Math.hypot(p.x - x, p.z - z);
     player.teleport(x, z, facing ?? (d > 0.5 ? Math.atan2(p.x - x, p.z - z) : player.yaw),entryY);
@@ -498,8 +528,9 @@ function start(S) {
         ui.banner(label, next === 'student' ? 'Back in campus casuals' : say('Hold F or Right-Click to web-swing · G to web-zip', 'Hold Swing to web-swing', 'Hold R2 to web-swing · ○ to web-zip'));
       }
       player.noHeli = !!games.current;
+      const atDoor = halls.update();
       player.update(dt, input, camera);
-      games.update(dt, t, input);
+      if (!atDoor) games.update(dt, t, input);
       passport.update(dt, player);
       if (input.hit('KeyL')) passport.show(!passport.open);
     } else if (mode === 'customize') {
@@ -512,6 +543,23 @@ function start(S) {
       const p = player.pos, a = t * 0.06;
       camera.position.set(p.x + Math.sin(a) * 46, p.y + 26, p.z + Math.cos(a) * 46);
       camera.lookAt(p.x, p.y + 4, p.z);
+    }
+    if (world.interior) {
+      // A separate render list keeps outdoor shadows, water, traffic and
+      // vegetation out of both the CPU update and the GPU submission.
+      const hall = world.interior;
+      ui.touch?.indoors(true);
+      ui.setArea(world.areaAt(player.pos.x, player.pos.z, player.pos.y), t);
+      ui.updateTravel(player);
+      ui.updateAbilities(player, camera);
+      ui.updateLabels(camera, [], null);
+      ui.drawMinimap(player, npcs, [], t, null, null);
+      if (bigmap.open) bigmap.tick(dt, player, [], null, null);
+      else renderer.render(hall.scene, camera);
+      hudT = 0;
+      input.endFrame();
+      requestAnimationFrame(loop);
+      return;
     }
     if (mode !== 'paused') npcs.update(dt, player.pos, t, games);
     // Three builds the render list before onBeforeRender. Pick the current
@@ -578,7 +626,7 @@ function start(S) {
       const localMarkers = world.lower?.contains(player.pos.x,player.pos.y,player.pos.z)
         ? (goal ? [{x:goal.x,z:goal.z,color:'#ffb400',r:5}] : []) : markers;
       ui.drawMinimap(player, npcs, localMarkers, t, path, goal);
-      bigmap.tick(dt, player, markers, path, goal);
+      if (bigmap.open) bigmap.tick(dt, player, markers, path, goal);
       if (beam.visible) beam.material.opacity = 0.4 + Math.sin(t * 2.5) * 0.12;
       const people = npcs.list.filter((n) => n.model.visible).map((n) => ({ key: n.id, name: n.name, pos: n.pos, bubble: n.bubble, bubbleT: n.bubbleT, ref: n }));
       people.push(me);
@@ -609,7 +657,7 @@ function start(S) {
   if (LITE && $('bootRoam').disabled) enterCampus();
   $('bootRoam').onclick = enterCampus;
   loop();
-  if (import.meta.env.DEV) window.__smu = { ...S, pad, renderer, scene, camera, post, wallNight, THREE }; // dev-only debugging handle
+  if (import.meta.env.DEV) window.__smu = { ...S, get bigmap() { return bigmap; }, pad, renderer, scene, camera, post, wallNight, THREE }; // dev-only debugging handle
 }
 
 boot().catch((e) => {

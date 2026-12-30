@@ -1,3 +1,4 @@
+import { interiors } from './interiors/campusInteriors.js';
 import {rooms, southRooms, center, floorY} from './classrooms.js';
 import { displayName, subtitleFor } from './world.js';
 
@@ -75,6 +76,14 @@ export class Places {
         byName.set(name,room);
         this.fincher[key]=room;
       }
+    }
+    for (const site of interiors) {
+      const { name, room, door, cx:x, cz:z } = site;
+      const base = byName.get(name) ?? { name, x, z, kind:'building', campus:true, size:20 };
+      const entry = { arrival:door, site };
+      byName.set(name, { ...base, sub:'Enter · '+site.lobby, entry });
+      const label = name+' · '+room;
+      byName.set(label, { ...base, name:label, sub:'Enter room', entry:{...entry, direct:true} });
     }
     this.list = [...byName.values()];
   }

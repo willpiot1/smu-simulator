@@ -79,7 +79,7 @@ export function touchUI({ ui, input, playing, pause, openMap, openChat }) {
   sheet.addEventListener('click', (e) => { if (e.target === sheet) show(false); });
 
   $('minimapWrap').addEventListener('click', openMap);
-  $('prompt').addEventListener('pointerdown', (e) => { e.preventDefault(); input.pressed.add($('promptKey').textContent === 'T' ? 'KeyT' : ''); });
+  $('prompt').addEventListener('pointerdown', (e) => { e.preventDefault(); input.pressed.add($('promptKey').textContent === 'E' ? 'KeyE' : 'KeyT'); });
   $('btnGiveUp').textContent = '×'; $('btnGiveUp').setAttribute('aria-label', 'Give up');
   const swing=$('tWeb');
   function indoors(active) {

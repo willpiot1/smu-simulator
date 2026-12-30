@@ -39,13 +39,16 @@ export function phoneBuild() {
         // Match lite.js pick(): don't download a second desktop copy of each
         // image. Rollup records the original names before adding content hashes.
         const files = Object.values(bundle).filter(f => f.fileName.startsWith('assets/'));
+        // Cache procedural interiors only after a visit, including their shared kit.
+        const lazy = files.filter(f => f.type === 'chunk' &&
+          f.moduleIds.some(id => id.includes('/src/interiors/')) && !f.isEntry);
         const small = new Set(files.filter(phone).flatMap(f => f.originalFileNames.map(p => basename(p))));
-        const assets = files.filter(f => phone(f) || !f.originalFileNames?.some(p => small.has(basename(p))))
+        const assets = files.filter(f => !lazy.includes(f)).filter(f => phone(f) || !f.originalFileNames?.some(p => small.has(basename(p))))
           .map(f => f.fileName).sort();
         const worker = readFileSync(new URL('./phone_worker.js', import.meta.url), 'utf8');
         const version = createHash('sha256').update(bundle['index.html'].source).update(worker)
           .update(JSON.stringify(assets)).digest('hex').slice(0, 16);
-        const source = `const version = '${version}', files = ${JSON.stringify(assets)};\n${worker}`;
+        const source = `const version = '${version}', files = ${JSON.stringify(assets)}, optional = ${JSON.stringify(lazy.map(f=>f.fileName))};\n${worker}`;
         this.emitFile({ type: 'asset', fileName: 'phone-worker.js', source });
       },
     },

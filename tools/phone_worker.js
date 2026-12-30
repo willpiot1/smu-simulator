@@ -45,10 +45,22 @@ self.addEventListener('activate', event => event.waitUntil((async () => {
   await self.clients.claim();
 })()));
 
+const onDemand = new Set(optional.map(path => new URL(path, base).href));
 self.addEventListener('fetch', event => {
   const req = event.request;
   if (req.method !== 'GET' || req.headers.has('range')) return;
   const nav = req.mode === 'navigate' && [base, indexShell].includes(req.url.split(/[?#]/, 1)[0]);
+  if (onDemand.has(req.url)) {
+    event.respondWith((async () => {
+      const cache = await caches.open(cacheName);
+      const hit = await cache.match(req);
+      if (hit) return hit;
+      const response = await fetch(req);
+      if (response.ok) await cache.put(req, response.clone()).catch(() => {});
+      return response;
+    })());
+    return;
+  }
   if (!nav && !urls.has(req.url)) return;
   event.respondWith((async () => {
     const response = await caches.match(nav ? shell : req.url, { cacheName }) || await fetch(req);

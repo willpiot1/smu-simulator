@@ -217,12 +217,14 @@ export class World {
   }
 
   walkHallAt(pos){
+    if (this.interior) return this.interior;
     if(this.eastRooms?.inside(pos))return this.eastRooms;
     if(this.science?.inside(pos))return this.science;
     if(this.rotunda?.inside(pos))return this.rotunda;
   }
   /** Push a circle at pos (Vector3, y = feet) out of colliders. Returns true if it hit something. */
   collide(pos, r) {
+    if (this.interior) return this.interior.collide(pos,r);
     let hit = false;
     const below = this.lower?.contains(pos.x,pos.y,pos.z) ?? false;
     for (const col of this.nearArea(pos.x, pos.z, r + 1)) {
@@ -257,6 +259,7 @@ export class World {
   }
   /** Is the point (x, y, z) inside solid geometry? (used for camera occlusion) */
   solidAt(x, y, z) {
+    if (this.interior) return this.interior.solid(x,y,z);
     const below = this.lower?.contains(x,y,z) ?? false;
     for (const col of this.near(x, z)) {
       if (below !== !!col.lower) continue;
@@ -273,6 +276,7 @@ export class World {
     return belowDeck(x,y,z);
   }
   groundHeight(x, z, refY = null) {
+    if (this.interior) return this.interior.height(x,z);
     const lower = this.lower?.height(x,z,refY);
     if (lower!=null) return lower;
     // The existing Cox basement passes below Shaddock's exterior stair.
@@ -315,6 +319,7 @@ export class World {
   inCampus(x, z) { return this.campus ? pointInPoly(x, z, this.campus) : Math.abs(x) < 600 && z > -300 && z < 1000; }
 
   areaAt(x, z, y) {
+    if (this.interior) return this.interior.area(x,z);
     if(this.underBridge(x,y,z))return {name:'Hughes-Trigg Terrace',sub:'Student Center',kind:'place'};
     const shop = this.shops?.nearest(x,z);
     if (shop) return shop;
