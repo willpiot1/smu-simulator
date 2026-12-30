@@ -25,3 +25,8 @@ Follow [Will's Game Design & Studio Bible](https://docs.google.com/document/d/1u
 Read the requested URL, HTTP status, console traces, screenshots and `.verify-out/report.json`. Check URL joining, static serving, browser flags, readiness, touch events, probes and grader authentication before editing the game. Reproduce through normal controls. Fix harness bugs in the harness. Never inline assets, duplicate pages, suppress errors, lower quality or change a budget to clear a failure.
 
 After two failed repairs, escalate with logs. Hand off reference sources, matched screenshots, measurements, grade and unresolved risks. Keep the reviewed baseline read-only during ordinary checks.
+
+## SMU Building Interior Photo-Reference Workflow
+
+- Because SMU's campus buildings are clearly named and widely photographed online, **always search for and collect real exterior and interior photos** of each named SMU building before modeling it (e.g., `"SMU Dallas Hall rotunda interior"`, `"SMU Fondren Library interior"`, `"SMU Perkins Chapel interior"`, `"SMU Hughes-Trigg Student Center interior"`).
+- Replicate the actual architectural features visible in those photos—columns, staircases, woodwork, ceilings, lighting fixtures, windows, signage, floor materials, and furniture—rather than inventing generic interiors.

@@ -28,3 +28,12 @@ A new Mustang should be able to find their way across Southern Methodist Univers
 ## Non-goals
 
 Avoid generic college scenery, invented survey accuracy, compulsory progression, lost saves, forced landscape, mandatory connectivity and separate game pages. Multiplayer, a new economy and changes to hosting need separate direction. Keep the fan project's unofficial status and attribution intact.
+
+## Will's Top Two Priorities (Dec 30, 2026)
+
+1. **Perf Demon #1 — Much, Much Faster on iPhone Safari & Desktop Browser:**
+   - Current baseline has **4.66M triangles**, **900 MB renderer memory**, and **492 MB mobile JS heap** (nearly 2x the 256 MB mobile ceiling).
+   - Aggressively cut geometry/triangles, memory, draw calls, and startup time via instancing, LODs, occlusion/distance culling, KTX2/compressed textures, and lazy-loaded interior chunks so SMU feels instant and silky-smooth on iPhone Safari and desktop.
+2. **Executor #1 — Many Walkable Real SMU Building Interiors (Photo-Referenced):**
+   - Expand SMU with many enterable, faithfully modeled interiors of real, clearly named SMU campus buildings (e.g. Dallas Hall rotunda/atrium, Fondren Library, Perkins Chapel, Hughes-Trigg Student Center, Cox School of Business / Fincher / Maguire, Meadows Museum, Dedman Center, Ford Stadium concourse/suites, Umphrey Lee, Laura Lee Blanton, etc.).
+   - Every interior must be modeled from real online reference photos of that specific named SMU building and its interior rooms—never generic placeholder rooms—and lazy-loaded so adding interiors never bloats initial iPhone load or memory.
