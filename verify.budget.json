@@ -1,0 +1,72 @@
+{
+  "notes": "Hard studio limits. Only Will may approve a temporary allowance; workers must not raise limits. Sizes are uncompressed decimal bytes. Frame-rate targets apply to real iPhone Safari and desktop hardware.",
+  "outputDir": "dist",
+  "mainPage": "index.html",
+  "maxRuntimeSeconds": 180,
+  "size": {
+    "maxHtmlBytes": 200000,
+    "maxInitialDownloadBytes": 15000000,
+    "maxTotalBytes": 30000000,
+    "allowDuplicatePages": false
+  },
+  "capture": {
+    "view": "dallas-hall",
+    "backend": "webgl",
+    "desktopQuality": "high",
+    "mobileQuality": "mobile",
+    "mobileDeviceScaleFactor": 3,
+    "readyTimeoutMs": 90000,
+    "sampleMs": 1000,
+    "referenceDir": "docs/references/casa-colina",
+    "softwareDesktopQuality": "mobile",
+    "notes": "Software desktop uses SMU Low with shadows off. Hardware desktop uses High. Phones use the native coarse-pointer build."
+  },
+  "smoothness": {
+    "regressionFraction": 0.2,
+    "desktop": {
+      "targetFps": 60,
+      "minFps": 60,
+      "maxFrameMs": 16.7,
+      "jankFrameMs": 50,
+      "maxPixelRatio": 2,
+      "maxCanvasPixels": 2800000,
+      "maxSceneReadyMs": 90000,
+      "maxDrawCalls": 800,
+      "maxTriangles": 2500000,
+      "maxRendererMemoryBytes": 512000000,
+      "maxJsHeapBytes": 512000000,
+      "maxNewShaderPrograms": 0
+    },
+    "mobile": {
+      "targetFps": 60,
+      "minFps": 30,
+      "maxFrameMs": 33.3,
+      "jankFrameMs": 50,
+      "maxPixelRatio": 2,
+      "maxCanvasPixels": 1280000,
+      "maxSceneReadyMs": 90000,
+      "maxDrawCalls": 400,
+      "maxTriangles": 1000000,
+      "maxRendererMemoryBytes": 256000000,
+      "maxJsHeapBytes": 256000000,
+      "maxNewShaderPrograms": 0
+    },
+    "hardwareMaxJankFraction": 0.05,
+    "softwareTimingRegressionFraction": 1,
+    "softwareTimingSlackMs": 250
+  },
+  "visual": {
+    "model": "gemini-4-neon-medium",
+    "minScore": 85,
+    "minCategoryFraction": 0.6,
+    "maxDrop": 3,
+    "timeoutSeconds": 120,
+    "categories": {
+      "lighting": 25,
+      "surfaces": 20,
+      "atmosphere": 15,
+      "themeDetail": 25,
+      "portraitMobile": 15
+    }
+  }
+}

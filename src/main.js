@@ -142,6 +142,9 @@ function seasonNow(s) {
 }
 
 function start(S) {
+  // Verification only. Accumulate all render passes for a single gameplay frame.
+  const observe = window.__smuVerifyFrame;
+  if (observe) renderer.info.autoReset = false;
   const { world, landmarks, grass, sky, npcs, player, input, games, gameDay, lights, passport, traffic, places, bigmap } = S;
   const drawSun = LITE && !RECOVERING ? campusSun(world, landmarks) : null;
   const drawCampus = LITE ? campusBatches(scene, world.bInfo) : null;
@@ -518,6 +521,7 @@ function start(S) {
     // in the helicopter, keep the sun's shadow box on the ground below rather than up in the air
     const focus = player.flying ? new THREE.Vector3(player.pos.x, world.groundHeight(player.pos.x, player.pos.z), player.pos.z) : player.pos;
     const scenic = mode === 'title' || (mode === 'world' && flowFrom === 'title');
+    if (observe) renderer.info.reset();
     sky.update(dt, scenic ? (landmarks.dallasHallTop || player.pos) : focus, t, camera);
     world.updateEntries(player.pos,camera.position,dt,sky);
     world.cox?.commons.update(player.pos,camera.position,dt,sky,frustum);
@@ -577,7 +581,11 @@ function start(S) {
 
     npcs.clearSight(camera.position, player);
     updateFeet(camera.position);
-    if (!bigmap.open) post.render(sky.night); // the map covers the screen: skip the 3D frame
+    if (!bigmap.open) {
+      const started = observe ? performance.now() : 0;
+      post.render(sky.night);
+      if (mode === 'play') observe?.(renderer, player.pos, LITE, started);
+    }
     input.endFrame();
     if (first) {
       first = false;
