@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LITE } from './lite.js';
+import { COMPACT, LITE } from './lite.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { rng } from './world.js';
 import { scan } from './pbr.js';
@@ -9,7 +9,7 @@ import { scan } from './pbr.js';
 // at load time from that very same tree, so the background is made of the same trees as the foreground.
 
 const V3 = THREE.Vector3;
-export const treeUniforms = { uWind: { value: 0 }, uCam: { value: new V3() }, uNear: { value: 85 }, uFade: { value: 18 } };
+export const treeUniforms = { uWind: { value: 0 }, uCam: { value: new V3() }, uNear: { value: 85 }, uFade: { value: LITE ? 11 : 18 } };
 
 /** Shapes, with the size each is grown at: crown radius r, height h (metres). */
 const SHAPES = [
@@ -249,7 +249,7 @@ function woodMaterial(tan = false) {
 }
 
 // ---- impostors ----
-const AZ = 8, EL = [0.01, 0.85], TILE = LITE ? 128 : 256;
+const AZ = 8, EL = [0.01, 0.85], TILE = COMPACT ? 96 : 192;
 /** Half extents of the framing used for a tree of radius r / height h seen from elevation e. */
 const HW = 1.34, half = (r, h, e) => [HW * r, 0.62 * h * Math.cos(e) + HW * r * Math.sin(e)], MID = 0.55;
 
@@ -269,7 +269,7 @@ function atlasGeometry(source, views) {
 
 function bakeImpostors(renderer, shapes, bare = false) {
   const W = AZ * TILE, H = shapes.length * EL.length * TILE;
-  const rt = new THREE.WebGLRenderTarget(W, H, { count: 2, samples: LITE ? 0 : 4, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: 4 });
+  const rt = new THREE.WebGLRenderTarget(W, H, { count: 2, samples: COMPACT ? 0 : 2, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: COMPACT ? 1 : 4 });
   const saved = { rt: renderer.getRenderTarget(), auto: renderer.autoClear, tm: renderer.toneMapping, cc: renderer.getClearColor(new THREE.Color()), ca: renderer.getClearAlpha(), sh: renderer.shadowMap.enabled };
   renderer.autoClear = false; renderer.toneMapping = THREE.NoToneMapping;
   const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, -40, 80), scene = new THREE.Scene();
@@ -334,7 +334,7 @@ uniform float uWind; uniform bool uMirrorTrees; attribute vec3 iP; attribute vec
         float fa = mod((az - iQ.z) / 6.2831853 * ${AZ}., ${AZ}.); vFr = vec4(floor(fa), mod(floor(fa) + 1., ${AZ}.), fract(fa), iQ.w);
         vEl = smoothstep(${EL[0]}, ${EL[1]}, el);
         vFade = uMirrorTrees ? 1. : smoothstep(uNear, uNear + uFade, distance(iP.xz, uCam.xz)/crownScale(iQ.x,iQ.y));
-        if (vFade <= .001) transformed = vec3(0.);`)
+        if (vFade <= .001 || (!uMirrorTrees && dot(dv,dv) > 1400.*1400.)) transformed = vec3(0.);`)
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0., 1., 0.);');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
 varying float vFade; varying vec2 vQ; varying vec4 vFr; varying vec3 vIC; varying float vEl; varying vec2 vYaw; uniform sampler2D tA, tB; vec3 iN;
@@ -416,7 +416,10 @@ export class Forest {
     this.uni = { tA: { value: null }, tB: { value: null }, uMirrorTrees: { value: false } };
     const im = impostorMaterials(this.uni, this.shapes.length);
     this.farMat = im.m;
-    this.far = new THREE.Mesh(g, im.m); this.far.customDepthMaterial = im.depth;
+    this.far = new THREE.Mesh(g, im.m);
+    // Test opaque architecture before shading layers of distant canopy.
+    this.far.renderOrder = 3;
+    this.far.customDepthMaterial = im.depth;
     this.far.castShadow = this.far.receiveShadow = true; this.far.frustumCulled = false; this.far.visible = false;
     // Ripples scatter subpixel leaf detail. Use the complete canopy atlas
     // in the reflection instead of submitting all the nearby limbs twice.
@@ -456,7 +459,7 @@ export class Forest {
 
   update(cam, t, fov = 54, frustum = null) {
     const lens = THREE.MathUtils.clamp(.51 / Math.tan(fov * Math.PI / 360), .88, 1.57);
-    const radius = treeUniforms.uNear.value = (LITE ? 62 : 85) * lens;
+    const radius = treeUniforms.uNear.value = (LITE ? 31 : COMPACT ? 39 : 64) * lens;
     treeUniforms.uWind.value = t; treeUniforms.uCam.value.copy(cam);
     const moved = this.last.distanceToSquared(cam) >= 9 || Math.abs(this.lastNear - radius) >= 1.5;
     if (!moved && !frustum && !this.clipped) return;

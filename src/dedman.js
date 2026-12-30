@@ -664,4 +664,6 @@ export function buildDedman(world) {
   for(const [m,list] of batches) {
     mesh(m,mergeParts(list,['position','normal']));
   }
+  blades.clear();
+  batches.clear();
 }

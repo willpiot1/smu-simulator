@@ -62,14 +62,14 @@ export function buildParking(world, group, trees) {
   for (const k in cars) {
     const items = cars[k]; if (!items.length) continue;
     const g = carGeometry(BODIES[k]), f = carGeometry(BODIES[k], 0), bare = items.map((t) => ({ m: t.m })), near = 42;
-    new NearInstances(group, g.paint, paintMaterial(BODIES[k]), items, { near, far: f.paint, farMat: plain, shadow: true, limit: 520 });
-    new NearInstances(group, g.dark, dark, bare, { near, far: f.dark, farMat: darkFar, shadow: true, limit: 520 });
+    new NearInstances(group, g.paint, paintMaterial(BODIES[k]), items, { near, far: f.paint, farMat: plain, shadow: true, limit: 230 });
+    new NearInstances(group, g.dark, dark, bare, { near, far: f.dark, farMat: darkFar, shadow: true, limit: 230 });
     new NearInstances(group, g.glass, glass, bare, { near }); new NearInstances(group, g.head, lamp('#c8ced2', false), bare, { near }); new NearInstances(group, g.tail, lamp('#8e0a0e', true), bare, { near });
   }
   if (lines.length) {
     const m = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.10, STALL_D - 0.3).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#b9b8b2', roughness: 0.9, transparent: true, opacity: 0.8, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), lines.length);
     lines.forEach(([x, z, r], i) => { const dx = Math.sin(r) * 2.6, dz = Math.cos(r) * 2.6, a = terrainHeight(x - dx, z - dz), b = terrainHeight(x + dx, z + dz); q.setFromEuler(new THREE.Euler(-Math.atan2(b - a, 5.2), r, 0, 'YXZ')); m.setMatrixAt(i, up.compose(V(x, (a + b) / 2 + 0.045, z), q, one)); });
-    m.receiveShadow = true; m.renderOrder = 1; m.material.userData.noAO = true; group.add(m);
+    m.userData.fixedBatch = true; m.receiveShadow = true; m.renderOrder = 1; m.material.userData.noAO = true; group.add(m);
   }
   return { cars: Object.values(cars).reduce((a, c) => a + c.length, 0), stalls: lines.length / 2 };
 }

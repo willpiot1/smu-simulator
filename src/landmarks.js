@@ -128,6 +128,7 @@ export class Landmarks {
     this.zones();
     this.makeCheckpoints();
     if (this.stairBuf.pos.length) this.group.add(this.stairBuf.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide })));
+    this.stairBuf = null;
   }
 
   // ---------- Dallas Hall: rotunda dome + Corinthian portico facing south down Bishop Blvd ----------
@@ -1994,7 +1995,7 @@ export class Landmarks {
     this.group.add(heads, banners);
     const lampFar = F.lampFar();
     this.sunFurniture.push({geometry:lampFar,items:poleItems});
-    new NearInstances(this.group, poleGeo, ironMat, poleItems, { near: 38, far: lampFar, shadow: true, limit: 520 });
+    new NearInstances(this.group, poleGeo, ironMat, poleItems, { near: 38, far: lampFar, shadow: true, limit: 245 });
   }
 
   /** Classic SMU wood-slat & black-iron campus benches along Main Quad & Bishop Blvd walks. */

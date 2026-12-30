@@ -1,3 +1,4 @@
+import { compactUnseen } from './staticBuffers.js';
 import { reached, guide } from './indoorMap.js';
 import { Directions } from './directions.js';
 import { bakeGroundShade, footShadows } from './grounding.js';
@@ -99,7 +100,7 @@ async function boot() {
   await frame();
   const sky = new Sky(scene, renderer);
   post = new Post(renderer, scene, camera, world.cox?.commons, world);
-  const grass = coarse0 ? null : new Grass(scene, world, landmarks);
+  const grass = RECOVERING ? null : new Grass(scene, world, landmarks);
   if (grass) post.water.hidden.push(grass.mesh);
   // Parked scooters, the sky shader and distant towers cannot contribute
   // to an enclosed view. Keep lights and the ridden model independent.
@@ -125,6 +126,7 @@ async function boot() {
   const places = new Places(world);
   bakeGroundShade(world, landmarks);
   const bigmap = new BigMap(world, places);
+  world.releaseSurvey();
   mergeStill(landmarks.group, (t) => landmarks.update(t, 0));
   applyLamplight(scene, terrainHeight(-14, 34));
   slim(scene);
@@ -146,8 +148,9 @@ function start(S) {
   const observe = window.__smuVerifyFrame;
   if (observe) renderer.info.autoReset = false;
   const { world, landmarks, grass, sky, npcs, player, input, games, gameDay, lights, passport, traffic, places, bigmap } = S;
-  const drawSun = LITE && !RECOVERING ? campusSun(world, landmarks) : null;
-  const drawCampus = LITE ? campusBatches(scene, world.bInfo) : null;
+  const drawSun = !RECOVERING ? campusSun(world, landmarks) : null;
+  const drawCampus = campusBatches(scene, world.bInfo);
+  const personBounds = new THREE.Sphere(new THREE.Vector3(), 1.8);
   let mode = 'title'; // title | customize | world | play | paused
   let flowFrom = 'title'; // where the Character → World setup was opened from
   let t = 0;
@@ -513,10 +516,13 @@ function start(S) {
     if (mode !== 'paused') npcs.update(dt, player.pos, t, games);
     // Three builds the render list before onBeforeRender. Pick the current
     // distance here too, including the first frame after fast travel.
-    if (LITE) for (const n of npcs.list) {
-      if (n.model.visible) n.model.userData.selectDetail?.(camera, n.model.position);
+    const frustum = mobileView(camera, renderer, post.quality);
+    for (const n of npcs.list) {
+      if (!n.model.visible) continue;
+      personBounds.center.copy(n.model.position).y += .95;
+      n.model.userData.mesh.visible = !frustum || frustum.intersectsSphere(personBounds);
+      if (n.model.userData.mesh.visible) n.model.userData.selectDetail?.(camera, n.model.position);
     }
-    const frustum = LITE ? mobileView(camera, renderer, post.quality) : null;
     if (mode !== 'paused') traffic.update(dt, mode === 'title' ? camera.position : player.pos, sky.dallasHours(), sky.night, mode === 'play' ? player : null, camera, frustum);
     // in the helicopter, keep the sun's shadow box on the ground below rather than up in the air
     const focus = player.flying ? new THREE.Vector3(player.pos.x, world.groundHeight(player.pos.x, player.pos.z), player.pos.z) : player.pos;
@@ -540,7 +546,7 @@ function start(S) {
     if (world.root.visible) {
       world.shops.update(camera.position,frustum);
       world.homes.update(camera.position,frustum);
-      drawCampus?.(frustum, camera.position);
+      drawCampus(frustum, camera.position);
       landmarks.updateTreeLOD(camera.position, t, camera.fov, frustum);
     }
     landmarks.forest?.bake(renderer);
@@ -589,6 +595,7 @@ function start(S) {
     input.endFrame();
     if (first) {
       first = false;
+      compactUnseen(scene);
       ui.bootDone();
       if (import.meta.env.PROD && import.meta.env.MODE !== 'standalone' && LITE && 'serviceWorker' in navigator) {
         // Best effort only. Private mode or a full disk must never block play.

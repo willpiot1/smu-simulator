@@ -261,7 +261,7 @@ export class Traffic {
     const pole = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.11, 0.15, 6.3, 10).translate(0, 3.15, 0), poleMat, Math.max(1, sigs.length));
     const armG = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.13, 0.13), poleMat, Math.max(1, sigs.length));
     const head = new THREE.InstancedMesh(mergeGeometries([new THREE.BoxGeometry(0.4, 1.12, 0.3), new THREE.BoxGeometry(0.62, 1.3, 0.03).translate(0, 0, 0.16)]), headMat, Math.max(1, sigs.length));
-    const lamps = new THREE.InstancedMesh(new THREE.SphereGeometry(0.12, 12, 8), new THREE.MeshBasicMaterial({ color: '#ffffff' }), Math.max(1, sigs.length * 3));
+    const lamps = new THREE.InstancedMesh(new THREE.SphereGeometry(0.12, 8, 5), new THREE.MeshBasicMaterial({ color: '#ffffff' }), Math.max(1, sigs.length * 3));
     sigs.forEach((sg, i) => {
       const fy = sg.h, lx = Math.cos(fy), lz = -Math.sin(fy); // local +x (to the left of travel)
       const groundY = terrainHeight(sg.x, sg.z);
@@ -283,7 +283,7 @@ export class Traffic {
     });
     pole.count = armG.count = head.count = sigs.length;
     lamps.count = sigs.length * 3;
-    for (const m of [pole, armG, head]) { m.castShadow = true; this.scene.add(m); }
+    for (const m of [pole, armG, head]) { m.userData.fixedBatch = true; m.castShadow = true; this.scene.add(m); }
     this.scene.add(lamps);
     // Keep the signal programme independent of the visible lamp slots.
     this.lampMatrices = lamps.instanceMatrix.array.slice();
@@ -568,7 +568,7 @@ export class Traffic {
       c.y = (yf + yb) / 2 + 0.04;
       if (frustum) {
         this.bounds.center.set(x, c.y + 1, z);
-        if (!frustum.intersectsSphere(this.bounds)) continue;
+        if (this.bounds.center.distanceToSquared(this.focus)>240*240 || !frustum.intersectsSphere(this.bounds)) continue;
       }
       const ti = c.ti, t = this.types[ti], i = counts[ti]++;
       d.position.set(x, c.y, z);
@@ -599,7 +599,7 @@ export class Traffic {
       const src = this.lampMatrices, offset = i * 48;
       if (frustum) {
         this.bounds.center.fromArray(src, offset + 12);
-        if (!frustum.intersectsSphere(this.bounds)) return;
+        if (this.bounds.center.distanceToSquared(this.focus)>320*320 || !frustum.intersectsSphere(this.bounds)) return;
       }
       L.instanceMatrix.array.set(src.subarray(offset, offset + 48), count * 16);
 

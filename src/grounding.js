@@ -1,12 +1,12 @@
 import * as THREE from 'three';
-import { LITE } from './lite.js';
+import { COMPACT, release } from './lite.js';
 
 // A static sky-visibility map complements the much smaller moving sun shadow
 // frustum. Stamp soft occlusion in world metres so individual tile seams vanish.
 const bounds = new THREE.Vector4(-820, -900, 1 / 1920, 1 / 2304);
 const shade = { value: null };
 export function bakeGroundShade(world, landmarks) {
-  const scale = LITE ? 0.5 : 1;
+  const scale = COMPACT ? 0.5 : 1;
   const canvas = document.createElement('canvas');
   canvas.width = 1920 * scale;
   canvas.height = 2304 * scale;
@@ -41,9 +41,17 @@ export function bakeGroundShade(world, landmarks) {
     g.drawImage(stamp, x-a, z-a, a*2, a*2);
   }
   for (const [x,z] of [...landmarks.benchSpots, ...landmarks.lampSpots]) g.drawImage(stamp,x-1.5,z-1.5,3,3);
-  const texture = new THREE.CanvasTexture(canvas);
+  const pixels = g.getImageData(0,0,canvas.width,canvas.height).data;
+  const mask = new Uint8Array(pixels.length/4);
+  for (let i=0; i<mask.length; i++) mask[i]=pixels[i*4];
+  const texture = new THREE.DataTexture(mask,canvas.width,canvas.height,THREE.RedFormat);
+  texture.generateMipmaps = true;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+  canvas.width = stamp.width = 0;
   texture.flipY = false;
-  shade.value = texture;
+  shade.value = release(texture);
 }
 
 export function groundShade(shader, coord) {
@@ -66,7 +74,7 @@ export function footShadows(scene, world, player, npcs) {
     vertexShader: `varying vec2 v;
       void main() { v = uv * 2. - 1.; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position,1.); }`,
     fragmentShader: `varying vec2 v;
-      void main(){ float d=dot(v,v); gl_FragColor=vec4(.018,.014,.022,.58*exp(-4.5*d)*(1.-smoothstep(.6,1.,d))); }`
+      void main(){ float d=dot(v,v); gl_FragColor=vec4(.018,.014,.022,.74*exp(-4.1*d)*(1.-smoothstep(.6,1.,d))); }`
   });
   mat.userData.noAO = true;
   const mesh = new THREE.InstancedMesh(geo, mat, 168);

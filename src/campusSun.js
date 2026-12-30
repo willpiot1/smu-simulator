@@ -3,7 +3,7 @@ import * as T from 'three';
 // Keep one light-space depth image for the neighbourhood. Moving people,
 // flags and vehicles never get baked into the pavement. The normal shadow
 // renderer still takes over when the player enables live shadows.
-const span = 192, pixels = 1536, texel = span / pixels;
+const span = 192, pixels = 1280, texel = span / pixels;
 const uniforms = {
   uCampusSun: { value: null },
   uSunProjection: { value: new T.Matrix4() },

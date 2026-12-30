@@ -1,10 +1,10 @@
 import { receiveCampusSun } from './campusSun.js';
-import { LITE, RECOVERING } from './lite.js';
+import { COMPACT, RECOVERING } from './lite.js';
 import * as THREE from 'three';
 
 // Lamplight after dark. Hundreds of real lights would be far too slow, so the light every campus lamp throws is
 // summed once into a map (strength, direction, ground height) that all lit materials read, plus the floodlit front of Dallas Hall.
-const N = 1024, H = 3.6, REACH = 26;
+const N = COMPACT ? 512 : 1024, H = 3.6, REACH = 26;
 export const nightUniforms = { uLampMap: { value: null }, uLampR: { value: new THREE.Vector4(0, 0, 1, 1) }, uLampK: { value: 0 } };
 
 export function bakeLamps(spots, heightAt) {
@@ -22,6 +22,7 @@ export function bakeLamps(spots, heightAt) {
   const out = new Uint16Array(N * N * 4), h = THREE.DataUtils.toHalfFloat;
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const k = j * N + i; out[k * 4] = h(I[k]); out[k * 4 + 1] = h(X[k]); out[k * 4 + 2] = h(Z[k]); out[k * 4 + 3] = h(I[k] > 0 ? heightAt(x0 + (i + 0.5) * px, z0 + (j + 0.5) * pz) : 0); }
   const t = new THREE.DataTexture(out, N, N, THREE.RGBAFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
+  t.onUpdate = () => { t.image.data = null; };
   nightUniforms.uLampMap.value = t; nightUniforms.uLampR.value.set(x0, z0, 1 / (x1 - x0), 1 / (z1 - z0));
 }
 
@@ -50,7 +51,7 @@ export function applyLamplight(root, floodY) {
     m.onBeforeCompile = function (sh, r) {
       prev.call(this, sh, r); Object.assign(sh.uniforms, nightUniforms);
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', HEAD + '#include <common>');
-      if (LITE && !RECOVERING) receiveCampusSun(sh);
+      if (!RECOVERING) receiveCampusSun(sh);
       const at = sh.fragmentShader.includes('#include <aomap_fragment>') ? '#include <aomap_fragment>' : 'vec3 totalDiffuse =';
       sh.fragmentShader = sh.fragmentShader.replace(at, BODY.replaceAll('uLampG', floodY.toFixed(2)) + '\n' + at);
     };

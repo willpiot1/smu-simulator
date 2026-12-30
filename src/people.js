@@ -1,7 +1,7 @@
 import {portrait, portraitColor, shape} from './portrait.js';
 import faceUrl from './assets/people/portraits.webp';
 import * as THREE from 'three';
-import { pick, release } from './lite.js';
+import { COMPACT, pick, release } from './lite.js';
 import { loadPack } from './packedAsset.js';
 import packUrl from './assets/people/people.bin?url';
 import clothDUrl from './assets/people/cloth_d.webp';
@@ -15,10 +15,34 @@ const skinUrls = import.meta.glob('./assets/people/skin_*.webp', { eager: true, 
 let pack = null;
 const geos = new Map(), texs = new Map();
 
-function tex(url, srgb) {
+function tex(url, srgb, channels = 4) {
   let t = texs.get(url);
   if (!t) {
-    t = release(new THREE.TextureLoader().load(url)); t.flipY = false; t.anisotropy = 8;
+    if (channels === 4) t = new THREE.TextureLoader().load(url);
+    else {
+      // Fabric uses scalar albedo and tangent XY only. Keep every texel.
+      t = new THREE.DataTexture(null,1,1,channels === 1 ? THREE.RedFormat : THREE.RGFormat);
+      t.generateMipmaps = true;
+      t.magFilter = THREE.LinearFilter;
+      t.minFilter = THREE.LinearMipmapLinearFilter;
+      new THREE.ImageLoader().load(url, image => {
+        const c = document.createElement('canvas');
+        const width = c.width = image.width, height = c.height = image.height;
+        const ctx = c.getContext('2d');
+        ctx.drawImage(image,0,0);
+        const rgba = ctx.getImageData(0,0,width,height).data;
+        const data = new Uint8Array(width*height*channels);
+        for (let i=0,j=0; i<rgba.length; i+=4) {
+          data[j++] = rgba[i];
+          if (channels === 2) data[j++] = rgba[i+1];
+        }
+        c.width = c.height = 0;
+        t.image = {data,width,height};
+        t.needsUpdate = true;
+      });
+    }
+    release(t);
+    t.flipY = false; t.anisotropy = COMPACT ? 4 : 8;
     if (srgb) t.colorSpace = THREE.SRGBColorSpace;
     texs.set(url, t);
   }
@@ -298,7 +322,7 @@ export const coldWear = { value: 0 };
 function material(sx, eth, L) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0, side: THREE.DoubleSide });
   const C = (h, k = 1) => { const c = new THREE.Color(h), g = c.r * 0.21 + c.g * 0.72 + c.b * 0.07; return { value: c.lerp(new THREE.Color(g, g, g), 0.24).multiplyScalar(k) }; }, J = pack.joints[sx];
-  const u = { ...L.portrait, tPortrait:{value:tex(faceUrl,true)}, uVisibility: {value:1}, tSkin: { value: tex(pick(`skin_${sx}${eth}`, skinUrls[`./assets/people/skin_${sx}${eth}.webp`]), true) }, tCloth: { value: tex(pick('cloth_d', clothDUrl)) }, tClothN: { value: tex(pick('cloth_n', clothNUrl)) }, tHair: { value: tex(pick('hair', hairUrl)) },
+  const u = { ...L.portrait, tPortrait:{value:tex(faceUrl,true)}, uVisibility: {value:1}, tSkin: { value: tex(pick(`skin_${sx}${eth}`, skinUrls[`./assets/people/skin_${sx}${eth}.webp`]), true) }, tCloth: { value: tex(pick('cloth_d', clothDUrl),false,1) }, tClothN: { value: tex(pick('cloth_n', clothNUrl),false,2) }, tHair: { value: tex(pick('hair', hairUrl)) },
     uBag: C(L.bag), uSkinT: { value: new THREE.Vector3(...L.tint) }, uShirt: C(L.shirt, 0.80), uPants: C(L.pants, 0.95), uHair: C(L.hair), uCap: { value: L.hasHair ? 1 : 0 }, uPrint: C(L.print), uPrintOn: { value: L.printOn }, tPrint: { value: printTexture() }, uPB: { value: new THREE.Vector4(...L.printBox) }, uPT: { value: sx === 'f' ? 1 : 0 }, uHat: C(L.hatC || '#888'), uHat2: C(L.hat2 || '#444'), uDenim: { value: L.denim }, uTrim: C(L.trim || '#000'), uTrim2: C(L.trim2 || '#111'),
     uCold: coldWear, uArm: { value: new THREE.Vector2(...['armL', 'handR'].map((n) => pack.bones.indexOf(n))) }, uWear: { value: L.wear }, uJ: { value: new THREE.Vector4(J.handL[1], J.armL[1], J.head[1] - 0.035, J.shinL[1]) } };
   m.userData.u = u;
@@ -326,7 +350,8 @@ ${SUIT}`)
         if (P < .5 && abs(vCov) > .5) { bool arm = vCov > 0.; float cuff = arm ? 1. - smoothstep(uJ.x + .045, uJ.x + .049, vRest.y) : 0.; pSkin = 0.; pRough = .88;
           c = (arm ? uShirt : uPants) * (.84 + .10 * sin(vRest.y * 61. + vRest.z * 40.) * sin(vRest.y * 27. - vRest.x * 55.)) * (1. - cuff * (.14 + .10 * sin(atan(vRest.z, abs(vRest.x) - .3) * 60.))); }
         if (P > .5 && P < 3.5) { vec4 t = textureGrad(tCloth, vPU, dx, dy); float d = t.r * 2.; pN = (textureGrad(tClothN, vPU, dx, dy).xy * 2. - 1.) * (P < 1.5 ? .9 : P < 2.5 ? 1. : 0.);
-          if (P < 1.5) { c = uShirt * mix(1., d, .8); if (uPrintOn > .5 && vRN.z > .15) { vec2 q = vec2(vRest.x, uPB.x - vRest.y) / uPB.yz + .5; if (all(greaterThan(q, vec2(0.))) && all(lessThan(q, vec2(1.)))) c = mix(c, uPrint * mix(1., d, .8), textureGrad(tPrint, q, vec2(dFdx(vRest.x), dFdx(-vRest.y)) / uPB.yz, vec2(dFdy(vRest.x), dFdy(-vRest.y)) / uPB.yz).r); } pRough = .88; }
+          if (P < 1.5) { float fold = sin(vRest.y*82. + sin(vRest.x*19.) + vRest.z*32.);
+            c = uShirt * mix(1., d, .94) * (1.+.07*fold*(1.-smoothstep(.004,.024,length(fwidth(vRest))))); if (uPrintOn > .5 && vRN.z > .15) { vec2 q = vec2(vRest.x, uPB.x - vRest.y) / uPB.yz + .5; if (all(greaterThan(q, vec2(0.))) && all(lessThan(q, vec2(1.)))) c = mix(c, uPrint * mix(1., d, .8), textureGrad(tPrint, q, vec2(dFdx(vRest.x), dFdx(-vRest.y)) / uPB.yz, vec2(dFdy(vRest.x), dFdy(-vRest.y)) / uPB.yz).r); } pRough = .88; }
           else if (P < 2.5) { c = uPants * mix(1., d, uDenim); c += (d - 1.) * uDenim * .045; pRough = .84; } else { c = vec3(t.r * t.r) * 1.05 + .015; pRough = .62; } }
         else if (P < 4.5) {} else if (P < 6.5 || (P > 7.5 && P < 8.5)) { vec4 t = textureGrad(tHair, vPU, dx, dy); if (t.a < (P < 6.5 ? .30 : .31)) discard; float l = t.r; c = P > 5.5 && P < 6.5 ? vec3(.012) : uHair * (.30 + 1.05 * l * l); pRough = .46; pHair = P > 7.5 ? 1. : 0.; }
         else if (P < 7.5) c = suitCol(vRest, vRN, pRough);
@@ -338,7 +363,7 @@ ${SUIT}`)
             c*=1.-.57*edge+.28*piping;
             vec2 weave=vRest.xy*824.;
             float fade=1.-smoothstep(.7,3.1,length(fwidth(weave)));
-            c*=.89+.06*sin(vRest.y*36.)+.06*fade*cos(weave.x)*cos(weave.y);
+            c*=.91+.085*sin(vRest.y*36.+2.*sin(vRest.x*17.))+.06*fade*cos(weave.x)*cos(weave.y);
           }
           pRough = P < 10.5 ? .81 : .45;
         }
@@ -453,7 +478,7 @@ const REDS = new Set(['#c8102e', '#354ca1', '#f4f4f0', '#1d1f24', '#9aa1a8']);
 const hash = (s) => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return (h >>> 0) / 4294967296; };
 
 /** A person (or the Spider-Mustang). Origin at the feet, facing +z. look: { suit, shirt, pants, skin, hair, hairStyle, hat, backpack }. */
-export function makePerson(look) {
+export function makePerson(look, deferMesh = false) {
   const suit = look.suit || 'student', hero = suit === 'spidey' || suit === 'stealth';
   const r = (k) => hash(k + JSON.stringify(look));
   const skinI = ['#f3d2b8', '#e5b590', '#c68b62', '#9a6440', '#6b4129'].indexOf(look.skin);
@@ -477,16 +502,24 @@ export function makePerson(look) {
   const B = {}, inv = [];
   const bones = pack.bones.map((n) => { const b = new THREE.Bone(); b.name = n; B[n] = b; inv.push(new THREE.Matrix4().makeTranslation(-J[n][0], -J[n][1], -J[n][2])); return b; });
   for (const n of pack.bones) { const p = P[n], a = J[n], q = p ? J[p] : [0, 0, 0]; B[n].position.set(a[0] - q[0], a[1] - q[1], a[2] - q[2]); (p ? B[p] : body).add(B[n]); }
-  const phone = !hero && !look.studying && r('f') < 0.18, lods = build(sx, eth, outfit, hair, hat, bag, phone);
-  const mesh = new THREE.SkinnedMesh(lods[0], material(sx, eth, L));
-  mesh.boundingSphere = lods[0].boundingSphere; mesh.boundingBox = lods[0].boundingBox;
+  const phone = !hero && !look.studying && r('f') < 0.18;
+  // Keep the animated rig and outfit, but only assemble the packed parts
+  // for students in drawing range. Selection runs before render-list creation.
+  const assemble = () => build(sx, eth, outfit, hair, hat, bag, phone);
+  let lods = deferMesh ? null : assemble();
+  const mesh = new THREE.SkinnedMesh(lods?.[0], material(sx, eth, L));
+  mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0,.95,0),1.5);
+  mesh.boundingBox = new THREE.Box3(new THREE.Vector3(-1,-.4,-1),new THREE.Vector3(1,2.3,1));
   mesh.castShadow = mesh.receiveShadow = true;
   body.add(mesh); mesh.bind(new THREE.Skeleton(bones, inv), new THREE.Matrix4());
-  let level = 0; const wp = new THREE.Vector3();
+  let level = deferMesh ? -1 : 0; const wp = new THREE.Vector3();
   const selectDetail = (cam, position) => {
     if (!cam.isPerspectiveCamera || cam.userData.reflection) return;
     const d = position.distanceTo(cam.position) * Math.tan((cam.fov * Math.PI) / 360) / 0.577;
-    const l = d < 11 + (level < 1 ? 1.5 : 0) ? 0 : d < 38 + (level < 2 ? 4 : 0) ? 1 : 2;
+    const compact = deferMesh && COMPACT;
+    const l = d < (compact ? 7 : 11) + (level === 0 ? 1.5 : 0) ? 0 :
+      d < (compact ? 20 : 38) + (level === 1 ? 4 : 0) ? 1 : 2;
+    lods ??= assemble();
     if (l !== level) { level = l; mesh.geometry = lods[l]; }
   };
   const size = hero ? 1 : 0.955 + r('z') * 0.085; body.scale.setScalar(size);

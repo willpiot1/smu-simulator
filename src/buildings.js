@@ -1,7 +1,7 @@
 import { eastFootprint } from './eastHalls.js';
 import * as THREE from 'three';
 import { groundShade } from './grounding.js';
-import { LITE, pick, release } from './lite.js';
+import { COMPACT, pick, release } from './lite.js';
 import roofData from './data/roofs.json';
 import { unpackRoofs } from './elevation.js';
 import frontages from './data/homes.json';
@@ -905,7 +905,7 @@ export function buildBuildingMeshes(world, root, { displayName, STONE }) {
         const floors = dallas ? 3 : home ? home.floors : east ? 3 : Math.max(1, Math.round(H / floor));
         // Fractional bay count identifies the opening occupied by the entry.
         const slot = entry ? (residence[2]+1)/32 : plain;
-        if ((!LITE || dallas) && style === 'campus' && L > 2.5 && H / floors > 2.8 && bays && L / bays > 2.15) {
+        if ((!COMPACT || dallas) && style === 'campus' && L > 2.5 && H / floors > 2.8 && bays && L / bays > 2.15) {
           const key = Math.floor(cx / 140) + ':' + Math.floor(cz / 140);
           if (!trim.has(key)) trim.set(key, []);
           const parts = trim.get(key), dx = (bx-ax)/L, dz = (bz-az)/L;
@@ -1106,6 +1106,7 @@ export function buildBuildingMeshes(world, root, { displayName, STONE }) {
     if (t.slate.pos.length) addTile(t.slate.mesh(slateMat));
     if (t.plinth.pos.length) addTile(t.plinth.mesh(plinthMat));
   }
+  for (const table of [roofs, frontages]) for (const key in table) delete table[key];
   return stats;
 }
 
@@ -1123,7 +1124,7 @@ function detailNoise() {
   g.putImageData(img, 0, 0);
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  return t;
+  return release(t);
 }
 
 export function buildAerialGround(root, manifest, onTile, lawn) {
@@ -1153,7 +1154,7 @@ export function buildAerialGround(root, manifest, onTile, lawn) {
           // unmapped paving inside them survives
           vec3 lawnRG = texture2D(uLawn, (vWXZ - uLawnRect.xy) * uLawnRect.zw).rgb;
           float lawnRaw = lawnRG.r;
-          float eN = (vnoise(vWXZ * 9.0) - 0.5) * 0.10 + (vnoise(vWXZ * 31.0) - 0.5) * 0.06; float lawnM = smoothstep(0.765, 0.835, lawnRaw + eN);                       // mapped lawn
+          float eN = (vnoise(vWXZ * 9.0) - 0.5) * 0.10 + (vnoise(vWXZ * 31.0) - 0.5) * 0.06; float lawnM = smoothstep(0.66, 0.89, lawnRaw + eN);                       // mapped lawn
           float campusU = smoothstep(0.3, 0.45, lawnRaw) * (1.0 - lawnM);    // campus ground nobody mapped
           // two rotated layers of scanned bermuda, swapped by noise so no tile shows
           vec2 gq = mat2(0.809, 0.588, -0.588, 0.809) * vWXZ; float gw = smoothstep(0.35, 0.65, vnoise(vWXZ * 0.37));
@@ -1165,8 +1166,10 @@ export function buildAerialGround(root, manifest, onTile, lawn) {
           float gd = length(vWXZ - cameraPosition.xz);
           float dry = smoothstep(0.52, 0.80, fbm2(vWXZ * 0.16 + 11.0));
           vec3 turf = gt * vec3(0.72, 1.13, 1.1) * mix(vec3(0.80, 0.90, 0.82), vec3(1.16, 1.10, 1.04), broad) * mix(vec3(1.0), vec3(1.30, 1.06, 0.95), dry * 0.55);
-          turf *= 0.94 + 0.12 * smoothstep(-0.25, 0.25, sin(vWXZ.x * 1.75 + vWXZ.y * 0.02)) * (1.0 - smoothstep(60.0, 220.0, gd)); // mower passes
-          turf *= .80 + .38 * broad + .12 * (mid - .5);
+          turf *= 0.88 + 0.23 * smoothstep(-0.44, 0.44, sin(vWXZ.x * 1.75 + vWXZ.y * 0.13 + broad)) * (1.0 - smoothstep(60.0, 220.0, gd)); // mower passes
+          // Broken patches of straw and warmer bermuda along the mower passes.
+          float fleck = smoothstep(.36,.76, .52*dry + .30*mid + .18*fine);
+          turf *= (.62 + .76*broad + .24*(mid-.5)) * mix(vec3(.93,1.,.96),vec3(1.52,1.16,.84),fleck);
           turf *= mix(0.86 + 0.30 * l, 1.0, lawnM);
           // Fallen leaf litter in deep shade, feathering into live turf.
           float occlusion = texture2D(uShade, (vWXZ-uBounds.xy)*uBounds.zw).r;
@@ -1236,7 +1239,7 @@ export function buildAerialGround(root, manifest, onTile, lawn) {
     if (!url) continue;
     const map = release(loader.load(pick(t.f.replace('.webp', ''), url), () => onTile?.()));
     map.colorSpace = THREE.SRGBColorSpace;
-    map.anisotropy = 8;
+    map.anisotropy = COMPACT ? 2 : 8;
     // Square exports in geographic degrees extend past the north and
     // south edges of each metric tile. Match the frontage survey crop.
     const latitudeScale = 111320 * Math.cos(32.84545 * Math.PI / 180) / 110540;

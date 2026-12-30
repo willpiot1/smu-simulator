@@ -1,6 +1,6 @@
 import { groundShade } from './grounding.js';
 import * as THREE from 'three';
-import { pick, release } from './lite.js';
+import { COMPACT, pick, release } from './lite.js';
 import brickD from './assets/pbr/brick_d.webp?url';
 import brickN from './assets/pbr/brick_n.webp?url';
 import brickId from './assets/pbr/brick_id.png?url';
@@ -35,7 +35,7 @@ export function scan(name) {
   if (t) return t;
   t = release(loader.load(pick(name.replace(/[DN]$/, (c) => '_' + c.toLowerCase()), URLS[name])));
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.anisotropy = 8;
+  t.anisotropy = COMPACT ? 4 : 8;
   if (name.endsWith('D')) t.colorSpace = THREE.SRGBColorSpace;
   if (name === 'brickId') { t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; }
   cache.set(name, t);
@@ -99,11 +99,11 @@ vec3 brickWall(vec2 p, float px, vec3 tint, out vec3 n, out float r){
   float isB = step(.05, id);
   vec3 k = h < .40 ? vec3(.92,.80,.78) : h < .62 ? vec3(.62,.58,.62) : h < .78 ? vec3(.46,.47,.54) : h < .92 ? vec3(1.20,1.06,.94) : vec3(1.45,1.42,1.25);
   float far = smoothstep(.012, .05, px);
-  vec3 kk = mix(mix(vec3(1.06,1.03,.98), k, isB), vec3(.90,.83,.82), far);
+  vec3 kk = mix(mix(vec3(1.24,1.17,1.07), k, isB), vec3(.90,.83,.82), far);
   c *= kk;
   // broad tonal drift of a hundred-year-old wall
   float w = fbm2(p * .23) ; c *= .84 + .32 * w; c = mix(c, vec3(dot(c, vec3(.33))) * vec3(1.02,.98,.93), .10 + .10 * vnoise(p * .7));
-  n = vec3((nr.rg * 2. - 1.) * vec2(1.25, 1.25) * (1. - far * .7), 1.); r = mix(.72, .95, nr.b);
+  n = vec3((nr.rg * 2. - 1.) * vec2(1.64) * (1. - far * .58), 1.); r = mix(.72, .95, nr.b);
   return c * tint * vec3(1.03, .84, .78);
 }
 vec3 stoneCol(vec2 p, vec3 base, out vec3 n, out float r){
@@ -363,8 +363,8 @@ vec3 room(vec2 q, vec3 rd, vec2 lo, vec2 hi, float seed, float glow){
         float az = atan(R.x,R.z);
         float skyline = .09 + .32 * fbm2(vec2(az * 13.,wallSeed*7.)) - vWP.y * .015;
         float viewSky = smoothstep(skyline-.055,skyline+.055,R.y+tilt.y*3.);
-        vec3 outdoor = mix(vec3(.009,.021,.019), vec3(.13,.225,.33), viewSky);
-        rm = mix(rm * .74, outdoor, (.26 + .54 * pow(1. - Vt.z, 2.)) * (1. - uWN));
+        vec3 outdoor = mix(vec3(.009,.021,.019), vec3(.21,.315,.41), viewSky);
+        rm = mix(rm * .74, outdoor, (.34 + .50 * pow(1. - Vt.z, 2.)) * (1. - uWN));
         if (fan) rm = mix(rm,vec3(.011,.026,.043)+outdoor*.19,.8*(1.-glow));
         iem = rm * (1. - wood); ic = mix(vec3(.004,.006,.006), trim, wood); ir = mix(.045 + .34*smoothstep(.05,.41,px), .48, wood); ig = 1. - wood; isun = gsun;
         in_ = normalize(vec3(tilt * (1. - wood), 1.));
@@ -433,9 +433,9 @@ export function pavingMaterial(kind, off) {
   m.onBeforeCompile = (sh) => {
     groundShade(sh, 'vPP.xz');
     Object.assign(sh.uniforms, { tD: { value: scan(road ? 'asphaltD' : 'concreteD') }, tN: { value: scan(road ? 'asphaltN' : 'concreteN') } });
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPP = (modelMatrix * vec4(position, 1.)).xyz;');
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vAcross; varying vec3 vPP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAcross = uv.x; vPP = (modelMatrix * vec4(position, 1.)).xyz;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-varying vec3 vPP; uniform sampler2D tD, tN; ${NOISE} vec3 pN = vec3(0., 1., 0.); float pR = .9;`)
+varying float vAcross; varying vec3 vPP; uniform sampler2D tD, tN; ${NOISE} vec3 pN = vec3(0., 1., 0.); float pR = .9;`)
       .replace('#include <map_fragment>', road ? `{
         vec2 q = vPP.xz; vec3 a = texture2D(tD, q / 4.).rgb, b = texture2D(tD, q.yx / 6.7 + .37).rgb; float w = smoothstep(.35, .65, vnoise(q * .19));
         vec3 c = mix(a, b, w); float l = dot(c, vec3(.33)) / .25; float br = fbm2(q * .11), px = fwidth(q.x) + fwidth(q.y);
@@ -483,6 +483,8 @@ varying vec3 vPP; uniform sampler2D tD, tN; ${NOISE} vec3 pN = vec3(0., 1., 0.);
         c *= 1. - .53 * max(groove.x,groove.y) - .11 * (1.-smoothstep(.01,.052,min(e.x,e.y)));
         // An occasional repaired seam and pale aggregate at worn joints.
         float wear = vnoise(q * 6.4 + 21.);
+        float verge = smoothstep(.44,.51,abs(vAcross-.5)+.038*(wear-.5));
+        c *= mix(vec3(1.),vec3(.64,.69,.49),verge);
         float chips = (1. - smoothstep(.01,.065,min(e.x,e.y))) * smoothstep(.56,.85,wear);
         float nearSlab = 1. - smoothstep(.012,.056,max(px.x,px.y));
         float hairline = abs(vnoise(q*1.15+vnoise(q*5.)*.27)-.48);

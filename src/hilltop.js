@@ -139,6 +139,8 @@ export function colonnade(group,geometry,material,n,order,r,h) {
   const row = new T.InstancedMesh(geometry,material,n);
   row.castShadow = row.receiveShadow = true;
   row.userData.colonnade = row.userData.fixedBatch = true;
+  // Retain the 24 flutes at middle distance. Scrollwork returns on approach.
+  row.userData.columnRange = 30;
   if (order) row.userData.distantColumn = () => K.distantColumn(order,r,h);
   group.add(row);
   return row;
