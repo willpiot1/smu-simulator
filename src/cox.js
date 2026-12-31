@@ -458,4 +458,5 @@ export function buildCox(world) {
     mesh.castShadow=m!==lamp && m!==pane && m!==glazing;
     group.add(mesh);
   }
+  batches.clear();
 }

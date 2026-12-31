@@ -309,6 +309,7 @@ export class Games {
   isIt(n) { return this.current?.isIt?.(n); }
   markers() { return this.current?.markers() || []; }
   start(kind, arg, arg2) {
+    if (this.ctx.world.interior) return this.ctx.ui.banner('Exit to campus to start a challenge');
     if (this.current) this.current.cancel();
     this.ctx.ui.hideOffer();
     this.offer = null;

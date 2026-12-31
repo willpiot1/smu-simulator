@@ -116,7 +116,12 @@ export function distantColumn(order,r,H) {
   return merge([box(r*2.8,r*.3,r*2.8,0,r*.15,0),
     lathe([[r*1.37,r*.3],[r*1.35,r*.43],[r,base]],16),
     (order==='tuscan' ? lathe([[r,0],[r,sh*.28],[.96*r,sh*.6],[.84*r,sh]],14) : shaft(r,sh,24,5)).translate(0,base,0),
-    lathe([[.81*r,H-head],[.95*r,H-head*.66],[1.3*r,H-head*.21]],16),
+    lathe([[.81*r,H-head],[.95*r,H-head*.66],[1.3*r,H-head*.21]],24),
+    ...(corinthian ? Array.from({length:8}, (_,i) => {
+      const a=i*Math.PI/4;
+      return new THREE.SphereGeometry(1,6,4).scale(.22*r,.31*head,.22*r)
+        .translate(Math.sin(a)*r,H-.54*head,Math.cos(a)*r);
+    }) : []),
     box(r*2.69,head*.23,r*2.69,0,H-head*.115,0)]);
 }
 

@@ -51,7 +51,7 @@ export class NPCs {
     const names = NAMES.slice().sort(() => R() - 0.5);
     for (let i = 0; i < count; i++) {
       const look = randomLook(R);
-      const model = makePerson(look);
+      const model = makePerson(look, true);
       model.userData.look = look; scene.add(model);
       // most students hang around the heart of campus (Dallas Hall to the stadium)
       const node = i >= count-10 ? world.randomNode(R, [-17, 83], [0, 60]) : R() < 0.65 ? world.randomNode(R, [40, 380], [0, 420]) : world.randomNode(R);
@@ -253,7 +253,7 @@ export class NPCs {
   place(n, pose, x, z, yaw) {
     n.mode = n.homeMode = 'idle'; n.pose = pose; n.yaw = yaw; n.pos.set(x, this.world.groundHeight(x, z), z); n.home = n.pos.clone();
     const look = n.model.userData.look;
-    if (pose !== 'talk' && look.backpack) { this.scene.remove(n.model); disposePerson(n.model); n.model = makePerson({ ...look, backpack: false }); this.scene.add(n.model); } // nobody leans back on a rucksack
+    if (pose !== 'talk' && look.backpack) { this.scene.remove(n.model); disposePerson(n.model); n.model = makePerson({ ...look, backpack: false }, true); this.scene.add(n.model); } // nobody leans back on a rucksack
     n.model.position.copy(n.pos); n.model.rotation.y = yaw;
   }
 
@@ -429,7 +429,7 @@ export class NPCs {
 
   /** Add an event extra (tailgater, band member, caroler). mode: 'idle' stands still, 'scripted' is moved by the caller. */
   add({ look, x, z, yaw = 0, mode = 'idle', name, lines }) {
-    const model = makePerson(look || randomLook());
+    const model = makePerson(look || randomLook(), true);
     this.scene.add(model);
     const n = {
       id: 1000 + this.list.length, name: name || NAMES[this.list.length % NAMES.length], model, lines,

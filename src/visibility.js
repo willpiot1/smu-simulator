@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-// Cull the main view on phones when live shadow passes are disabled.
+// Cull the single-pass main view when live shadow passes are disabled.
 // Keep the original batches for multi-view rendering and gameplay queries.
 const view = new THREE.Frustum(), vp = new THREE.Matrix4();
 export function mobileView(camera, renderer, quality) {
@@ -25,13 +25,14 @@ export function staticBatch(mesh, walls, boundsTransform = mesh.matrixWorld) {
     mesh.geometry = copy;
   }
   const g = mesh.geometry, src = g.index.array, pos = g.attributes.position.array;
-  const output = new THREE.BufferAttribute(new src.constructor(src.length), 1).setUsage(THREE.DynamicDrawUsage);
+  const output = new THREE.BufferAttribute(new src.constructor(0), 1).setUsage(THREE.DynamicDrawUsage);
+  const capacity = src.length;
   const spans = [], v = new THREE.Vector3();
   const grid = mesh.userData.gridCells;
   // A row of a terrain tile can cross the entire screen. Subdivide its
   // index list into rectangular patches, preserving the original diagonals.
   if (grid) {
-    const step = grid === 150 ? 10 : 16;
+    const step = grid === 150 ? 10 : 8;
     for (let y = 0; y < grid; y += step) for (let x = 0; x < grid; x += step) {
       const box = new THREE.Box3(), indices = new src.constructor(step * step * 6);
       for (let row = 0; row <= step; row++) {
@@ -54,14 +55,14 @@ export function staticBatch(mesh, walls, boundsTransform = mesh.matrixWorld) {
   // patches that sit completely behind an opaque wall in the main view.
   const canHide = !!(grid || mesh.userData.roadBatch);
   const tile = new THREE.Box3();
-  for (const span of spans) {
-    tile.union(span.box);
-    if (canHide) span.sphere = span.box.getBoundingSphere(new THREE.Sphere());
-  }
+  for (const span of spans) tile.union(span.box);
   g.setIndex(output);
   g.setDrawRange(0, 0);
-  return frustum => {
-    if (frustum && !frustum.intersectsBox(tile)) {
+  return (frustum,eye) => {
+    // Keep the coarse horizon and aerial views intact. Street paint and
+    // vertical curb faces disappear below a pixel long before the pavement.
+    const range = eye && eye.y < 45 && mesh.userData.roadBatch && g.attributes.color ? 340 : Infinity;
+    if (frustum && (!frustum.intersectsBox(tile) || (range < Infinity && tile.distanceToPoint(eye)>range))) {
       mesh.visible = false;
       g.setDrawRange(0,0);
       return;
@@ -69,12 +70,16 @@ export function staticBatch(mesh, walls, boundsTransform = mesh.matrixWorld) {
     let count = 0, dirtyFrom = -1;
     for (const span of spans) {
       const show = !frustum || (frustum.intersectsBox(span.box) &&
-        !(canHide && walls.hidden(span.sphere, 12)));
+        !(canHide && (walls.hiddenPatch(span.box) || (range < Infinity && span.box.distanceToPoint(eye)>range))));
       if (span.visible !== show) {
         if (dirtyFrom < 0) dirtyFrom = count;
         span.visible = show;
       }
       if (show) {
+        if (!output.count) {
+          output.array = new output.array.constructor(capacity);
+          output.count = capacity;
+        }
         if (dirtyFrom >= 0) output.array.set(span.indices, count);
         count += span.indices.length;
       }
@@ -116,11 +121,12 @@ export function fixedBatch(mesh, hidden) {
   }
   const distant = mesh.userData.distantColumn?.();
   const bounds = distant && mesh.boundingSphere.clone().applyMatrix4(mesh.matrixWorld);
+  const switchAt = mesh.userData.columnRange ?? 91;
   return (frustum,eye) => {
     if (distant) {
       // Small hysteresis keeps faces stable as the player stops or turns
       // on a boundary. Full geometry is always used for live shadows.
-      const far = frustum && eye && bounds.distanceToPoint(eye) > (mesh.geometry===g ? 91 : 81);
+      const far = frustum && eye && bounds.distanceToPoint(eye) > (mesh.geometry===g ? switchAt : switchAt - 8);
       mesh.geometry = far ? distant : g;
     }
     fillInstances(mesh, items, frustum, hidden);
@@ -216,7 +222,25 @@ function wallOcclusion(buildings) {
     }
     return false;
   }
-  return {prepare,hidden};
+  // A sphere wrapped around a flat road or terrain patch extends far above
+  // the roofline. Test the four vertical edges of its box against the same
+  // wall instead. The occluded region is convex, so all eight corners suffice.
+  function hiddenPatch({min,max}) {
+    const n = Math.min(active.length,12);
+    wall: for (let i=0; i<n; i++) {
+      const w = active[i];
+      for (let corner=0; corner<4; corner++) {
+        const x = (corner & 1 ? max.x : min.x) - w.x;
+        const z = (corner & 2 ? max.z : min.z) - w.z;
+        const d = z*w.tx-x*w.tz, u = x*w.tx+z*w.tz;
+        if (d >= 0 || w.d*u <= d*w.u || w.d*(w.length-u) <= d*(w.length-w.u) ||
+            w.d*(min.y-w.lo) <= d*(w.y-w.lo) || w.d*(w.hi-max.y) <= d*(w.hi-w.y)) continue wall;
+      }
+      return true;
+    }
+    return false;
+  }
+  return {prepare,hidden,hiddenPatch};
 }
 
 export function campusBatches(scene, buildings = []) {

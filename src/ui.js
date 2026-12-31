@@ -334,7 +334,7 @@ export class UI {
     const m = this.map, g = this.mctx;
     if (!m) return;
     const below = player.world.lower?.contains(player.pos.x,player.pos.y,player.pos.z);
-    const interior=player.world.eastRooms;
+    const interior=player.world.interior ?? player.world.eastRooms;
     const W = 340, Z = interior?.active ? 7.25 : below ? 9.6 : 1.15; // canvas px per meter on screen
     g.save();
     g.clearRect(0, 0, W, W);

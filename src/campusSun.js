@@ -3,12 +3,13 @@ import * as T from 'three';
 // Keep one light-space depth image for the neighbourhood. Moving people,
 // flags and vehicles never get baked into the pavement. The normal shadow
 // renderer still takes over when the player enables live shadows.
-const span = 192, pixels = 1536, texel = span / pixels;
-const uniforms = {
+const span = 128, pixels = 1280, texel = span / pixels;
+export const campusSunUniforms = {
   uCampusSun: { value: null },
   uSunProjection: { value: new T.Matrix4() },
   uSunWeight: { value: 0 },
 };
+const uniforms = campusSunUniforms;
 
 export function receiveCampusSun(sh) {
   Object.assign(sh.uniforms, uniforms);
@@ -20,14 +21,15 @@ export function receiveCampusSun(sh) {
   const at = '#include <lights_fragment_end>';
   sh.fragmentShader = sh.fragmentShader.replace(at, at + `
     if (uSunWeight > .001) {
-      vec3 sunPoint = cameraPosition - (vec4(vViewPosition - normal * .103, 0.) * viewMatrix).xyz;
+      vec3 sunPoint = cameraPosition - (vec4(vViewPosition - normal * .072, 0.) * viewMatrix).xyz;
       vec3 sunClip = (uSunProjection * vec4(sunPoint, 1.)).xyz;
-      float fade = 1. - smoothstep(.78, .99, max(abs(sunClip.x), abs(sunClip.y)));
+      float fade = 1. - smoothstep(.76, .98, max(abs(sunClip.x), abs(sunClip.y)));
       vec3 uvz = sunClip * .5 + .5;
       uvz.z -= .000058;
       float shade = (1. - texture(uCampusSun, uvz)) * fade * uSunWeight;
-      reflectedLight.directDiffuse *= 1. - .82 * shade;
-      reflectedLight.directSpecular *= 1. - .91 * shade;
+      reflectedLight.directDiffuse *= 1. - .95 * shade;
+      reflectedLight.directSpecular *= 1. - .96 * shade;
+      reflectedLight.indirectDiffuse *= mix(vec3(1.), vec3(.75, .81, .90), shade);
     }`);
 }
 
@@ -51,7 +53,7 @@ function blocks(world) {
 }
 
 export function campusSun(world, landmarks) {
-  const scene = new T.Scene(), sun = new T.OrthographicCamera(-span/2, span/2, span/2, -span/2, 1, 1601);
+  const scene = new T.Scene(), sun = new T.OrthographicCamera(-span/2, span/2, span/2, -span/2, 1, 1001);
   const depth = new T.DepthTexture(pixels,pixels,T.UnsignedIntType);
   depth.compareFunction = T.LessEqualCompare;
   depth.magFilter = depth.minFilter = T.LinearFilter;
@@ -87,6 +89,8 @@ export function campusSun(world, landmarks) {
   for (const { geometry, items } of landmarks.sunFurniture) {
     const batch = new T.InstancedMesh(geometry,solid,items.length);
     items.forEach((item,i) => batch.setMatrixAt(i,item.m));
+    batch.instanceMatrix.needsUpdate = true;
+    batch.frustumCulled = false;
     scene.add(batch);
   }
   const forest = landmarks.forest;
@@ -115,7 +119,7 @@ export function campusSun(world, landmarks) {
     if (!weight) return;
     dir.subVectors(sky.sun.position, sky.sun.target.position).normalize();
     camera.getWorldDirection(focus).multiplyScalar(12).add(camera.position);
-    if (center.distanceToSquared(focus) < 38 * 38 && axis.dot(dir) > .999995 && atlas === forest.atlas) return;
+    if (center.distanceToSquared(focus) < 24 * 24 && axis.dot(dir) > .999995 && atlas === forest.atlas) return;
     axis.copy(dir);
     center.copy(focus);
     right.set(dir.z,0,-dir.x).normalize();
@@ -124,7 +128,7 @@ export function campusSun(world, landmarks) {
       const projection = v.dot(center);
       center.addScaledVector(v, Math.round(projection/texel)*texel-projection);
     }
-    sun.position.copy(center).addScaledVector(dir,801);
+    sun.position.copy(center).addScaledVector(dir,501);
     sun.lookAt(center);
     sun.updateMatrixWorld();
     uniforms.uSunProjection.value.multiplyMatrices(sun.projectionMatrix, sun.matrixWorldInverse);

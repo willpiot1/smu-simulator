@@ -1,7 +1,7 @@
 import { eastFootprint } from './eastHalls.js';
 import * as THREE from 'three';
 import { groundShade } from './grounding.js';
-import { LITE, pick, release } from './lite.js';
+import { COMPACT, pick, release } from './lite.js';
 import roofData from './data/roofs.json';
 import { unpackRoofs } from './elevation.js';
 import frontages from './data/homes.json';
@@ -905,7 +905,7 @@ export function buildBuildingMeshes(world, root, { displayName, STONE }) {
         const floors = dallas ? 3 : home ? home.floors : east ? 3 : Math.max(1, Math.round(H / floor));
         // Fractional bay count identifies the opening occupied by the entry.
         const slot = entry ? (residence[2]+1)/32 : plain;
-        if ((!LITE || dallas) && style === 'campus' && L > 2.5 && H / floors > 2.8 && bays && L / bays > 2.15) {
+        if ((!COMPACT || dallas) && style === 'campus' && L > 2.5 && H / floors > 2.8 && bays && L / bays > 2.15) {
           const key = Math.floor(cx / 140) + ':' + Math.floor(cz / 140);
           if (!trim.has(key)) trim.set(key, []);
           const parts = trim.get(key), dx = (bx-ax)/L, dz = (bz-az)/L;
@@ -1106,6 +1106,7 @@ export function buildBuildingMeshes(world, root, { displayName, STONE }) {
     if (t.slate.pos.length) addTile(t.slate.mesh(slateMat));
     if (t.plinth.pos.length) addTile(t.plinth.mesh(plinthMat));
   }
+  for (const table of [roofs, frontages]) for (const key in table) delete table[key];
   return stats;
 }
 
@@ -1123,7 +1124,7 @@ function detailNoise() {
   g.putImageData(img, 0, 0);
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  return t;
+  return release(t);
 }
 
 export function buildAerialGround(root, manifest, onTile, lawn) {
@@ -1138,7 +1139,7 @@ export function buildAerialGround(root, manifest, onTile, lawn) {
       sh.uniforms.uLawnRect = { value: lawn?.rect ?? new THREE.Vector4(0, 0, 0, 0) };
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vWXZ;')
         .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWXZ = (modelMatrix * vec4(transformed,1.0)).xz;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vWXZ; uniform sampler2D uNoise, uGrass, uGrassN, uConc, uAsph, uLawn; uniform vec4 uLawnRect; vec3 gN = vec3(0.);\n' + NOISE)
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vWXZ; uniform sampler2D uNoise, uGrass, uGrassN, uConc, uAsph, uLawn; uniform vec4 uLawnRect; vec3 gN = vec3(0.); float gR = .96;\n' + NOISE)
         .replace('#include <map_fragment>', `#include <map_fragment>
           vec3 c = diffuseColor.rgb;
           // lift the baked-in tree shadows so they don't read as mud at street level
@@ -1153,7 +1154,7 @@ export function buildAerialGround(root, manifest, onTile, lawn) {
           // unmapped paving inside them survives
           vec3 lawnRG = texture2D(uLawn, (vWXZ - uLawnRect.xy) * uLawnRect.zw).rgb;
           float lawnRaw = lawnRG.r;
-          float eN = (vnoise(vWXZ * 9.0) - 0.5) * 0.10 + (vnoise(vWXZ * 31.0) - 0.5) * 0.06; float lawnM = smoothstep(0.765, 0.835, lawnRaw + eN);                       // mapped lawn
+          float eN = (vnoise(vWXZ * 9.0) - 0.5) * 0.10 + (vnoise(vWXZ * 31.0) - 0.5) * 0.06; float lawnM = smoothstep(0.66, 0.89, lawnRaw + eN);                       // mapped lawn
           float campusU = smoothstep(0.3, 0.45, lawnRaw) * (1.0 - lawnM);    // campus ground nobody mapped
           // two rotated layers of scanned bermuda, swapped by noise so no tile shows
           vec2 gq = mat2(0.809, 0.588, -0.588, 0.809) * vWXZ; float gw = smoothstep(0.35, 0.65, vnoise(vWXZ * 0.37));
@@ -1163,10 +1164,18 @@ export function buildAerialGround(root, manifest, onTile, lawn) {
           green = max(green, max(lawnM + campusU, smoothstep(0.004, 0.02, max(lawnRG.b, lawnRG.g)))); // nobody mapped a surface here, so it is planted: photo-derived paving only ever read as stains
           float broad = fbm2(vWXZ * 0.047), mid = texture2D(uNoise, vWXZ * 0.31).r, fine = texture2D(uNoise, vWXZ * 1.7).r;
           float gd = length(vWXZ - cameraPosition.xz);
-          float dry = smoothstep(0.52, 0.80, fbm2(vWXZ * 0.16 + 11.0));
+          float dry = smoothstep(0.50, 0.78, fbm2(vWXZ * 0.16 + 11.0));
+          float microFade = 1.0 - smoothstep(14.0, 56.0, gd);
+          float blade = texture2D(uNoise, vWXZ * 5.6).r;
+          float blades = fine * 0.45 + blade * 0.55;
+          float thatch = smoothstep(0.54, 0.86, dry * 0.45 + mid * 0.30 + (1.0 - blades) * 0.25);
           vec3 turf = gt * vec3(0.72, 1.13, 1.1) * mix(vec3(0.80, 0.90, 0.82), vec3(1.16, 1.10, 1.04), broad) * mix(vec3(1.0), vec3(1.30, 1.06, 0.95), dry * 0.55);
-          turf *= 0.94 + 0.12 * smoothstep(-0.25, 0.25, sin(vWXZ.x * 1.75 + vWXZ.y * 0.02)) * (1.0 - smoothstep(60.0, 220.0, gd)); // mower passes
-          turf *= .80 + .38 * broad + .12 * (mid - .5);
+          turf *= 0.88 + 0.23 * smoothstep(-0.44, 0.44, sin(vWXZ.x * 1.75 + vWXZ.y * 0.13 + broad)) * (1.0 - smoothstep(60.0, 220.0, gd)); // mower passes
+          // Broken patches of straw, clump depth and fine blade variation across the lawn.
+          float fleck = smoothstep(.34,.74, .48*dry + .28*mid + .24*fine);
+          turf *= (.62 + .76*broad + .24*(mid-.5)) * mix(vec3(.92,1.,.95),vec3(1.52,1.16,.84),fleck);
+          turf *= mix(1.0, 0.74 + 0.52 * blades, microFade * 0.85);
+          turf = mix(turf, turf * vec3(1.34, 1.14, 0.74), thatch * (0.26 + 0.24 * microFade));
           turf *= mix(0.86 + 0.30 * l, 1.0, lawnM);
           // Fallen leaf litter in deep shade, feathering into live turf.
           float occlusion = texture2D(uShade, (vWXZ-uBounds.xy)*uBounds.zw).r;
@@ -1178,7 +1187,10 @@ export function buildAerialGround(root, manifest, onTile, lawn) {
           c = mix(c, pave, campusU);
           c = mix(mix(vec3(l), c, 1.04), turf, green * mix(0.92, 1.0, lawnM));
           c *= mix(0.9 + 0.12 * mid, 1.0, green);
-          vec3 gnA = texture2D(uGrassN, vWXZ / 1.6).rgb * 2.0 - 1.0; gN = vec3(gnA.x, 0.0, -gnA.y) * green * (1.0 - smoothstep(8.0, 60.0, gd)) * 0.7;
+          vec3 gnA = texture2D(uGrassN, vWXZ / 1.55).rgb * 2.0 - 1.0;
+          vec2 gn = gnA.xy * 1.32 + vec2(blade - 0.5, fine - 0.5) * 0.42;
+          gN = vec3(gn.x, 0.0, -gn.y) * green * (1.0 - smoothstep(10.0, 60.0, gd));
+          gR = mix(0.95, mix(0.96, 0.78, smoothstep(0.44, 0.84, blades) * microFade * (1.0 - thatch) * (1.0 - litter)), green);
           // red brick-paver plazas: running bond with cast-stone bands every 6 m and a limestone kerb at the edge
           float plaza = lawnRG.g;
           if (plaza > 0.02) {
@@ -1227,7 +1239,8 @@ export function buildAerialGround(root, manifest, onTile, lawn) {
             float lf = max(fwidth(lot), 0.004); float lm = smoothstep(0.49 - lf, 0.49 + lf, lot); ap *= 1.0 - 0.45 * smoothstep(0.545, 0.50, lot); c = mix(c, ap, lm); gN *= 1.0 - lm;
           }
           diffuseColor.rgb = c;`)
-        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular *= .15; reflectedLight.indirectSpecular *= .3;')
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gR;')
+        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular *= .18; reflectedLight.indirectSpecular *= .32;')
         .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + (viewMatrix * vec4(gN, 0.0)).xyz);');
     };
   };
@@ -1236,7 +1249,7 @@ export function buildAerialGround(root, manifest, onTile, lawn) {
     if (!url) continue;
     const map = release(loader.load(pick(t.f.replace('.webp', ''), url), () => onTile?.()));
     map.colorSpace = THREE.SRGBColorSpace;
-    map.anisotropy = 8;
+    map.anisotropy = COMPACT ? 2 : 8;
     // Square exports in geographic degrees extend past the north and
     // south edges of each metric tile. Match the frontage survey crop.
     const latitudeScale = 111320 * Math.cos(32.84545 * Math.PI / 180) / 110540;

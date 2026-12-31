@@ -1,4 +1,4 @@
-import { LITE, slim } from './lite.js';
+import { slim } from './lite.js';
 import { applyLamplight } from './nightlight.js';
 import * as THREE from 'three';
 import { buildFir, firRadius, starGeometry, luminaria } from './holiday.js';
@@ -99,7 +99,6 @@ export class GameDay {
     this.score = { home: 0, away: 0 };
     this.nextTD = 25; this.excite = 0; this.flashT = 0; this.waveT = 0; this.nextWave = 40;
     this.beat = 0;
-    if (!LITE) this.build();
   }
 
   build() {
@@ -440,9 +439,19 @@ export class CelebrationOfLights {
   constructor(scene, world, landmarks, npcs) {
     this.scene = scene; this.world = world; this.L = landmarks; this.npcs = npcs;
     this.group = new THREE.Group(); this.group.visible = false; scene.add(this.group);
+    // Only the Quad's footways can receive luminarias on a later activation.
+    this.walks = world.data.roads.filter(r => {
+      if (r.t !== 'foot') return false;
+      const pad = (r.w ?? 2)/2 + .35;
+      for (let i=2; i<r.p.length; i+=2) {
+        const x=r.p[i], z=r.p[i+1], a=r.p[i-2], b=r.p[i-1];
+        if (Math.min(x,a)<=35+pad && Math.max(x,a)>=-75-pad &&
+            Math.min(z,b)<=272+pad && Math.max(z,b)>=70-pad) return true;
+      }
+      return false;
+    });
     this.active = false; this.ceremonyDone = false; this.extras = [];
     this.uniforms = { uTime: { value: 0 }, uSize: { value: 0.32 }, uAmt: { value: 1 }, uReveal: { value: 1e5 }, uOrigin: { value: new THREE.Vector3() } };
-    if (!LITE) this.build();
   }
 
   build() {
@@ -524,7 +533,7 @@ export class CelebrationOfLights {
 
     // 4. luminarias lining the Quad's walks
     const lum = [];
-    for (const r of this.world.data.roads) {
+    for (const r of this.walks) {
       if (r.t !== 'foot') continue;
       const p = toPts(r.p);
       for (let i = 1; i < p.length; i++) {

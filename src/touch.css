@@ -4,7 +4,7 @@ body.touch { --t: max(12px, env(safe-area-inset-top)); --b: max(16px, env(safe-a
 body.touch button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 body.touch #hud, body.touch #hud button { touch-action: none; }
 body.touch input, body.touch select { font-size: 16px !important; } /* smaller makes iOS zoom the page on focus */
-body.touch kbd, body.touch #gamesPanel, body.touch #btnSettings, body.touch #rideHint, body.touch #areaTitle, body.touch #areaSub, body.touch #chatBtn,
+body.touch kbd, body.touch #gamesPanel, body.touch #btnSettings, body.touch #rideHint, body.touch #areaTitle, body.touch:not(.inHall) #areaSub, body.touch #chatBtn,
 body.touch #webReticle:not(.attached), body.touch .tbtn.hidden { display: none !important; }
 body.touch svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 body.touch:has(#hud:not(.hidden)):not(:has(#bigmap:not(.hidden))) #attrib { display: none; }
@@ -127,3 +127,19 @@ body.touch:has(#bigmap:not(.hidden)) #attrib { color: #2b211b; opacity: 0.8; }
 body.touch #bmHint { display: none; }
 body.touch:has(#settings:not(.hidden)) #hud, body.touch:has(#passport:not(.hidden)) #hud { opacity: 0; }
 @media (orientation: landscape) and (max-height: 520px) { body.touch #banner, body.touch #gameHud, body.touch #chat { width: 320px; } body.touch #banner, body.touch #gameHud { margin-left: -150px; } }
+
+/* Share one backdrop across the location and clock without covering the map. */
+body.touch #minimapWrap::before {
+  content: ""; position: absolute; pointer-events: none;
+  left: 80px; top: 10px; height: 52px;
+  width: min(222px, calc(100vw - var(--l) - var(--r) - 136px));
+  background: rgba(15, 29, 45, .56); border-radius: 16px;
+  box-shadow: inset 0 1px 0 #ffffff29, 0 2px 8px #1326371a;
+}
+
+body.touch.inHall #clock { display: none; }
+body.touch.inHall #areaSub {
+  display: block; position: absolute; top: 38px; left: 88px; white-space: nowrap;
+  font-size: 12px; text-transform: none; letter-spacing: 0; text-shadow: 0 1px 3px #000;
+}
+body.touch #prompt { max-width: 94vw; white-space: normal; text-align: center; }
