@@ -50,6 +50,22 @@ self.addEventListener('fetch', event => {
   const req = event.request;
   if (req.method !== 'GET' || req.headers.has('range')) return;
   const nav = req.mode === 'navigate' && [base, indexShell].includes(req.url.split(/[?#]/, 1)[0]);
+  if (nav) {
+    event.respondWith((async () => {
+      try {
+        const res = await cleanResponse(await fetch(new Request(base, { cache: 'no-cache', credentials: 'same-origin' })));
+        if (res && res.ok) {
+          const cache = await caches.open(cacheName);
+          await cache.put(shell, res.clone()).catch(() => {});
+          return res;
+        }
+      } catch {}
+      const cached = await caches.match(shell, { cacheName });
+      if (cached) return cleanResponse(cached);
+      return cleanResponse(await fetch(req));
+    })());
+    return;
+  }
   if (onDemand.has(req.url)) {
     event.respondWith((async () => {
       const cache = await caches.open(cacheName);
@@ -61,9 +77,8 @@ self.addEventListener('fetch', event => {
     })());
     return;
   }
-  if (!nav && !urls.has(req.url)) return;
+  if (!urls.has(req.url)) return;
   event.respondWith((async () => {
-    const response = await caches.match(nav ? shell : req.url, { cacheName }) || await fetch(req);
-    return nav ? cleanResponse(response) : response;
+    return await caches.match(req.url, { cacheName }) || await fetch(req);
   })());
 });
