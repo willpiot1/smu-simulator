@@ -315,7 +315,7 @@ vec3 room(vec2 q, vec3 rd, vec2 lo, vec2 hi, float seed, float glow){
       vec3 sc = wallSeed < .7 ? vec3(.022,.034,.028) : vec3(.022,.028,.045); float lv = mod(o.y, .05); n.y = mix(n.y, (lv / .05 - .4) * 1.2 * clamp(.03/px,0.,1.), cc * step(abs(sx), .17)); wc = mix(wc, sc, cc); rr = mix(rr, .5, cc); }
   #endif
     // corner darkening where wall meets the opening
-    fAO *= .72 + .28 * smoothstep(0., .125, abs(sd));
+    fAO *= .58 + .42 * smoothstep(0., .16, abs(sd));
     // ---- inside the opening ----
     if (sd < px) {
       vec2 sl = -Vt.xy / Vt.z; vec2 q = o + sl * D; float sq = sdOpen(q, hw, wh, arch);
@@ -324,8 +324,8 @@ vec3 room(vec2 q, vec3 rd, vec2 lo, vec2 hi, float seed, float glow){
       if (sq > 0.) { // a reveal: brick jamb, stone sill or soffit
         float s0 = min(sd, 0.); float z = clamp(D * s0 / (s0 - sq), 0., D); vec2 hp = o + sl * z;
         vec2 gr = sdGrad(hp, hw, wh, arch); in_ = vec3(-gr, .02); vec3 nn; float r2;
-        ic = (gr.y < -.5 || KIND == 5 || KIND == 2) ? stoneCol(vec2(hp.x, z), stoneBase * 1.1, nn, r2) : KIND == 4 ? trim : KIND == 3 ? vec3(.72,.70,.66) : texture2D(tBrick, vec2(z, hp.y)).rgb * vec3(.85,.78,.76);
-        ir = .85; iao = mix(1., .55, z / D); isun = cov(sdOpen(hp + ls * z, hw, wh, arch), max(.012, px));
+        ic = (gr.y < -.5 || KIND == 5 || KIND == 2) ? stoneCol(vec2(hp.x, z), stoneBase * 1.1, nn, r2) : KIND == 4 ? trim : KIND == 3 ? vec3(.72,.70,.66) : texture2D(tBrick, vec2(z, hp.y)).rgb * vec3(.82,.75,.72);
+        ir = .86; iao = mix(.92, .36, z / D); isun = cov(sdOpen(hp + ls * z, hw, wh, arch), max(.012, px));
       } else {
         // painted sash: casing, meeting rail, glazing bars
         float wpx = px * 1.0; float fr = cov(-(sq + casing), wpx); // 1 on casing
@@ -370,7 +370,7 @@ vec3 room(vec2 q, vec3 rd, vec2 lo, vec2 hi, float seed, float glow){
         in_ = normalize(vec3(tilt * (1. - wood), 1.));
         // moulded edges of the frame catch light
         in_.xy -= sdGrad(q, hw, wh, arch) * fr * smoothstep(casing-.02, casing, -sq) * .58;
-        iao = mix(.62, 1., smoothstep(0., .16, -sq)); 
+        iao = mix(.42, .94, smoothstep(0., .20, -sq));
       }
       float k = cov(sd, px);
       wc = mix(wc, ic, k); n = mix(n, in_, k); rr = mix(rr, ir, k); fGlass = ig * k; fSun = mix(fSun, isun, k); fAO = mix(fAO, iao, k); fEmis = iem * k;
@@ -418,6 +418,7 @@ export function surfaceMaterial(kind, { color = '#ffffff', scale = 1, rough = 1,
         ${joints ? `{ vec2 r = vSP.xz - vec2(${joints[0].toFixed(3)}, ${joints[1].toFixed(3)}); float l = length(r), a = atan(r.y, r.x) / 6.2831853, ring = floor((l - ${joints[2].toFixed(3)}) / .92), n = floor(6.2831853 * (${joints[2].toFixed(3)} + (ring + .5) * .92) / 1.05); // flagstones in rings round the basin
           float s = a * n + ring * .5, px = fwidth(l) + 1e-4; float e = min(abs(fract((l - ${joints[2].toFixed(3)}) / .92 + .5) - .5) * .92, abs(fract(s + .5) - .5) / n * 6.2831853 * l); float j = (1. - smoothstep(.006, .006 + px * 1.2, e)) * clamp(.02 / px, 0., 1.);
           diffuseColor.rgb *= (.86 + .26 * h21(vec2(ring, floor(s)))) * (1. - .55 * j); }` : ''}`)
+      .replace('#include <roughnessmap_fragment>', `${kind === 'stone' ? `float roughnessFactor = clamp(roughness * (.82 + .30 * fbm2(vSP.xz * .75 + vSP.y * .45)), .52, .98);` : '#include <roughnessmap_fragment>'}`)
       .replace('#include <normal_fragment_maps>', `{ ${kind === 'stone' && !uv ? 'vec3 b = sNr;' : `vec2 t = (sNr.rg * 2. - 1.) * ${kind === 'stone' ? '.6' : '1.1'}; vec3 b = sAx.y > .5 ? vec3(t.x, 0., -t.y) : sAx.x > .5 ? vec3(0., t.y, t.x) : vec3(t.x, t.y, 0.);`}
         normal = normalize(normal + (viewMatrix * vec4(b, 0.)).xyz); }`);
   };
@@ -477,20 +478,23 @@ varying float vAcross; varying vec3 vPP; uniform sampler2D tD, tN; ${NOISE} vec3
         vec2 px = max(fwidth(q),vec2(.0001));
         vec3 s = texture2D(tD, q / 3.).rgb, s2 = texture2D(tD, q.yx / 5.3 + .4).rgb;
         float l = dot(mix(s, s2, .5), vec3(.33)) / .30;
-        vec3 c = vec3(.57,.49,.395) * mix(1.,l,.75) * (.86 + .28*fbm2(q*.55)) * (.955 + .09*h21(floor(slab)));
+        float shSlab = h21(floor(slab));
+        vec3 slabTint = mix(vec3(.96,.95,.98), vec3(1.04,1.01,.96), shSlab);
+        vec3 c = vec3(.57,.49,.395) * slabTint * mix(1.,l,.84) * (.82 + .36*fbm2(q*.42)) * (.91 + .17*shSlab);
         vec2 e = abs(fract(slab + .5) - .5) * vec2(2.4,1.8);
-        vec2 groove = (1. - smoothstep(vec2(.004),.006+px,e)) * min(.012/px,vec2(1.));
-        c *= 1. - .53 * max(groove.x,groove.y) - .11 * (1.-smoothstep(.01,.052,min(e.x,e.y)));
+        vec2 groove = (1. - smoothstep(vec2(.006),.010+px,e)) * min(.024/px,vec2(1.));
+        c *= 1. - .58 * max(groove.x,groove.y) - .15 * (1.-smoothstep(.01,.068,min(e.x,e.y)));
         // An occasional repaired seam and pale aggregate at worn joints.
         float wear = vnoise(q * 6.4 + 21.);
+        float grain = vnoise(q * 19. + 7.);
         float verge = smoothstep(.44,.51,abs(vAcross-.5)+.038*(wear-.5));
         c *= mix(vec3(1.),vec3(.64,.69,.49),verge);
         float chips = (1. - smoothstep(.01,.065,min(e.x,e.y))) * smoothstep(.56,.85,wear);
-        float nearSlab = 1. - smoothstep(.012,.056,max(px.x,px.y));
+        float nearSlab = 1. - smoothstep(.018,.082,max(px.x,px.y));
         float hairline = abs(vnoise(q*1.15+vnoise(q*5.)*.27)-.48);
         float crack = (1.-smoothstep(.002,.008+max(px.x,px.y),hairline)) * smoothstep(.63,.81,vnoise(q*.76));
-        c *= (.85 + .245*vnoise(q*1.3)) * (1.+nearSlab*(.14*wear-.07-.35*chips-.31*crack));
-        c = mix(c,c*vec3(.85,.81,.76),smoothstep(.53,.78,fbm2(q*.21+4.)));
+        c *= (.83 + .28*vnoise(q*1.3)) * (1.+nearSlab*(.16*wear-.08+.08*(grain-.5)-.35*chips-.31*crack));
+        c = mix(c,c*vec3(.83,.79,.74),smoothstep(.48,.76,fbm2(q*.21+4.)));
         // The fire lane east of Fincher has brick fields with stepped
         // cream bands. The walks into Centennial change to small gray tiles.
         if(q.x>115. && q.x<181. && q.y>313. && q.y<417.8){
@@ -524,7 +528,7 @@ varying float vAcross; varying vec3 vPP; uniform sampler2D tD, tN; ${NOISE} vec3
           c=mix(paver,c,smoothstep(3.14,3.17,abs(u.y)));
         }
         vec3 n = texture2D(tN, q / 1.7).rgb * 2. - 1.; float br = sin(q.y * 420.) * clamp(.004 / px.y - .5, 0., 1.) * .10;
-        pN = normalize(vec3(n.x * .55 + br, 1., -n.y * .55)); pR = .86; diffuseColor.rgb = c; }`)
+        pN = normalize(vec3(n.x * .85 + br, 1., -n.y * .85)); pR = mix(.76, .95, clamp(wear * .6 + fbm2(q * .35) * .4, 0., 1.)); diffuseColor.rgb = c; }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = pR;')
       .replace('#include <normal_fragment_maps>', '{ vec3 up = normalize(normal); if (dot(up, (viewMatrix * vec4(0., 1., 0., 0.)).xyz) < 0.) up = -up; normal = normalize(up + (viewMatrix * vec4(pN.x, 0., pN.z, 0.)).xyz); }');
   };

@@ -289,9 +289,10 @@ export class Sky {
     const U = Math.sin(d) * Math.sin(lat) + Math.cos(d) * Math.cos(ha) * Math.cos(lat);
     const elDeg = (Math.asin(U) * 180) / Math.PI;
     const dir = new THREE.Vector3(E, U, -N).normalize(); // three: +x east, -z north
-    // A raking southeast key catches the south-facing limestone and flute edges.
+    // A lower, raking southeast key catches the south-facing limestone and casts long morning shadows.
     const morning = this.timeMode === 'morning' ? 1 : 0;
     dir.z += morning * .24;
+    dir.y -= morning * .045;
     dir.normalize();
     const lightDir = dir.clone();
     if (elDeg < 0) { // moonlight from a fixed high angle
@@ -300,7 +301,7 @@ export class Sky {
 
     const w = this.weather();
     const mist = w.kind==='haze' ? smooth(-6,6,elDeg) : 0;
-    this.uniforms.haze.value=mist + morning*.08*(1-mist);
+    this.uniforms.haze.value=mist + morning*.14*(1-mist);
     const cloudy = w.kind === 'cloudy' ? 0.85 : w.kind === 'rain' ? 1 : w.kind === 'partly' ? 0.25 : 0;
     this.cloudyAmt = lerp(this.cloudyAmt ?? cloudy, cloudy, Math.min(1, dt * 0.5));
     const p = palette(elDeg);
@@ -314,13 +315,14 @@ export class Sky {
 
     const day = smooth(-4, 18, elDeg);
     this.sun.color.copy(elDeg >= 0 ? p.sun : new THREE.Color('#9fb4ff'));
+    if (elDeg >= 0 && morning) this.sun.color.lerp(new THREE.Color('#ffd096'), .26);
     this.sun.intensity = elDeg >= 0
-      ? lerp(1.95,4.65 + .68*morning,day) * smooth(0,5.4,elDeg) * (1-this.cloudyAmt*.6)
+      ? lerp(1.95,4.65 + .95*morning,day) * smooth(0,5.4,elDeg) * (1-this.cloudyAmt*.6)
       : .3 * (1-smooth(-3,0,elDeg));
     this.hemi.intensity = lerp(0.18, 0.50, day) * (1 - this.cloudyAmt * 0.15) + this.cloudyAmt * 0.25 * day;
     // Low evening sky still lights west-facing walls as the sun sets.
     this.hemi.intensity += .62 * smooth(-2,2,elDeg)*(1-smooth(2,7,elDeg));
-    this.hemi.intensity+=.63*mist + .24*morning;
+    this.hemi.intensity+=.63*mist + .14*morning;
     this.sun.intensity*=1-.5*mist;
     this.hemi.color.copy(p.hor).lerp(new THREE.Color('#e3efff'), 0.42).lerp(new THREE.Color('#fff1df'),mist*.83);
     this.hemi.groundColor.set(this.night > 0.5 ? '#1d2233' : morning ? '#d99f75' : '#6d6a52').lerp(new THREE.Color('#cfc1ab'),mist*.54);
@@ -333,9 +335,9 @@ export class Sky {
     }
     const clarity = day * (1-this.cloudyAmt);
     fogC.multiply(new THREE.Color(1-.39*clarity,1-.30*clarity,1-.23*clarity));
-    this.scene.fog.color.copy(fogC).lerp(new THREE.Color(0xe1dcca),mist);
+    this.scene.fog.color.copy(fogC).lerp(new THREE.Color(0xe6dfd0), morning*.22*(1-mist)).lerp(new THREE.Color(0xe1dcca),mist);
     this.scene.fog.near = 18;
-    this.scene.fog.far = w.kind === 'rain' ? 385 : 850 + 510*clarity - mist*888 - morning*420*(1-mist);
+    this.scene.fog.far = w.kind === 'rain' ? 385 : 850 + 510*clarity - mist*888 - morning*560*(1-mist);
 
     // the shadow box grows as the camera climbs, so aerial views keep their tree and building shadows
     const up = cam ? Math.max(0, cam.position.y - focus.y) : 0;

@@ -3,7 +3,7 @@ import { hall, sides, gold, ivory, walnut } from './hallKit.js';
 export function build(site) {
   const rise=3.6, top=6, foot=13;
   const floor=(x,z)=>z<=top?rise:Math.abs(x)<3 && z<foot?(foot-z)*rise/7:0;
-  const { box,column,solidBox,block,sign,tiles,stairs,windows,coffers,desk,glow,finish }=hall(site,18,12,top,floor);
+  const { box,column,solidBox,block,sign,tiles,stairs,windows,coffers,desk,amber,finish }=hall(site,18,12,top,floor);
   const oak='#ad7845', cherry='#86402b';
   box(0,-.1,0,18,.2,42,tiles('#ebd5b5'));
   box(0,rise/2,-7.5,18,rise,27,tiles('#d09558',true));
@@ -52,9 +52,10 @@ export function build(site) {
         }
       }
     }
-    column(x,4.72,z,.06,.6,gold);
-    box(x,4.92,z,.72,.16,.28,glow);
-    box(x,5.13,z,1.3,.055,.38,gold);
+    column(x,4.46,z,.16,.05,gold);
+    column(x,4.66,z,.042,.42,gold);
+    box(x,4.84,z,.34,.09,.14,amber);
+    box(x,4.91,z,.42,.045,.20,gold);
   }
   return finish();
 }

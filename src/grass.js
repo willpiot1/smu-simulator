@@ -16,7 +16,7 @@ function tuftGeometry() {
   const pos = [], tip = [];
   for (let k = 0; k < 3; k++) {
     const a = k * 2.1 + 0.4, ox = Math.cos(a * 1.7) * 0.022, oz = Math.sin(a * 2.3) * 0.022;
-    const dx = Math.cos(a), dz = Math.sin(a), w = 0.008, lean = 0.02 + k * 0.012, h = 0.8 + k * 0.1;
+    const dx = Math.cos(a), dz = Math.sin(a), w = 0.0068, lean = 0.022 + k * 0.012, h = 0.8 + k * 0.1;
     const P = (s, y, l) => [ox + dx * w * s - dz * l, y, oz + dz * w * s + dx * l];
     const A = P(-1, 0, 0), B = P(1, 0, 0), E = P(0, h, lean);
     for (const v of [A, B, E]) { pos.push(...v); tip.push(v[1]); }
@@ -63,8 +63,8 @@ export class Grass {
           bool courtyard = uTop > -999. && length((root-uOval.xy)/uOval.zw)<1.;
           if(courtyard) lawn=1.;
           float dist = distance(root, cameraPosition.xz);
-          float grow = lawn * (1.0 - smoothstep(${(PATCH * 0.12).toFixed(1)}, ${(PATCH * 0.49).toFixed(1)}, dist));
-          float bh = mix(0.052, 0.106, aInst.w) * grow, cs = cos(aInst.z), sn = sin(aInst.z);
+          float grow = lawn * (1.0 - smoothstep(${(PATCH * 0.14).toFixed(1)}, ${(PATCH * 0.49).toFixed(1)}, dist));
+          float bh = mix(0.050, 0.098, aInst.w) * grow, cs = cos(aInst.z), sn = sin(aInst.z);
           float widen = 1.0 + dist * 0.16; // keep far blades about a pixel wide
           vec3 transformed = vec3((position.x * cs - position.z * sn) * widen, position.y * bh, (position.x * sn + position.z * cs) * widen);
           float gust = sin(uTime * 1.7 + root.x * 0.35 + root.y * 0.21) + 0.5 * sin(uTime * 3.1 + root.y * 0.9);
@@ -72,8 +72,8 @@ export class Grass {
           transformed *= step(0.02, grow);
           transformed += vec3(root.x, (courtyard ? uTop : hAt(root)) - 0.004, root.y);
           float dry = fract(aInst.w * 17.31);
-          vTurf = mix(vec3(0.063, 0.098, 0.019), vec3(0.208, 0.271, 0.064), aTip) * (0.7 + 0.6 * fract(aInst.w * 7.7));
-          if (dry > 0.94) vTurf = mix(vTurf, vec3(0.30, 0.25, 0.11), 0.5 * aTip);`);
+          vTurf = mix(vec3(0.072, 0.112, 0.024), vec3(0.242, 0.305, 0.074), aTip) * (0.72 + 0.58 * fract(aInst.w * 7.7));
+          if (dry > 0.88) vTurf = mix(vTurf, vec3(0.35, 0.28, 0.12), 0.55 * aTip);`);
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTurf; varying vec2 vRoot;')
         .replace('#include <map_fragment>', 'diffuseColor.rgb = vTurf;')
         .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular *= .15; reflectedLight.indirectSpecular *= .3; reflectedLight.indirectDiffuse *= .72;')

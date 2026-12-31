@@ -634,7 +634,7 @@ function start(S) {
     } else ui.updateLabels(camera, [], null);
 
     npcs.clearSight(camera.position, player);
-    updateFeet(camera.position);
+    updateFeet(camera.position, sky);
     if (!bigmap.open) {
       const started = observe ? performance.now() : 0;
       post.render(sky.night);

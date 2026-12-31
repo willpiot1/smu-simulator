@@ -1957,6 +1957,13 @@ export class Landmarks {
     }
     for(const [x,z] of [[118.8,329],[118.7,340],[118.42,361.8],[118.33,373.2],[127.59,358],[127.4,385.5],[142.9,364.8],[147.8,388.85],[150.87,416.65],[163.7,416.55],[130.7,280.55]])
       spots.push([x,z,Math.PI/2]);
+    // Offset only the single foreground lamp that slices across Dallas Hall's Ionic portico sightline.
+    for (const spot of spots) {
+      if (spot[0] > -19 && spot[0] < -10.5 && spot[1] > 62.5 && spot[1] < 70) {
+        spot[0] = -10.2;
+        spot[1] = 66.2;
+      }
+    }
     this.lampSpots = spots;
     bakeLamps(spots.concat(w.cox?.lamps ?? []), terrainHeight);
     // SMU's standard campus lamp: verdigris-green post, banner arm, hexagonal frosted lantern with a finial
@@ -1994,7 +2001,7 @@ export class Landmarks {
     heads.userData.fixedBatch = banners.userData.fixedBatch = true;
     this.group.add(heads, banners);
     const lampFar = F.lampFar();
-    this.sunFurniture.push({geometry:lampFar,items:poleItems});
+    this.sunFurniture.push({geometry:F.lampShadow(),items:poleItems});
     new NearInstances(this.group, poleGeo, ironMat, poleItems, { near: 38, far: lampFar, shadow: true, limit: 245 });
   }
 
@@ -2033,7 +2040,7 @@ export class Landmarks {
       items.push({ m: m4.clone() });
       w.addCircleCollider(x, z, 0.6, y + 0.9);
     });
-    this.sunFurniture.push({geometry:woodFar,items},{geometry:ironFar,items});
+    this.sunFurniture.push({geometry:F.benchShadow(),items});
     new NearInstances(this.group, woodGeo, F.wood('#8a5836'), items, { near: 34, far: woodFar, shadow: true, limit: 240 });
     new NearInstances(this.group, ironGeo, F.metal('#1b1d20', { rough: 0.45, metalness: 0.5 }), items, { near: 34, far: ironFar, shadow: true, limit: 240 });
   }

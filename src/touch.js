@@ -5,7 +5,7 @@ const el = (tag, attrs = {}, html = '') => { const e = document.createElement(ta
 const svg = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const ICON = {
   up: '<path d="M6 14l6-6 6 6"/>', down: '<path d="M6 10l6 6 6-6"/>', boost: '<path d="M13 3L6 13h5l-1 8 7-10h-5z"/>',
-  web: '<path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M12 7.5l4 2.3v4.4l-4 2.3-4-2.3V9.800z"/>', menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  web: '<path d="M19 4L9.5 13.5M14 4h5v5M5 13a8 8 0 0 0 9 7"/>', menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   map: '<path d="M9 4L3.500 6.500v13L9 17l6 2.500 5.500-2.500v-13L15 6.500zM9 4v13M15 6.500v13"/>', tour: '<path d="M6 21V4M6 5h11l-2.500 3.500L17 12H6"/>',
   horse: '<path d="M6 4v8a6 6 0 0012 0V4M6 4h3v8a3 3 0 006 0V4h3"/>', pass: '<rect x="5" y="3" width="14" height="18" rx="2"/><circle cx="12" cy="10" r="3.200"/><path d="M9 17h6"/>',
   chat: '<path d="M4 5h16v11H11l-4.500 4v-4H4z"/>', gear: '<path d="M4 8h9M17 8h3M4 16h3M11 16h9"/><circle cx="15" cy="8" r="2"/><circle cx="9" cy="16" r="2"/>',

@@ -213,8 +213,10 @@ function leafMaterials() {
       .replace('#include <normal_fragment_maps>', `if (!isBloom) { vec3 lnT = texture2D(tLN, vMapUv).xyz * 2. - 1.; normal = normalize(normal + vec3(lnT.xy, 0.) * .5); }`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         #if NUM_DIR_LIGHTS > 0
-          float through = pow(max(dot(normalize(vViewPosition), -directionalLights[0].direction), 0.), 3.);
-          reflectedLight.indirectSpecular *= .25; reflectedLight.directSpecular *= .35; reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * vec3(.98, 1.0, .50) * (.012 + .18 * through);
+          vec3 lv = normalize(vViewPosition);
+          float through = pow(clamp(dot(lv, -directionalLights[0].direction) * .5 + .5, 0., 1.), 2.2);
+          float rim = pow(1. - abs(dot(normal, lv)), 2.) * max(0., dot(normal, directionalLights[0].direction) * .5 + .5);
+          reflectedLight.indirectSpecular *= .25; reflectedLight.directSpecular *= .35; reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * vec3(1.06, 1.02, .44) * (.022 + .24 * through + .12 * rim);
         #endif`);
   };
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map, alphaTest: 0.42, side: THREE.DoubleSide });
@@ -364,8 +366,10 @@ vec4 impMix(sampler2D t){
       .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(iN, 0.)).xyz);')
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         #if NUM_DIR_LIGHTS > 0
-          float through = pow(max(dot(normalize(vViewPosition), -directionalLights[0].direction), 0.), 3.);
-          reflectedLight.indirectSpecular *= .25; reflectedLight.directSpecular *= .35; reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * vec3(.98, 1.0, .50) * (.012 + .18 * through);
+          vec3 lv = normalize(vViewPosition);
+          float through = pow(clamp(dot(lv, -directionalLights[0].direction) * .5 + .5, 0., 1.), 2.2);
+          float rim = pow(1. - abs(dot(normal, lv)), 2.) * max(0., dot(normal, directionalLights[0].direction) * .5 + .5);
+          reflectedLight.indirectSpecular *= .25; reflectedLight.directSpecular *= .35; reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * vec3(1.06, 1.02, .44) * (.022 + .24 * through + .12 * rim);
         #endif`);
   };
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, alphaTest: 0.4 });

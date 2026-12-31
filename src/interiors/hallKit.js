@@ -22,6 +22,7 @@ export function hall(site, width, ceiling, split, floor = () => 0, wall = ivory)
   };
   const matte = paint({roughness:.81}), brass = paint({metalness:.38,roughness:.35});
   const glow = paint({emissive:0xffce81,emissiveIntensity:2});
+  const amber = paint({color:'#d9862c',emissive:0xe67e1e,emissiveIntensity:.75,roughness:.44});
   const glass = paint({color:0x93bfd3,transparent:true,opacity:.31,depthWrite:false});
   const dummy = new T.Object3D();
   function part(geo,x,y,z,w,h,d,color,yaw=0,tilt=0) {
@@ -239,5 +240,5 @@ export function hall(site, width, ceiling, split, floor = () => 0, wall = ivory)
       }
     };
   }
-  return {box,column,ring,sign,texture,tiles,glow,glass,block,solidBox,portal,windows,coffers,chandelier,desk,stairs,finish};
+  return {box,column,ring,sign,texture,tiles,glow,amber,glass,block,solidBox,portal,windows,coffers,chandelier,desk,stairs,finish};
 }
